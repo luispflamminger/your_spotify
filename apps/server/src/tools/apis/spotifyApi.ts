@@ -10,11 +10,11 @@ import { spotifyProvider } from "../oauth/Provider";
 import { HttpClientRequestConfig, HttpError } from "./queueHttpClient";
 
 // Maximum number of IDs per request of the Spotify "Get Several" endpoints.
-const TRACKS_PER_REQUEST = 50;
-const ALBUMS_PER_REQUEST = 20;
-const ARTISTS_PER_REQUEST = 50;
+const MAX_IDS_PER_REQUEST = { tracks: 50, albums: 20, artists: 50 } as const;
 
-type SpotifyRequestConfig = Pick<
+type SeveralResource = keyof typeof MAX_IDS_PER_REQUEST;
+
+export type SpotifyRequestConfig = Pick<
   HttpClientRequestConfig,
   "retry429MaxAttempts"
 >;
@@ -123,62 +123,42 @@ export class SpotifyAPI {
 
   /**
    * Gets items from a Spotify "Get Several" endpoint, for example
-   * `/tracks?ids=...`, in requests of at most `maxIdsPerRequest` IDs.
+   * `/tracks?ids=...`, in as few requests as the endpoint allows.
    *
    * Returns one entry per ID, in the same order. An entry is undefined only
    * when Spotify does not know the item. Request errors, for example a
    * used-up quota (HTTP 429), are thrown, so that callers do not take a
    * failed request for a missing item.
    */
-  private async getSeveral<K extends string, T>(
-    path: string,
-    responseKey: K,
+  private async getSeveral<T>(
+    resource: SeveralResource,
     spotifyIds: string[],
-    maxIdsPerRequest: number,
     config?: SpotifyRequestConfig,
   ) {
     const items: (T | undefined)[] = [];
-    for (const ids of chunk(spotifyIds, maxIdsPerRequest)) {
+    for (const ids of chunk(spotifyIds, MAX_IDS_PER_REQUEST[resource])) {
       // Get the token for each request: a request can wait hours for the
       // quota, and the access token expires after one hour.
       const client = await this.checkToken();
-      const res = await client.get<Record<K, (T | null)[]>>(path, {
-        ...config,
-        params: { ids: ids.join(",") },
-      });
-      items.push(...res.data[responseKey].map((item) => item ?? undefined));
+      const res = await client.get<Record<SeveralResource, (T | null)[]>>(
+        `/${resource}`,
+        { ...config, params: { ids: ids.join(",") } },
+      );
+      items.push(...res.data[resource].map((item) => item ?? undefined));
     }
     return items;
   }
 
   async getTracks(spotifyIds: string[], config?: SpotifyRequestConfig) {
-    return this.getSeveral<"tracks", SpotifyTrack>(
-      "/tracks",
-      "tracks",
-      spotifyIds,
-      TRACKS_PER_REQUEST,
-      config,
-    );
+    return this.getSeveral<SpotifyTrack>("tracks", spotifyIds, config);
   }
 
   async getAlbums(spotifyIds: string[], config?: SpotifyRequestConfig) {
-    return this.getSeveral<"albums", SpotifyAlbum>(
-      "/albums",
-      "albums",
-      spotifyIds,
-      ALBUMS_PER_REQUEST,
-      config,
-    );
+    return this.getSeveral<SpotifyAlbum>("albums", spotifyIds, config);
   }
 
   async getArtists(spotifyIds: string[], config?: SpotifyRequestConfig) {
-    return this.getSeveral<"artists", SpotifyArtist>(
-      "/artists",
-      "artists",
-      spotifyIds,
-      ARTISTS_PER_REQUEST,
-      config,
-    );
+    return this.getSeveral<SpotifyArtist>("artists", spotifyIds, config);
   }
 
   public async search(track: string, artist: string) {
