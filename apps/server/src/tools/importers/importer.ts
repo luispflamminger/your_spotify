@@ -57,6 +57,11 @@ export async function cleanupImport(existingStateId: string) {
   }
 }
 
+/**
+ * Starts an import and runs it to the end. `initDone` is called exactly
+ * once, when the import started or could not start, also if an error is
+ * thrown. The upload routes use it to answer the request.
+ */
 export async function runImporter<T extends ImporterStateType>(
   existingStateId: string | null,
   name: T,
@@ -64,8 +69,6 @@ export async function runImporter<T extends ImporterStateType>(
   requiredInitData: ImporterStateFromType<T>["metadata"],
   initDone: (success: boolean) => void,
 ) {
-  // Call initDone once: the catch below also calls it, for errors before
-  // the import started.
   let initDoneCalled = false;
   const onInitDone = (success: boolean) => {
     if (!initDoneCalled) {
@@ -73,6 +76,26 @@ export async function runImporter<T extends ImporterStateType>(
       initDone(success);
     }
   };
+  try {
+    await startAndRunImport(
+      existingStateId,
+      name,
+      userId,
+      requiredInitData,
+      onInitDone,
+    );
+  } finally {
+    onInitDone(false);
+  }
+}
+
+async function startAndRunImport<T extends ImporterStateType>(
+  existingStateId: string | null,
+  name: T,
+  userId: string,
+  requiredInitData: ImporterStateFromType<T>["metadata"],
+  onInitDone: (success: boolean) => void,
+) {
   const user = await getUserFromField("_id", new Types.ObjectId(userId), true);
   if (!user) {
     logger.error(`User with id ${userId} was not found`);
@@ -138,20 +161,25 @@ export async function runImporter<T extends ImporterStateType>(
       .labels({ status: "success", user: userId, type: name })
       .inc();
   } catch (e) {
+    onInitDone(false);
+    logger.error(e);
     if (existingState) {
-      await setImporterStateStatus(existingState._id.toString(), "failure");
+      await setImporterStateStatus(
+        existingState._id.toString(),
+        "failure",
+      ).catch(logger.error);
       Metrics.importsTotal
         .labels({ status: "failure", user: userId, type: name })
         .inc();
     }
-    logger.error(e);
     logger.error(
       "This import failed, but metadata is kept so that you can retry it later in the settings",
     );
-    onInitDone(false);
+  } finally {
+    // Release the import lock of the user, also if the catch fails.
+    clearCache(userId);
+    delete userImporters[userId];
   }
-  clearCache(userId);
-  delete userImporters[userId];
 }
 
 /**

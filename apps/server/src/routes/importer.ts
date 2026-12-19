@@ -70,7 +70,7 @@ router.post(
           res.status(200).send({ code: "IMPORT_STARTED" });
           return;
         }
-        discardUpload(files as Express.Multer.File[]).catch(logger.error);
+        void discardUpload(files as Express.Multer.File[]);
         res.status(400).send({ code: "IMPORT_INIT_FAILED" });
         return;
       },
@@ -107,7 +107,7 @@ router.post(
           res.status(200).send({ code: "IMPORT_STARTED" });
           return;
         }
-        discardUpload(files as Express.Multer.File[]).catch(logger.error);
+        void discardUpload(files as Express.Multer.File[]);
         res.status(400).send({ code: "IMPORT_INIT_FAILED" });
         return;
       },
