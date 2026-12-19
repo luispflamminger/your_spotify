@@ -1,3 +1,5 @@
+import Axios from "axios";
+
 import { api } from "../../../apis/api";
 import { myAsyncThunk } from "../../tools";
 import { alertMessage } from "../message/reducer";
@@ -34,29 +36,33 @@ function importErrorMessage(e: any) {
 }
 
 export const startImport = myAsyncThunk<
-  boolean,
+  void,
   {
     type: ImporterStateType;
     files: FileList;
     onUploadProgress?: (fraction: number) => void;
+    signal?: AbortSignal;
   }
->("@import/start", async ({ type, files, onUploadProgress }, tapi) => {
+>("@import/start", async ({ type, files, onUploadProgress, signal }, tapi) => {
   try {
-    await api.doImport(type, Array.from(files), onUploadProgress);
-    tapi.dispatch(getImports(true)).catch(console.error);
+    await api.doImport(type, Array.from(files), onUploadProgress, signal);
+    // Wait for the new state, so that the page shows the running import
+    // before the upload button can be used again.
+    await tapi.dispatch(getImports(true)).catch(console.error);
     tapi.dispatch(
       alertMessage({
         level: "success",
         message: "Successfully started importing",
       }),
     );
-    return true;
   } catch (e) {
+    if (Axios.isCancel(e)) {
+      return;
+    }
     tapi.dispatch(
       alertMessage({ level: "error", message: importErrorMessage(e) }),
     );
     console.error(e);
-    return false;
   }
 });
 

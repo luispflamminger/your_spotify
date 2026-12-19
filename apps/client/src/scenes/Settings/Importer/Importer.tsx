@@ -31,6 +31,8 @@ const ImportTypeToComponent: Record<ImporterStateType, any> = {
 };
 
 const REFRESH_IF_RUNNING_INTERVAL = 2000;
+// Shorter waits are normal between requests and need no notice.
+const MIN_RATE_LIMIT_NOTICE_MS = 60 * 1000;
 
 export default function Importer() {
   const dispatch = useAppDispatch();
@@ -63,25 +65,34 @@ export default function Importer() {
     if (!isAtLeastOneImportRunning) {
       return;
     }
+    // Set by the cleanup: a refresh that is still waiting for the server
+    // must not start the next one.
+    let cancelled = false;
     async function refresh() {
       await fetch(true).catch(console.error);
-      await api
+      const rateLimit = await api
         .getImportRateLimit()
-        .then(({ data }) =>
-          setRateLimitedUntil(
-            data.rateLimitedUntil ? new Date(data.rateLimitedUntil) : null,
-          ),
-        )
+        .then(({ data }) => data.rateLimitedUntil)
         .catch(console.error);
+      if (cancelled) {
+        return;
+      }
+      setRateLimitedUntil(rateLimit ? new Date(rateLimit) : null);
       timeout.current = setTimeout(refresh, REFRESH_IF_RUNNING_INTERVAL);
     }
 
-    timeout.current = setTimeout(async () => {
-      await refresh();
-    }, REFRESH_IF_RUNNING_INTERVAL);
+    timeout.current = setTimeout(refresh, REFRESH_IF_RUNNING_INTERVAL);
 
-    return () => clearTimeout(timeout.current);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout.current);
+      setRateLimitedUntil(null);
+    };
   }, [fetch, isAtLeastOneImportRunning]);
+
+  const showRateLimit =
+    rateLimitedUntil !== null &&
+    rateLimitedUntil.getTime() - Date.now() > MIN_RATE_LIMIT_NOTICE_MS;
 
   if (!imports) {
     return <CircularProgress />;
@@ -100,11 +111,12 @@ export default function Importer() {
               variant="determinate"
               value={(running.current / running.total) * 100}
             />
-            {rateLimitedUntil && (
+            {showRateLimit && (
               <Text className={s.rateLimit} size="normal">
-                Spotify limits the requests of this server. The import waits
-                until {rateLimitedUntil.toLocaleString()} and then continues by
-                itself.
+                Spotify limits the requests of this server. Requests to Spotify,
+                also those of this import, wait until{" "}
+                {rateLimitedUntil.toLocaleString()}. The import then continues
+                by itself.
               </Text>
             )}
           </div>

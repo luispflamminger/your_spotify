@@ -300,6 +300,7 @@ export const api = {
     type: ImporterStateType,
     files: File[],
     onUploadProgress?: (fraction: number) => void,
+    signal?: AbortSignal,
   ) => {
     const formData = new FormData();
     files.forEach((file) => {
@@ -307,6 +308,7 @@ export const api = {
     });
     return axios.post(`/import/${type}`, formData, {
       headers: { "Content-Type": "multipart/form-data" },
+      signal,
       onUploadProgress: (event) => {
         if (event.total) {
           onUploadProgress?.(event.loaded / event.total);

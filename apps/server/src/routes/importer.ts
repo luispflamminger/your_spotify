@@ -1,7 +1,7 @@
 import { rm } from "fs/promises";
 import { resolve } from "path";
 
-import { Router } from "express";
+import { RequestHandler, Router } from "express";
 import multer from "multer";
 import { z } from "zod";
 
@@ -42,11 +42,26 @@ const discardUpload = (files: Express.Multer.File[]) =>
     logger.error,
   );
 
+// Answers multer errors, for example a file over the size limit, with a
+// status and a code instead of the default HTTP 500. Multer deletes the
+// files it already wrote.
+const uploadImportFiles: RequestHandler = (req, res, next) => {
+  upload.array("imports", 50)(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      const tooLarge =
+        err.code === "LIMIT_FILE_SIZE" || err.code === "LIMIT_FILE_COUNT";
+      res.status(tooLarge ? 413 : 400).send({ code: err.code });
+      return;
+    }
+    next(err);
+  });
+};
+
 router.post(
   "/import/privacy",
   logged,
   notAlreadyImporting,
-  upload.array("imports", 50),
+  uploadImportFiles,
   async (req, res) => {
     const { files, user } = req as LoggedRequest;
 
@@ -83,7 +98,7 @@ router.post(
   "/import/full-privacy",
   logged,
   notAlreadyImporting,
-  upload.array("imports", 50),
+  uploadImportFiles,
   async (req, res) => {
     const { files, user } = req as LoggedRequest;
 

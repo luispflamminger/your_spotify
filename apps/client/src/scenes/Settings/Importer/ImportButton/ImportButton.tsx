@@ -1,5 +1,5 @@
 import { Button, LinearProgress } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Text from "../../../../components/Text";
 import { startImport } from "../../../../services/redux/modules/import/thunk";
@@ -17,11 +17,22 @@ export default function ImportButton({ type, files }: ImportButtonProps) {
   const dispatch = useAppDispatch();
   // Fraction of the upload that is done, or null when no upload runs.
   const [uploaded, setUploaded] = useState<number | null>(null);
+  const abortController = useRef<AbortController | null>(null);
+
+  // Stop the upload when the button goes away, for example when the user
+  // selects the other import type.
+  useEffect(() => () => abortController.current?.abort(), []);
 
   const onImport = async () => {
+    abortController.current = new AbortController();
     setUploaded(0);
     await dispatch(
-      startImport({ type, files, onUploadProgress: setUploaded }),
+      startImport({
+        type,
+        files,
+        onUploadProgress: setUploaded,
+        signal: abortController.current.signal,
+      }),
     ).catch(console.error);
     setUploaded(null);
   };
