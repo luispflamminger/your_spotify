@@ -86,8 +86,14 @@ export class Database {
       logger.info(
         `Fixing missing albums for tracks ${allTracks.map((track) => track.id).join(",")} (${albumIds.join(",")})`,
       );
-      const albums = await getAlbums(user._id.toString(), albumIds);
-      await storeTrackAlbumArtist({ albums });
+      try {
+        const albums = await getAlbums(user._id.toString(), albumIds, {
+          retry429MaxAttempts: 0,
+        });
+        await storeTrackAlbumArtist({ albums });
+      } catch (e) {
+        logger.error("Could not fix missing albums, retrying at next start", e);
+      }
     }
     const allAlbums = await getAlbumsWithoutArtist();
     if (allAlbums.length > 0) {
@@ -95,8 +101,17 @@ export class Database {
       logger.info(
         `Fixing missing artists for albums ${allAlbums.map((track) => track.id).join(",")} (${artistIds.join(",")})`,
       );
-      const artists = await getArtists(user._id.toString(), artistIds);
-      await storeTrackAlbumArtist({ artists });
+      try {
+        const artists = await getArtists(user._id.toString(), artistIds, {
+          retry429MaxAttempts: 0,
+        });
+        await storeTrackAlbumArtist({ artists });
+      } catch (e) {
+        logger.error(
+          "Could not fix missing artists, retrying at next start",
+          e,
+        );
+      }
     }
     if (allInfos.length > 0 || allTracks.length > 0 || allAlbums.length > 0) {
       const total = allInfos.length + allTracks.length + allAlbums.length;

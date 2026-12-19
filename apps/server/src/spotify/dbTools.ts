@@ -10,8 +10,7 @@ import { Album } from "../database/schemas/album";
 import { Artist } from "../database/schemas/artist";
 import { Infos } from "../database/schemas/info";
 import { SpotifyTrack, Track } from "../database/schemas/track";
-import { HttpClientRequestConfig } from "../tools/apis/queueHttpClient";
-import { SpotifyAPI } from "../tools/apis/spotifyApi";
+import { SpotifyAPI, SpotifyRequestConfig } from "../tools/apis/spotifyApi";
 import { longWriteDbLock } from "../tools/lock";
 import { logger } from "../tools/logger";
 import { Metrics } from "../tools/metrics";
@@ -21,7 +20,7 @@ import { compact } from "../tools/utils";
 export const getTracks = async (
   userId: string,
   ids: string[],
-  config?: Pick<HttpClientRequestConfig, "retry429MaxAttempts">,
+  config?: SpotifyRequestConfig,
 ) => {
   const client = new SpotifyAPI(userId);
   const spotifyTracks = compact(await client.getTracks(ids, config));
@@ -41,9 +40,13 @@ export const getTracks = async (
   return tracks;
 };
 
-export const getAlbums = async (userId: string, ids: string[]) => {
+export const getAlbums = async (
+  userId: string,
+  ids: string[],
+  config?: SpotifyRequestConfig,
+) => {
   const client = new SpotifyAPI(userId);
-  const spotifyAlbums = compact(await client.getAlbums(ids));
+  const spotifyAlbums = compact(await client.getAlbums(ids, config));
 
   const albums: Album[] = spotifyAlbums.map((alb) => {
     logger.info(
@@ -57,9 +60,13 @@ export const getAlbums = async (userId: string, ids: string[]) => {
   return albums;
 };
 
-export const getArtists = async (userId: string, ids: string[]) => {
+export const getArtists = async (
+  userId: string,
+  ids: string[],
+  config?: SpotifyRequestConfig,
+) => {
   const client = new SpotifyAPI(userId);
-  const spotifyArtists = compact(await client.getArtists(ids));
+  const spotifyArtists = compact(await client.getArtists(ids, config));
 
   for (const spotifyArtist of spotifyArtists) {
     logger.info(`Storing non existing artist ${spotifyArtist.name}`);
@@ -121,6 +128,8 @@ export const getTracksAlbumsArtists = async (
       !storedArtists.find((salb) => salb.id.toString() === alb.toString()),
   );
 
+  // If a lookup below fails, the caller fails and asks for the tracks again
+  // next time: nothing is stored before all lookups succeed.
   const albums =
     missingAlbumIds.length > 0 ? await getAlbums(userId, missingAlbumIds) : [];
   const artists =
