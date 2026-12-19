@@ -11,6 +11,7 @@ import { useSelector } from "react-redux";
 
 import Text from "../../../components/Text";
 import TitleCard from "../../../components/TitleCard";
+import { api } from "../../../services/apis/api";
 import { selectImportStates } from "../../../services/redux/modules/import/selector";
 import { getImports } from "../../../services/redux/modules/import/thunk";
 import { ImporterStateType } from "../../../services/redux/modules/import/types";
@@ -37,6 +38,7 @@ export default function Importer() {
   const [importType, setImportType] = useState<ImporterStateType>(
     ImporterStateType.privacy,
   );
+  const [rateLimitedUntil, setRateLimitedUntil] = useState<Date | null>(null);
 
   // eslint-disable-next-line react-no-manual-memo/no-hook-memo
   const fetch = useCallback(
@@ -63,6 +65,14 @@ export default function Importer() {
     }
     async function refresh() {
       await fetch(true).catch(console.error);
+      await api
+        .getImportRateLimit()
+        .then(({ data }) =>
+          setRateLimitedUntil(
+            data.rateLimitedUntil ? new Date(data.rateLimitedUntil) : null,
+          ),
+        )
+        .catch(console.error);
       timeout.current = setTimeout(refresh, REFRESH_IF_RUNNING_INTERVAL);
     }
 
@@ -90,6 +100,13 @@ export default function Importer() {
               variant="determinate"
               value={(running.current / running.total) * 100}
             />
+            {rateLimitedUntil && (
+              <Text className={s.rateLimit} size="normal">
+                Spotify limits the requests of this server. The import waits
+                until {rateLimitedUntil.toLocaleString()} and then continues by
+                itself.
+              </Text>
+            )}
           </div>
         )}
       </div>

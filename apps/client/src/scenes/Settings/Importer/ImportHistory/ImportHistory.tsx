@@ -7,7 +7,7 @@ import { DateFormatter } from "../../../../services/date";
 import { selectImportStates } from "../../../../services/redux/modules/import/selector";
 import {
   cleanupImport,
-  startImportPrivacy,
+  retryImport,
 } from "../../../../services/redux/modules/import/thunk";
 import { ImporterStateStatus } from "../../../../services/redux/modules/import/types";
 import { useAppDispatch } from "../../../../services/redux/tools";
@@ -31,8 +31,8 @@ export default function ImportHistory() {
     dispatch(cleanupImport(id)).catch(console.error);
   };
 
-  const onImport = async (id: string) => {
-    await dispatch(startImportPrivacy({ id }));
+  const onRetry = async (id: string) => {
+    await dispatch(retryImport(id));
   };
 
   if (!imports) {
@@ -63,7 +63,7 @@ export default function ImportHistory() {
               <ThreePoints
                 items={compact([
                   st.status === "failure"
-                    ? { label: "Retry", onClick: () => onImport(st._id) }
+                    ? { label: "Retry", onClick: () => onRetry(st._id) }
                     : undefined,
                   st.status === "failure"
                     ? {

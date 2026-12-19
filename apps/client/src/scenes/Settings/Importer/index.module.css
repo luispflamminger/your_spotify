@@ -21,3 +21,8 @@
   width: 200px;
   margin-bottom: 16px !important;
 }
+
+.rateLimit {
+  display: block;
+  margin-top: 8px;
+}

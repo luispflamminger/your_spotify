@@ -9,6 +9,7 @@ import {
   getImporterState,
   getUserImporterState,
 } from "../database/queries/importer";
+import { spotifyHttpClientFactory } from "../tools/apis/queuedHttpClient.providers";
 import { getWithDefault } from "../tools/env";
 import {
   canUserImport,
@@ -166,6 +167,13 @@ router.delete("/import/clean/:id", logged, async (req, res) => {
   }
   await cleanupImport(importState._id.toString());
   res.status(204).end();
+});
+
+// The Spotify quota is shared by all users of the server, so this is not
+// specific to the user or the import.
+router.get("/import/rate-limit", logged, async (_, res) => {
+  const rateLimitedUntil = spotifyHttpClientFactory.getRateLimitedUntil();
+  res.status(200).send({ rateLimitedUntil: rateLimitedUntil ?? null });
 });
 
 router.get("/imports", logged, async (req, res) => {

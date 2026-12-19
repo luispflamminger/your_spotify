@@ -1,7 +1,10 @@
 import Axios from "axios";
 
 import { AdminAccount } from "../redux/modules/admin/reducer";
-import { ImporterState } from "../redux/modules/import/types";
+import {
+  ImporterState,
+  ImporterStateType,
+} from "../redux/modules/import/types";
 import { Playlist, PlaylistContext } from "../redux/modules/playlist/types";
 import { User } from "../redux/modules/user/types";
 import {
@@ -293,24 +296,26 @@ export const api = {
       }[]
     >("/spotify/top/albums", { start, end, nb, offset }),
   getImports: () => get<ImporterState[]>("/imports"),
-  doImportPrivacy: (files: File[]) => {
+  doImport: (
+    type: ImporterStateType,
+    files: File[],
+    onUploadProgress?: (fraction: number) => void,
+  ) => {
     const formData = new FormData();
     files.forEach((file) => {
       formData.append("imports", file);
     });
-    return axios.post("/import/privacy", formData, {
+    return axios.post(`/import/${type}`, formData, {
       headers: { "Content-Type": "multipart/form-data" },
+      onUploadProgress: (event) => {
+        if (event.total) {
+          onUploadProgress?.(event.loaded / event.total);
+        }
+      },
     });
   },
-  doImportFullPrivacy: (files: File[]) => {
-    const formData = new FormData();
-    files.forEach((file) => {
-      formData.append("imports", file);
-    });
-    return axios.post("/import/full-privacy", formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
-  },
+  getImportRateLimit: () =>
+    get<{ rateLimitedUntil: string | null }>("/import/rate-limit"),
   retryImport: (existingStateId: string) =>
     post("/import/retry", { existingStateId }),
   cleanupImport: (id: string) => delet(`/import/clean/${id}`),
