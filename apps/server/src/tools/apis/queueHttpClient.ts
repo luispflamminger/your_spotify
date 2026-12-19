@@ -198,12 +198,15 @@ export class QueuedHttpClient {
       }
 
       queueItem.retry429AttemptCount += 1;
-      this.requeue(queueItem);
 
+      // Wait outside the queue: Retry-After can be hours when the quota is
+      // used up, and the queue also carries sign-in and other endpoints.
+      // The item goes back into the queue when the wait is over.
       const retryAfterMs = this.parseRetryAfterHeader(response);
-      await this.sleep(retryAfterMs);
-      // The requeued item is sent again. This response body is already
-      // read, so do not resolve the item from it.
+      setTimeout(() => {
+        this.requeue(queueItem);
+        this.processQueue();
+      }, retryAfterMs);
       return;
     }
 
@@ -260,11 +263,5 @@ export class QueuedHttpClient {
     }
 
     return Math.max(0, retryAtTimestamp - Date.now());
-  }
-
-  private sleep(ms: number) {
-    return new Promise<void>((resolve) => {
-      setTimeout(resolve, ms);
-    });
   }
 }
