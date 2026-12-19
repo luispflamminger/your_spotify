@@ -67,7 +67,15 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
     return res;
   };
 
-  storeItems = async (userId: string, items: RecentlyPlayedTrack[]) => {
+  /**
+   * Stores the plays and saves `resumeIndex`: the element where an
+   * interrupted import continues. All elements before it must be stored.
+   */
+  storeItems = async (
+    userId: string,
+    items: RecentlyPlayedTrack[],
+    resumeIndex: number,
+  ) => {
     const { tracks, albums, artists } = await getTracksAlbumsArtists(
       userId,
       items.map((it) => it.track),
@@ -105,8 +113,9 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
         durationMs: item.track.duration_ms,
       });
     }
-    await setImporterStateCurrent(this.id, this.currentItem + 1);
     await addTrackIdsToUser(this.userId.toString(), finalInfos);
+    // Save the position only after the plays are stored.
+    await setImporterStateCurrent(this.id, resumeIndex);
     const min = minOfArray(finalInfos, (info) => info.played_at.getTime());
     if (min) {
       const minInfo = finalInfos[min.minIndex];
@@ -205,6 +214,10 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
     let items: RecentlyPlayedTrack[] = [];
     // Id of song to played_at
     let idsToSearch: Record<string, string[]> = {};
+    // Lowest element whose track waits in idsToSearch. Its play is not
+    // stored yet, so an interrupted import must continue from there.
+    // Elements are sometimes read twice then; duplicates are skipped.
+    let firstIdToSearchIndex: number | undefined;
     if (!this.elements) {
       return false;
     }
@@ -244,18 +257,31 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
         const arrayOfPlayedAt = idsToSearch[spotifyId] ?? [];
         arrayOfPlayedAt.push(content.ts);
         idsToSearch[spotifyId] = arrayOfPlayedAt;
-        idsToSearch = await this.checkIdsToSearch(idsToSearch, items);
+        firstIdToSearchIndex ??= i;
+        const remainingIdsToSearch = await this.checkIdsToSearch(
+          idsToSearch,
+          items,
+        );
+        if (remainingIdsToSearch !== idsToSearch) {
+          // The tracks were looked up and their plays moved to items.
+          firstIdToSearchIndex = undefined;
+        }
+        idsToSearch = remainingIdsToSearch;
       } else if (item.exists) {
         items.push({ track: item.track, played_at: content.ts });
       }
       if (items.length >= 20) {
-        await this.storeItems(this.userId, items);
+        await this.storeItems(
+          this.userId,
+          items,
+          firstIdToSearchIndex ?? i + 1,
+        );
         items = [];
       }
     }
     await this.checkIdsToSearch(idsToSearch, items, true);
     if (items.length > 0) {
-      await this.storeItems(this.userId, items);
+      await this.storeItems(this.userId, items, this.elements.length);
       items = [];
     }
     return true;

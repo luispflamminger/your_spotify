@@ -104,8 +104,9 @@ export class PrivacyImporter implements HistoryImporter<"privacy"> {
         durationMs: item.track.duration_ms,
       });
     }
-    await setImporterStateCurrent(this.id, this.currentItem + 1);
     await addTrackIdsToUser(this.userId.toString(), finalInfos);
+    // Save the position only after the plays are stored.
+    await setImporterStateCurrent(this.id, this.currentItem + 1);
     const min = minOfArray(finalInfos, (info) => info.played_at.getTime());
     if (min) {
       const minInfo = finalInfos[min.minIndex];

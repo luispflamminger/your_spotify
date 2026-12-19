@@ -1,3 +1,5 @@
+import { resolve } from "path";
+
 import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
@@ -23,7 +25,8 @@ export const router = Router();
 // removed, so that a failed or interrupted import can continue later. Use a
 // directory that persists across restarts.
 const upload = multer({
-  dest: getWithDefault("IMPORT_DIRECTORY", "/tmp/imports/"),
+  // Absolute, because the file paths are stored in the import state.
+  dest: resolve(getWithDefault("IMPORT_DIRECTORY", "/tmp/imports/")),
   limits: {
     files: 50,
     fileSize: 1024 * 1024 * 20, // 20 mo

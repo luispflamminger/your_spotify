@@ -97,7 +97,7 @@ You can follow the instructions [here](https://github.com/Yooooomi/your_spotify/
 | CORS                  | _not defined_ | List of comma-separated origin allowed (not required; defaults to CLIENT_ENDPOINT) |
 | COOKIE_VALIDITY_MS    | 1h | Validity time of the authentication cookie, following [this pattern](https://github.com/vercel/ms) |
 | MAX_IMPORT_CACHE_SIZE | Infinite | The maximum element in the cache when importing data from an outside source, more cache means less requests to Spotify, resulting in faster imports |
-| IMPORT_DIRECTORY      | /tmp/imports/ | The directory for uploaded import files. They stay there until the import succeeds or is removed. Use a persistent directory, so that an import continues after a restart |
+| IMPORT_DIRECTORY      | /tmp/imports/ | The directory for uploaded import files. They stay there until the import succeeds or is cleaned up in the settings. Use a persistent directory, so that an import continues after a restart |
 | MONGO_NO_ADMIN_RIGHTS | false | Do not ask for admin right on the Mongo database |
 | PORT                  | 8080 | The port of the server, **do not** modify if you're using docker |
 | FRAME_ANCESTORS       | _not defined_ | Sites allowed to frame the website, comma separated list of URLs (`i-want-a-security-vulnerability-and-want-to-allow-all-frame-ancestors` to allow every website) |
@@ -135,7 +135,7 @@ By default, **YourSpotify** will only retrieve data for the past 24 hours once r
 
 The import process uses cache to limit requests to the Spotify API. By default, the cache size is unlimited, but you can limit is with the `MAX_IMPORT_CACHE_SIZE` env variable in the **server**.
 
-An import that is running when the server stops continues from its last saved position at the next start. This needs the uploaded files, so set `IMPORT_DIRECTORY` to a persistent directory (for example a Docker volume) if an import can take long.
+An import that is running when the server stops continues from its last saved position at the next start. This needs the uploaded files, so set `IMPORT_DIRECTORY` to a persistent directory (for example a Docker volume) if an import can take long. An import that cannot continue (for example because its files are gone) is shown as failed in the settings, where you can retry or clean it up.
 
 ## Supported import methods
 

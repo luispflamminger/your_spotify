@@ -45,7 +45,7 @@ export async function cleanupImport(existingStateId: string) {
   if (!instanceClass) {
     return;
   }
-  const user = await getUserFromField("_id", importState._id, false);
+  const user = await getUserFromField("_id", importState.user, false);
   if (!user) {
     return;
   }
@@ -102,6 +102,10 @@ export async function runImporter<T extends ImporterStateType>(
     if (!initedMetadata) {
       if (existingState) {
         await cleanupImport(existingState._id.toString());
+      } else {
+        // A new upload that cannot be read: no import state refers to its
+        // files, so delete them now.
+        await instance.cleanup(requiredInitData).catch(logger.error);
       }
       return initDone(false);
     }
