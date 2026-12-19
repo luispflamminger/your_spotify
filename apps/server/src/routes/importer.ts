@@ -1,3 +1,6 @@
+import { rm } from "fs/promises";
+import { resolve } from "path";
+
 import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
@@ -6,6 +9,7 @@ import {
   getImporterState,
   getUserImporterState,
 } from "../database/queries/importer";
+import { getWithDefault } from "../tools/env";
 import {
   canUserImport,
   cleanupImport,
@@ -18,13 +22,24 @@ import { LoggedRequest } from "../tools/types";
 
 export const router = Router();
 
+// Uploaded files stay in this directory until their import succeeds or is
+// removed, so that a failed or interrupted import can continue later. Use a
+// directory that persists across restarts.
 const upload = multer({
-  dest: "/tmp/imports/",
+  // Absolute, because the file paths are stored in the import state.
+  dest: resolve(getWithDefault("IMPORT_DIRECTORY", "/tmp/imports/")),
   limits: {
     files: 50,
     fileSize: 1024 * 1024 * 20, // 20 mo
   },
 });
+
+// Deletes the files of an upload that did not start an import. No import
+// state refers to them, so nothing else deletes them.
+const discardUpload = (files: Express.Multer.File[]) =>
+  Promise.all(files.map((f) => rm(f.path, { force: true }))).catch(
+    logger.error,
+  );
 
 router.post(
   "/import/privacy",
@@ -40,6 +55,7 @@ router.post(
     }
 
     if (!canUserImport(user._id.toString())) {
+      await discardUpload(files as Express.Multer.File[]);
       res.status(400).send({ code: "ALREADY_IMPORTING" });
       return;
     }
@@ -54,6 +70,7 @@ router.post(
           res.status(200).send({ code: "IMPORT_STARTED" });
           return;
         }
+        void discardUpload(files as Express.Multer.File[]);
         res.status(400).send({ code: "IMPORT_INIT_FAILED" });
         return;
       },
@@ -75,6 +92,7 @@ router.post(
     }
 
     if (!canUserImport(user._id.toString())) {
+      await discardUpload(files as Express.Multer.File[]);
       res.status(400).send({ code: "ALREADY_IMPORTING" });
       return;
     }
@@ -89,6 +107,7 @@ router.post(
           res.status(200).send({ code: "IMPORT_STARTED" });
           return;
         }
+        void discardUpload(files as Express.Multer.File[]);
         res.status(400).send({ code: "IMPORT_INIT_FAILED" });
         return;
       },

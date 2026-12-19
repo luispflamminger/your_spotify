@@ -4,6 +4,7 @@ import { getUserFromField } from "../../database";
 import {
   createImporterState,
   getImporterState,
+  getImporterStatesWithStatus,
   setImporterStateStatus,
 } from "../../database/queries/importer";
 import { User } from "../../database/schemas/user";
@@ -44,7 +45,7 @@ export async function cleanupImport(existingStateId: string) {
   if (!instanceClass) {
     return;
   }
-  const user = await getUserFromField("_id", importState._id, false);
+  const user = await getUserFromField("_id", importState.user, false);
   if (!user) {
     return;
   }
@@ -56,6 +57,11 @@ export async function cleanupImport(existingStateId: string) {
   }
 }
 
+/**
+ * Starts an import and runs it to the end. `initDone` is called exactly
+ * once, when the import started or could not start, also if an error is
+ * thrown. The upload routes use it to answer the request.
+ */
 export async function runImporter<T extends ImporterStateType>(
   existingStateId: string | null,
   name: T,
@@ -63,13 +69,40 @@ export async function runImporter<T extends ImporterStateType>(
   requiredInitData: ImporterStateFromType<T>["metadata"],
   initDone: (success: boolean) => void,
 ) {
+  let initDoneCalled = false;
+  const onInitDone = (success: boolean) => {
+    if (!initDoneCalled) {
+      initDoneCalled = true;
+      initDone(success);
+    }
+  };
+  try {
+    await startAndRunImport(
+      existingStateId,
+      name,
+      userId,
+      requiredInitData,
+      onInitDone,
+    );
+  } finally {
+    onInitDone(false);
+  }
+}
+
+async function startAndRunImport<T extends ImporterStateType>(
+  existingStateId: string | null,
+  name: T,
+  userId: string,
+  requiredInitData: ImporterStateFromType<T>["metadata"],
+  onInitDone: (success: boolean) => void,
+) {
   const user = await getUserFromField("_id", new Types.ObjectId(userId), true);
   if (!user) {
     logger.error(`User with id ${userId} was not found`);
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return initDone(false);
+    return onInitDone(false);
   }
   const importerClass = importers[name];
   if (!importerClass) {
@@ -77,18 +110,18 @@ export async function runImporter<T extends ImporterStateType>(
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return initDone(false);
+    return onInitDone(false);
   }
   if (!user.accessToken || !user.refreshToken) {
     logger.error(`User ${user.username} has no accessToken or no refreshToken`);
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return initDone(false);
+    return onInitDone(false);
   }
   const instance = importerClass(user) as unknown as HistoryImporter<T>;
   if (userId in userImporters) {
-    return initDone(false);
+    return onInitDone(false);
   }
   userImporters[userId] = instance;
   clearCache(userId);
@@ -102,7 +135,7 @@ export async function runImporter<T extends ImporterStateType>(
       if (existingState) {
         await cleanupImport(existingState._id.toString());
       }
-      return initDone(false);
+      return onInitDone(false);
     }
     if (existingState) {
       await setImporterStateStatus(existingState._id.toString(), "progress");
@@ -120,7 +153,7 @@ export async function runImporter<T extends ImporterStateType>(
         data,
       )) as any as ImporterStateFromType<T>;
     }
-    initDone(true);
+    onInitDone(true);
     await instance.run(existingState._id.toString());
     await instance.cleanup(requiredInitData);
     await setImporterStateStatus(existingState._id.toString(), "success");
@@ -128,17 +161,52 @@ export async function runImporter<T extends ImporterStateType>(
       .labels({ status: "success", user: userId, type: name })
       .inc();
   } catch (e) {
+    onInitDone(false);
+    logger.error(e);
     if (existingState) {
-      await setImporterStateStatus(existingState._id.toString(), "failure");
+      await setImporterStateStatus(
+        existingState._id.toString(),
+        "failure",
+      ).catch(logger.error);
       Metrics.importsTotal
         .labels({ status: "failure", user: userId, type: name })
         .inc();
     }
-    logger.error(e);
     logger.error(
       "This import failed, but metadata is kept so that you can retry it later in the settings",
     );
+  } finally {
+    // Release the import lock of the user, also if the catch fails.
+    clearCache(userId);
+    delete userImporters[userId];
   }
-  clearCache(userId);
-  delete userImporters[userId];
+}
+
+/**
+ * Continues the imports that were running when the server stopped. Each
+ * import continues from its last saved position. An import whose files are
+ * gone cannot continue and is removed, like on a failed retry.
+ */
+export async function resumeImportsAtStart() {
+  const runningStates = await getImporterStatesWithStatus("progress");
+  for (const state of runningStates) {
+    const stateId = state._id.toString();
+    // runImporter sets the status back to "progress" when the import
+    // starts. If it cannot start, the import stays failed or is removed.
+    await setImporterStateStatus(stateId, "failure");
+    logger.info(
+      `Resuming ${state.type} import ${stateId} at ${state.current}/${state.total}`,
+    );
+    runImporter(
+      stateId,
+      state.type,
+      state.user.toString(),
+      state.metadata,
+      (success) => {
+        if (!success) {
+          logger.warn(`Could not resume import ${stateId}`);
+        }
+      },
+    ).catch(logger.error);
+  }
 }
