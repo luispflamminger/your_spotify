@@ -6,6 +6,7 @@ import {
   getImporterState,
   getUserImporterState,
 } from "../database/queries/importer";
+import { getWithDefault } from "../tools/env";
 import {
   canUserImport,
   cleanupImport,
@@ -18,8 +19,11 @@ import { LoggedRequest } from "../tools/types";
 
 export const router = Router();
 
+// Uploaded files stay in this directory until their import succeeds or is
+// removed, so that a failed or interrupted import can continue later. Use a
+// directory that persists across restarts.
 const upload = multer({
-  dest: "/tmp/imports/",
+  dest: getWithDefault("IMPORT_DIRECTORY", "/tmp/imports/"),
   limits: {
     files: 50,
     fileSize: 1024 * 1024 * 20, // 20 mo

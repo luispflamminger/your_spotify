@@ -4,6 +4,7 @@ import { getUserFromField } from "../../database";
 import {
   createImporterState,
   getImporterState,
+  getImporterStatesWithStatus,
   setImporterStateStatus,
 } from "../../database/queries/importer";
 import { User } from "../../database/schemas/user";
@@ -141,4 +142,33 @@ export async function runImporter<T extends ImporterStateType>(
   }
   clearCache(userId);
   delete userImporters[userId];
+}
+
+/**
+ * Continues the imports that were running when the server stopped. Each
+ * import continues from its last saved position. An import whose files are
+ * gone cannot continue and is removed, like on a failed retry.
+ */
+export async function resumeImportsAtStart() {
+  const runningStates = await getImporterStatesWithStatus("progress");
+  for (const state of runningStates) {
+    const stateId = state._id.toString();
+    // runImporter sets the status back to "progress" when the import
+    // starts. If it cannot start, the import stays failed or is removed.
+    await setImporterStateStatus(stateId, "failure");
+    logger.info(
+      `Resuming ${state.type} import ${stateId} at ${state.current}/${state.total}`,
+    );
+    runImporter(
+      stateId,
+      state.type,
+      state.user.toString(),
+      state.metadata,
+      (success) => {
+        if (!success) {
+          logger.warn(`Could not resume import ${stateId}`);
+        }
+      },
+    ).catch(logger.error);
+  }
 }
