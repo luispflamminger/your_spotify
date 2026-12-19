@@ -11,6 +11,7 @@ import { useSelector } from "react-redux";
 
 import Text from "../../../components/Text";
 import TitleCard from "../../../components/TitleCard";
+import { api } from "../../../services/apis/api";
 import { selectImportStates } from "../../../services/redux/modules/import/selector";
 import { getImports } from "../../../services/redux/modules/import/thunk";
 import { ImporterStateType } from "../../../services/redux/modules/import/types";
@@ -30,6 +31,8 @@ const ImportTypeToComponent: Record<ImporterStateType, any> = {
 };
 
 const REFRESH_IF_RUNNING_INTERVAL = 2000;
+// Shorter waits are normal between requests and need no notice.
+const MIN_RATE_LIMIT_NOTICE_MS = 60 * 1000;
 
 export default function Importer() {
   const dispatch = useAppDispatch();
@@ -37,6 +40,7 @@ export default function Importer() {
   const [importType, setImportType] = useState<ImporterStateType>(
     ImporterStateType.privacy,
   );
+  const [rateLimitedUntil, setRateLimitedUntil] = useState<Date | null>(null);
 
   // eslint-disable-next-line react-no-manual-memo/no-hook-memo
   const fetch = useCallback(
@@ -61,17 +65,34 @@ export default function Importer() {
     if (!isAtLeastOneImportRunning) {
       return;
     }
+    // Set by the cleanup: a refresh that is still waiting for the server
+    // must not start the next one.
+    let cancelled = false;
     async function refresh() {
       await fetch(true).catch(console.error);
+      const rateLimit = await api
+        .getImportRateLimit()
+        .then(({ data }) => data.rateLimitedUntil)
+        .catch(console.error);
+      if (cancelled) {
+        return;
+      }
+      setRateLimitedUntil(rateLimit ? new Date(rateLimit) : null);
       timeout.current = setTimeout(refresh, REFRESH_IF_RUNNING_INTERVAL);
     }
 
-    timeout.current = setTimeout(async () => {
-      await refresh();
-    }, REFRESH_IF_RUNNING_INTERVAL);
+    timeout.current = setTimeout(refresh, REFRESH_IF_RUNNING_INTERVAL);
 
-    return () => clearTimeout(timeout.current);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout.current);
+      setRateLimitedUntil(null);
+    };
   }, [fetch, isAtLeastOneImportRunning]);
+
+  const showRateLimit =
+    rateLimitedUntil !== null &&
+    rateLimitedUntil.getTime() - Date.now() > MIN_RATE_LIMIT_NOTICE_MS;
 
   if (!imports) {
     return <CircularProgress />;
@@ -90,6 +111,14 @@ export default function Importer() {
               variant="determinate"
               value={(running.current / running.total) * 100}
             />
+            {showRateLimit && (
+              <Text className={s.rateLimit} size="normal">
+                Spotify limits the requests of this server. Requests to Spotify,
+                also those of this import, wait until{" "}
+                {rateLimitedUntil.toLocaleString()}. The import then continues
+                by itself.
+              </Text>
+            )}
           </div>
         )}
       </div>

@@ -1,8 +1,10 @@
+import Axios from "axios";
+
 import { api } from "../../../apis/api";
 import { myAsyncThunk } from "../../tools";
 import { alertMessage } from "../message/reducer";
 import { selectImportStates } from "./selector";
-import { ImporterState } from "./types";
+import { ImporterState, ImporterStateType } from "./types";
 
 export const getImports = myAsyncThunk<
   ImporterState[] | null,
@@ -15,93 +17,75 @@ export const getImports = myAsyncThunk<
   return imports;
 });
 
-export const startImportPrivacy = myAsyncThunk<
+function importErrorMessage(e: any) {
+  const code = e?.response?.data?.code;
+  if (code === "ALREADY_IMPORTING") {
+    return "An import is already running on this account";
+  }
+  if (code === "IMPORT_INIT_FAILED") {
+    return "The initialization failed, maybe your files are wrongly formatted";
+  }
+  const status = e?.response?.status;
+  if (status === 413) {
+    return "The files are too large for the server";
+  }
+  if (status) {
+    return `The import could not start (HTTP ${status})`;
+  }
+  return "The server could not be reached, check your connection";
+}
+
+export const startImport = myAsyncThunk<
   void,
-  { files?: FileList; id?: string }
->("@import/privacy-start", async ({ files, id }, tapi) => {
+  {
+    type: ImporterStateType;
+    files: FileList;
+    onUploadProgress?: (fraction: number) => void;
+    signal?: AbortSignal;
+  }
+>("@import/start", async ({ type, files, onUploadProgress, signal }, tapi) => {
   try {
-    if (!id) {
-      if (!files) {
-        return;
-      }
-      const filesArray = Array.from(Array(files.length).keys())
-        .map((i) => files.item(i))
-        .filter((f) => f);
-      await api.doImportPrivacy(filesArray as File[]);
-    } else {
-      await api.retryImport(id);
-    }
-    tapi.dispatch(getImports(true)).catch(console.error);
+    await api.doImport(type, Array.from(files), onUploadProgress, signal);
+    // Wait for the new state, so that the page shows the running import
+    // before the upload button can be used again.
+    await tapi.dispatch(getImports(true)).catch(console.error);
     tapi.dispatch(
       alertMessage({
         level: "success",
         message: "Successfully started importing",
       }),
     );
-  } catch (e: any) {
-    if (e?.response?.data?.code === "ALREADY_IMPORTING") {
-      tapi.dispatch(
-        alertMessage({
-          level: "error",
-          message: "An import is already running on this account",
-        }),
-      );
-    } else if (e?.response?.data?.code === "IMPORT_INIT_FAILED") {
-      tapi.dispatch(
-        alertMessage({
-          level: "error",
-          message:
-            "The initialization failed, maybe your files are wrongly formatted",
-        }),
-      );
+  } catch (e) {
+    if (Axios.isCancel(e)) {
+      return;
     }
+    tapi.dispatch(
+      alertMessage({ level: "error", message: importErrorMessage(e) }),
+    );
     console.error(e);
   }
 });
 
-export const startImportFullPrivacy = myAsyncThunk<
-  void,
-  { files?: FileList; id?: string }
->("@import/full-privacy-start", async ({ files, id }, tapi) => {
-  try {
-    if (!id) {
-      if (!files) {
-        return;
-      }
-      const filesArray = Array.from(Array(files.length).keys())
-        .map((i) => files.item(i))
-        .filter((f) => f);
-      await api.doImportFullPrivacy(filesArray as File[]);
-    } else {
+export const retryImport = myAsyncThunk<void, string>(
+  "@import/retry",
+  async (id, tapi) => {
+    try {
       await api.retryImport(id);
-    }
-    tapi.dispatch(getImports(true)).catch(console.error);
-    tapi.dispatch(
-      alertMessage({
-        level: "success",
-        message: "Successfully started importing",
-      }),
-    );
-  } catch (e: any) {
-    if (e?.response?.data?.code === "ALREADY_IMPORTING") {
+      tapi.dispatch(getImports(true)).catch(console.error);
       tapi.dispatch(
         alertMessage({
-          level: "error",
-          message: "An import is already running on this account",
+          level: "success",
+          message: "Successfully started importing",
         }),
       );
-    } else if (e?.response?.data?.code === "IMPORT_INIT_FAILED") {
+    } catch (e) {
       tapi.dispatch(
-        alertMessage({
-          level: "error",
-          message:
-            "The initialization failed, maybe your files are wrongly formatted",
-        }),
+        alertMessage({ level: "error", message: importErrorMessage(e) }),
       );
+      console.error(e);
     }
-    console.error(e);
-  }
-});
+  },
+);
 
 export const cleanupImport = myAsyncThunk<void, string>(
   "@import/cleanup",
@@ -118,7 +102,7 @@ export const cleanupImport = myAsyncThunk<void, string>(
     } catch {
       tapi.dispatch(
         alertMessage({
-          level: "success",
+          level: "error",
           message: "Could not clean up your import",
         }),
       );

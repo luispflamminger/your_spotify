@@ -1,25 +1,14 @@
-import { Button, CircularProgress } from "@mui/material";
+import { Button } from "@mui/material";
 import { useState } from "react";
 
 import Text from "../../../../components/Text";
-import { startImportPrivacy } from "../../../../services/redux/modules/import/thunk";
-import { useAppDispatch } from "../../../../services/redux/tools";
+import { ImporterStateType } from "../../../../services/redux/modules/import/types";
+import ImportButton from "../ImportButton";
 
 import s from "./index.module.css";
 
 export default function Privacy() {
-  const dispatch = useAppDispatch();
   const [files, setFiles] = useState<FileList | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const onImport = async () => {
-    setLoading(true);
-    if (!files) {
-      return;
-    }
-    await dispatch(startImportPrivacy({ files }));
-    setLoading(false);
-  };
 
   const wrongFiles = (() => {
     if (!files) {
@@ -74,16 +63,7 @@ export default function Privacy() {
           Everything looks fine for the import to work
         </Text>
       )}
-      {files && (
-        <div className={s.importButton}>
-          {!loading && (
-            <Button variant="contained" onClick={() => onImport()}>
-              Import
-            </Button>
-          )}
-          {loading && <CircularProgress size={16} />}
-        </div>
-      )}
+      {files && <ImportButton type={ImporterStateType.privacy} files={files} />}
     </div>
   );
 }

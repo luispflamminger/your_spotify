@@ -27,6 +27,8 @@ interface QueueState {
   highPriorityQueue: QueueItem<any>[];
   normalPriorityQueue: QueueItem<any>[];
   isProcessingQueue: boolean;
+  // End of the latest Retry-After wait, as a time stamp in milliseconds.
+  rateLimitedUntil: number;
 }
 
 export class HttpError extends Error {
@@ -52,6 +54,7 @@ function createQueueState(): QueueState {
     highPriorityQueue: [],
     normalPriorityQueue: [],
     isProcessingQueue: false,
+    rateLimitedUntil: 0,
   };
 }
 
@@ -64,6 +67,15 @@ export class QueuedHttpClientFactory {
       headers: Record<string, string>;
     },
   ) {}
+
+  /**
+   * Returns when the latest HTTP 429 wait of this API ends, or undefined if
+   * no request waits now.
+   */
+  getRateLimitedUntil() {
+    const until = this.queueState.rateLimitedUntil;
+    return until > Date.now() ? new Date(until) : undefined;
+  }
 
   createClient(headers: Record<string, string>) {
     const mergedHeaders = { ...this.options.headers, ...headers };
@@ -203,6 +215,10 @@ export class QueuedHttpClient {
       // used up, and the queue also carries sign-in and other endpoints.
       // The item goes back into the queue when the wait is over.
       const retryAfterMs = this.parseRetryAfterHeader(response);
+      this.queueState.rateLimitedUntil = Math.max(
+        this.queueState.rateLimitedUntil,
+        Date.now() + retryAfterMs,
+      );
       setTimeout(() => {
         this.requeue(queueItem);
         this.processQueue();
