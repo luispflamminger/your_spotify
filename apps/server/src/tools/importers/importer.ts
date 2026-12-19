@@ -64,13 +64,22 @@ export async function runImporter<T extends ImporterStateType>(
   requiredInitData: ImporterStateFromType<T>["metadata"],
   initDone: (success: boolean) => void,
 ) {
+  // Call initDone once: the catch below also calls it, for errors before
+  // the import started.
+  let initDoneCalled = false;
+  const onInitDone = (success: boolean) => {
+    if (!initDoneCalled) {
+      initDoneCalled = true;
+      initDone(success);
+    }
+  };
   const user = await getUserFromField("_id", new Types.ObjectId(userId), true);
   if (!user) {
     logger.error(`User with id ${userId} was not found`);
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return initDone(false);
+    return onInitDone(false);
   }
   const importerClass = importers[name];
   if (!importerClass) {
@@ -78,18 +87,18 @@ export async function runImporter<T extends ImporterStateType>(
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return initDone(false);
+    return onInitDone(false);
   }
   if (!user.accessToken || !user.refreshToken) {
     logger.error(`User ${user.username} has no accessToken or no refreshToken`);
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return initDone(false);
+    return onInitDone(false);
   }
   const instance = importerClass(user) as unknown as HistoryImporter<T>;
   if (userId in userImporters) {
-    return initDone(false);
+    return onInitDone(false);
   }
   userImporters[userId] = instance;
   clearCache(userId);
@@ -102,12 +111,8 @@ export async function runImporter<T extends ImporterStateType>(
     if (!initedMetadata) {
       if (existingState) {
         await cleanupImport(existingState._id.toString());
-      } else {
-        // A new upload that cannot be read: no import state refers to its
-        // files, so delete them now.
-        await instance.cleanup(requiredInitData).catch(logger.error);
       }
-      return initDone(false);
+      return onInitDone(false);
     }
     if (existingState) {
       await setImporterStateStatus(existingState._id.toString(), "progress");
@@ -125,7 +130,7 @@ export async function runImporter<T extends ImporterStateType>(
         data,
       )) as any as ImporterStateFromType<T>;
     }
-    initDone(true);
+    onInitDone(true);
     await instance.run(existingState._id.toString());
     await instance.cleanup(requiredInitData);
     await setImporterStateStatus(existingState._id.toString(), "success");
@@ -143,6 +148,7 @@ export async function runImporter<T extends ImporterStateType>(
     logger.error(
       "This import failed, but metadata is kept so that you can retry it later in the settings",
     );
+    onInitDone(false);
   }
   clearCache(userId);
   delete userImporters[userId];

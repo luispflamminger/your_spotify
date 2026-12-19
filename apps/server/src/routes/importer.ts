@@ -1,3 +1,4 @@
+import { rm } from "fs/promises";
 import { resolve } from "path";
 
 import { Router } from "express";
@@ -33,6 +34,13 @@ const upload = multer({
   },
 });
 
+// Deletes the files of an upload that did not start an import. No import
+// state refers to them, so nothing else deletes them.
+const discardUpload = (files: Express.Multer.File[]) =>
+  Promise.all(files.map((f) => rm(f.path, { force: true }))).catch(
+    logger.error,
+  );
+
 router.post(
   "/import/privacy",
   logged,
@@ -47,6 +55,7 @@ router.post(
     }
 
     if (!canUserImport(user._id.toString())) {
+      await discardUpload(files as Express.Multer.File[]);
       res.status(400).send({ code: "ALREADY_IMPORTING" });
       return;
     }
@@ -61,6 +70,7 @@ router.post(
           res.status(200).send({ code: "IMPORT_STARTED" });
           return;
         }
+        discardUpload(files as Express.Multer.File[]).catch(logger.error);
         res.status(400).send({ code: "IMPORT_INIT_FAILED" });
         return;
       },
@@ -82,6 +92,7 @@ router.post(
     }
 
     if (!canUserImport(user._id.toString())) {
+      await discardUpload(files as Express.Multer.File[]);
       res.status(400).send({ code: "ALREADY_IMPORTING" });
       return;
     }
@@ -96,6 +107,7 @@ router.post(
           res.status(200).send({ code: "IMPORT_STARTED" });
           return;
         }
+        discardUpload(files as Express.Multer.File[]).catch(logger.error);
         res.status(400).send({ code: "IMPORT_INIT_FAILED" });
         return;
       },

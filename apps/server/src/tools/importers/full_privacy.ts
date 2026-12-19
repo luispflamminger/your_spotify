@@ -92,7 +92,9 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
         60,
       );
       const currentImportDuplicate = finalInfos.find(
-        (e) => Math.abs(e.played_at.getTime() - date.getTime()) <= 60 * 1000,
+        (e) =>
+          e.id === item.track.id &&
+          Math.abs(e.played_at.getTime() - date.getTime()) <= 60 * 1000,
       );
       if (duplicate.length > 0 || currentImportDuplicate) {
         logger.info(
@@ -189,12 +191,14 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
         setToCacheString(this.userId.toString(), id, { exists: false });
         continue;
       }
-      const playedAt = idsToSearch[searchedItem.id];
+      // Use the requested ID: Spotify can return a relinked track with
+      // another ID.
+      const playedAt = idsToSearch[id];
       if (!playedAt) {
-        logger.error("Cannot add item", searchedItem.id, "no played_at found");
+        logger.error("Cannot add item", id, "no played_at found");
         continue;
       }
-      setToCacheString(this.userId.toString(), searchedItem.id, {
+      setToCacheString(this.userId.toString(), id, {
         exists: true,
         track: searchedItem,
       });
@@ -284,6 +288,8 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
       await this.storeItems(this.userId, items, this.elements.length);
       items = [];
     }
+    // The last elements can be skipped plays, which store nothing.
+    await setImporterStateCurrent(this.id, this.elements.length);
     return true;
   };
 
