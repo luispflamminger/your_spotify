@@ -1,6 +1,6 @@
 export type RequestPriority = "normal" | "high";
 
-interface HttpClientRequestConfig {
+export interface HttpClientRequestConfig {
   method: string;
   url: string;
   data?: any;
@@ -202,6 +202,9 @@ export class QueuedHttpClient {
 
       const retryAfterMs = this.parseRetryAfterHeader(response);
       await this.sleep(retryAfterMs);
+      // The requeued item is sent again. This response body is already
+      // read, so do not resolve the item from it.
+      return;
     }
 
     const data = await response.json();

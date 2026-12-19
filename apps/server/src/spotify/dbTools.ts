@@ -10,6 +10,7 @@ import { Album } from "../database/schemas/album";
 import { Artist } from "../database/schemas/artist";
 import { Infos } from "../database/schemas/info";
 import { SpotifyTrack, Track } from "../database/schemas/track";
+import { HttpClientRequestConfig } from "../tools/apis/queueHttpClient";
 import { SpotifyAPI } from "../tools/apis/spotifyApi";
 import { longWriteDbLock } from "../tools/lock";
 import { logger } from "../tools/logger";
@@ -17,9 +18,13 @@ import { Metrics } from "../tools/metrics";
 import { minOfArray, uniqBy } from "../tools/misc";
 import { compact } from "../tools/utils";
 
-export const getTracks = async (userId: string, ids: string[]) => {
+export const getTracks = async (
+  userId: string,
+  ids: string[],
+  config?: Pick<HttpClientRequestConfig, "retry429MaxAttempts">,
+) => {
   const client = new SpotifyAPI(userId);
-  const spotifyTracks = compact(await client.getTracks(ids));
+  const spotifyTracks = compact(await client.getTracks(ids, config));
 
   const tracks = spotifyTracks.map<Track>((track) => {
     logger.info(

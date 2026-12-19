@@ -7,7 +7,10 @@ import { SpotifyTrack } from "../../database/schemas/track";
 import { logger } from "../logger";
 import { chunk } from "../misc";
 import { spotifyProvider } from "../oauth/Provider";
-import { HttpError } from "./queueHttpClient";
+import { HttpClientRequestConfig, HttpError } from "./queueHttpClient";
+
+// Maximum number of IDs of the Get Several Tracks endpoint.
+const TRACKS_PER_REQUEST = 50;
 
 export interface SpotifyMe {
   id: string;
@@ -111,21 +114,26 @@ export class SpotifyAPI {
     return this.handleAddIdsToPlaylist(data.id, ids);
   }
 
-  async getTrack(id: string) {
-    try {
-      const client = await this.checkToken();
-      const res = await client.get(`/tracks/${id}`);
-      return res.data as SpotifyTrack;
-    } catch {
-      return undefined;
-    }
-  }
-
-  async getTracks(spotifyIds: string[]) {
+  /**
+   * Returns one entry per ID, in the same order. An entry is undefined only
+   * when Spotify does not know the track. Request errors, for example a
+   * used-up quota (HTTP 429), are thrown, so that callers do not take a
+   * failed request for a missing track.
+   */
+  async getTracks(
+    spotifyIds: string[],
+    config?: Pick<HttpClientRequestConfig, "retry429MaxAttempts">,
+  ) {
     const tracks: (SpotifyTrack | undefined)[] = [];
-    for (const id of spotifyIds) {
-      const track = await this.getTrack(id);
-      tracks.push(track);
+    for (const ids of chunk(spotifyIds, TRACKS_PER_REQUEST)) {
+      // Get the token for each request: a request can wait hours for the
+      // quota, and the access token expires after one hour.
+      const client = await this.checkToken();
+      const res = await client.get<{ tracks: (SpotifyTrack | null)[] }>(
+        "/tracks",
+        { ...config, params: { ids: ids.join(",") } },
+      );
+      tracks.push(...res.data.tracks.map((track) => track ?? undefined));
     }
     return tracks;
   }

@@ -69,8 +69,16 @@ export class Database {
     if (allInfos.length > 0) {
       const trackIds = uniq(allInfos.map((e) => e.id));
       logger.info(`Fixing missing tracks (${trackIds.join(",")})`);
-      const tracks = await getTracks(user._id.toString(), trackIds);
-      await storeTrackAlbumArtist({ tracks });
+      try {
+        // Do not wait for the Spotify quota here: this runs before the
+        // server starts. The next start tries again.
+        const tracks = await getTracks(user._id.toString(), trackIds, {
+          retry429MaxAttempts: 0,
+        });
+        await storeTrackAlbumArtist({ tracks });
+      } catch (e) {
+        logger.error("Could not fix missing tracks, retrying at next start", e);
+      }
     }
     const allTracks = await getTracksWithoutAlbum();
     if (allTracks.length > 0) {
