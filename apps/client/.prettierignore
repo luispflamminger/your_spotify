@@ -1,0 +1,5 @@
+# scripts/run/variables.sh edits these files at container start with sed,
+# which matches one line at a time. Formatting can split the lines it
+# matches, for example the og:image and twitter:image meta tags.
+public/index.html
+scripts/run/serve.json
