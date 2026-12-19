@@ -41,9 +41,13 @@ export const getTracks = async (
   return tracks;
 };
 
-export const getAlbums = async (userId: string, ids: string[]) => {
+export const getAlbums = async (
+  userId: string,
+  ids: string[],
+  config?: Pick<HttpClientRequestConfig, "retry429MaxAttempts">,
+) => {
   const client = new SpotifyAPI(userId);
-  const spotifyAlbums = compact(await client.getAlbums(ids));
+  const spotifyAlbums = compact(await client.getAlbums(ids, config));
 
   const albums: Album[] = spotifyAlbums.map((alb) => {
     logger.info(
@@ -57,9 +61,13 @@ export const getAlbums = async (userId: string, ids: string[]) => {
   return albums;
 };
 
-export const getArtists = async (userId: string, ids: string[]) => {
+export const getArtists = async (
+  userId: string,
+  ids: string[],
+  config?: Pick<HttpClientRequestConfig, "retry429MaxAttempts">,
+) => {
   const client = new SpotifyAPI(userId);
-  const spotifyArtists = compact(await client.getArtists(ids));
+  const spotifyArtists = compact(await client.getArtists(ids, config));
 
   for (const spotifyArtist of spotifyArtists) {
     logger.info(`Storing non existing artist ${spotifyArtist.name}`);
