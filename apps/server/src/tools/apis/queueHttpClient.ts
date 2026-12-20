@@ -9,7 +9,11 @@ export interface HttpClientRequestConfig {
   params?: Record<string, string>;
   headers?: Record<string, string>;
   priority?: RequestPriority;
+  // Retries after a rate limit (HTTP 429 without a reason).
   retry429MaxAttempts?: number;
+  // If false, fail at once when the quota of the request's bucket is used
+  // up, instead of waiting until Spotify accepts requests again.
+  waitForQuota?: boolean;
 }
 
 interface HttpClientResponse<T> {
@@ -53,6 +57,9 @@ export class HttpError extends Error {
 
 const DEFAULT_RETRY_429_MAX_ATTEMPTS = 5;
 const DEFAULT_RETRY_AFTER_MS = 1000;
+// Wait for a used-up quota when Spotify gives no Retry-After. Spotify asks
+// not to retry soon, and the quota blocks for hours.
+const DEFAULT_QUOTA_RETRY_AFTER_MS = 15 * 60 * 1000;
 
 // Spotify puts endpoints into quota buckets that share one limit. The
 // buckets are not published. The catalog lookups by ID are seen to share
@@ -64,7 +71,7 @@ const CATALOG_RESOURCES = new Set(["tracks", "albums", "artists"]);
  * for the lookups of tracks, albums and artists, else the first path
  * segment after the API version, for example "me".
  */
-export function quotaBucketOf(url: string) {
+function quotaBucketOf(url: string) {
   const [, , resource = ""] = new URL(url).pathname.split("/");
   return CATALOG_RESOURCES.has(resource) ? "catalog" : resource;
 }
@@ -102,7 +109,10 @@ export class QueuedHttpClientFactory {
    * no request waits now.
    */
   getRateLimitedUntil() {
-    const until = this.queueState.rateLimitedUntil;
+    const until = Math.max(
+      this.queueState.rateLimitedUntil,
+      ...this.queueState.quotaBlockedUntil.values(),
+    );
     return until > Date.now() ? new Date(until) : undefined;
   }
 
@@ -204,7 +214,7 @@ export class QueuedHttpClient {
     const bucket = quotaBucketOf(queueItem.config.url);
     const blockedUntil = this.queueState.quotaBlockedUntil.get(bucket) ?? 0;
     if (blockedUntil > Date.now()) {
-      if (queueItem.config.retry429MaxAttempts === 0) {
+      if (queueItem.config.waitForQuota === false) {
         throw new HttpError({
           status: 429,
           statusText: "Too Many Requests",
@@ -245,15 +255,21 @@ export class QueuedHttpClient {
 
       const maxAttempts =
         queueItem.config.retry429MaxAttempts ?? DEFAULT_RETRY_429_MAX_ATTEMPTS;
-      const retryAfterMs = this.parseRetryAfterHeader(response);
-      const retryAt = Date.now() + retryAfterMs;
       const quotaExceeded = isQuotaExceeded(text);
+      const retryAfterMs = this.parseRetryAfterHeader(
+        response,
+        quotaExceeded ? DEFAULT_QUOTA_RETRY_AFTER_MS : DEFAULT_RETRY_AFTER_MS,
+      );
+      const retryAt = Date.now() + retryAfterMs;
 
       if (quotaExceeded) {
         // A used-up quota: Spotify asks to send nothing more to the bucket
         // until Retry-After, which can be many hours. Waits for the quota do
-        // not count as attempts, but callers that cannot wait still fail.
-        this.queueState.quotaBlockedUntil.set(bucket, retryAt);
+        // not count as attempts.
+        this.queueState.quotaBlockedUntil.set(
+          bucket,
+          Math.max(this.queueState.quotaBlockedUntil.get(bucket) ?? 0, retryAt),
+        );
         logger.warn(
           `Spotify quota of ${bucket} is used up until ${new Date(retryAt).toISOString()}`,
         );
@@ -264,8 +280,9 @@ export class QueuedHttpClient {
       }
 
       if (
-        (quotaExceeded && maxAttempts === 0) ||
-        (!quotaExceeded && queueItem.retry429AttemptCount >= maxAttempts)
+        quotaExceeded
+          ? queueItem.config.waitForQuota === false
+          : queueItem.retry429AttemptCount >= maxAttempts
       ) {
         throw new HttpError({
           status: response.status,
@@ -329,10 +346,10 @@ export class QueuedHttpClient {
     );
   }
 
-  private parseRetryAfterHeader(response: Response) {
+  private parseRetryAfterHeader(response: Response, defaultMs: number) {
     const retryAfter = response.headers.get("retry-after");
     if (!retryAfter) {
-      return DEFAULT_RETRY_AFTER_MS;
+      return defaultMs;
     }
 
     const retryAfterValue = Array.isArray(retryAfter)
@@ -346,7 +363,7 @@ export class QueuedHttpClient {
 
     const retryAtTimestamp = Date.parse(retryAfterValue);
     if (Number.isNaN(retryAtTimestamp)) {
-      return DEFAULT_RETRY_AFTER_MS;
+      return defaultMs;
     }
 
     return Math.max(0, retryAtTimestamp - Date.now());

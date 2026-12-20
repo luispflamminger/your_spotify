@@ -12,7 +12,10 @@ const OEMBED_URL = "https://open.spotify.com/oembed";
 const MIN_REQUEST_INTERVAL_MS = 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_ATTEMPTS = 3;
-const DEFAULT_RETRY_AFTER_MS = 60_000;
+// Wait after a rate limit. Callers such as play recording cannot wait long,
+// so a longer Retry-After is cut to this.
+const MAX_RETRY_AFTER_MS = 60_000;
+const SERVER_ERROR_RETRY_MS = 5_000;
 
 interface OEmbedResponse {
   title?: string;
@@ -67,6 +70,7 @@ export async function getArtistFromOEmbed(id: string) {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (response.status === 404) {
+      await response.body?.cancel();
       return undefined;
     }
     if (response.ok) {
@@ -76,17 +80,26 @@ export async function getArtistFromOEmbed(id: string) {
       }
       return artistFromOEmbed(id, data);
     }
-    if (response.status !== 429 || attempt >= MAX_ATTEMPTS) {
+    await response.body?.cancel();
+    const retryable = response.status === 429 || response.status >= 500;
+    if (!retryable || attempt >= MAX_ATTEMPTS) {
       throw new Error(
         `oEmbed request for artist ${id} failed with HTTP ${response.status}`,
       );
     }
     const retryAfterSeconds = Number(response.headers.get("retry-after"));
-    const retryAfterMs =
-      retryAfterSeconds > 0 ? retryAfterSeconds * 1000 : DEFAULT_RETRY_AFTER_MS;
-    logger.warn(
-      `oEmbed rate limit hit, retrying in ${Math.ceil(retryAfterMs / 1000)}s`,
+    const retryAfterMs = Math.min(
+      retryAfterSeconds > 0
+        ? retryAfterSeconds * 1000
+        : response.status === 429
+          ? MAX_RETRY_AFTER_MS
+          : SERVER_ERROR_RETRY_MS,
+      MAX_RETRY_AFTER_MS,
     );
-    await wait(retryAfterMs);
+    // Delay all oEmbed requests, not only this one.
+    nextRequestAt = Math.max(nextRequestAt, Date.now() + retryAfterMs);
+    logger.warn(
+      `oEmbed request for artist ${id} failed with HTTP ${response.status}, retrying in ${Math.ceil(retryAfterMs / 1000)}s`,
+    );
   }
 }

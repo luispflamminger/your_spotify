@@ -16,7 +16,7 @@ type SeveralResource = keyof typeof MAX_IDS_PER_REQUEST;
 
 export type SpotifyRequestConfig = Pick<
   HttpClientRequestConfig,
-  "retry429MaxAttempts"
+  "retry429MaxAttempts" | "waitForQuota"
 >;
 
 export interface SpotifyMe {

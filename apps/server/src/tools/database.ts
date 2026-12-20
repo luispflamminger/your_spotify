@@ -74,6 +74,7 @@ export class Database {
         // server starts. The next start tries again.
         const tracks = await getTracks(user._id.toString(), trackIds, {
           retry429MaxAttempts: 0,
+          waitForQuota: false,
         });
         await storeTrackAlbumArtist({ tracks });
       } catch (e) {
@@ -89,6 +90,7 @@ export class Database {
       try {
         const albums = await getAlbums(user._id.toString(), albumIds, {
           retry429MaxAttempts: 0,
+          waitForQuota: false,
         });
         await storeTrackAlbumArtist({ albums });
       } catch (e) {
@@ -104,6 +106,7 @@ export class Database {
       try {
         const artists = await getArtists(user._id.toString(), artistIds, {
           retry429MaxAttempts: 0,
+          waitForQuota: false,
         });
         await storeTrackAlbumArtist({ artists });
       } catch (e) {
