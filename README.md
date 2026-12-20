@@ -137,6 +137,19 @@ The import process uses cache to limit requests to the Spotify API. By default, 
 
 An import that is running when the server stops continues from its last saved position at the next start. This needs the uploaded files, so set `IMPORT_DIRECTORY` to a persistent directory (for example a Docker volume) if an import can take long. An import that cannot continue (for example because its files are gone) is shown as failed in the settings, where you can retry or clean it up.
 
+### Spotify quota
+
+Spotify limits how many items an app in development mode can look up. A request for several items counts once per item. When the quota is used up, Spotify answers with HTTP 429 and the reason `QUOTA_EXCEEDED`, and blocks lookups for many hours. **YourSpotify** then sends no more lookups until the time that Spotify gives, and continues after it. The import settings show this time.
+
+To use less of the quota:
+
+- Each track is looked up only once. Tracks that are in the database already are not looked up again, also after a restart.
+- Albums are stored from the track data, without album lookups.
+- Artists come from Spotify's oEmbed endpoint, which does not use the quota and gives the artist name and one picture. Only if that fails, the artist is looked up with the Web API.
+- Recording your new plays needs no lookups, so it continues while an import waits for the quota.
+
+The extended streaming history is imported from the newest play to the oldest. A large history can take weeks, and your recent history is then complete first.
+
 ## Supported import methods
 
 ### Privacy data

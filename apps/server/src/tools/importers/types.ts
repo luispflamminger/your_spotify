@@ -33,6 +33,10 @@ export interface PrivacyImporterState extends BaseImporterState {
 export interface FullPrivacyImporterState extends BaseImporterState {
   type: "full-privacy";
   metadata: string[];
+  // The order of the plays that `current` counts in. Unset for imports
+  // that started before plays were imported newest first: they read the
+  // plays in file order.
+  playOrder?: "newest-first";
 }
 
 export type ImporterState = PrivacyImporterState | FullPrivacyImporterState;

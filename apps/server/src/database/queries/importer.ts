@@ -31,6 +31,13 @@ export const setImporterStateMetadata = <T extends ImporterState["metadata"]>(
 export const setImporterStateCurrent = (id: string, current: number) =>
   ImporterStateModel.findByIdAndUpdate(id, { current });
 
+/** Sets the play order and the position in that order together. */
+export const setImporterStatePlayOrder = (
+  id: string,
+  playOrder: "newest-first",
+  current: number,
+) => ImporterStateModel.findByIdAndUpdate(id, { playOrder, current });
+
 export const getUserImporterState = async (userId: string) =>
   ImporterStateModel.find({ user: userId }).sort({ createdAt: -1 });
 

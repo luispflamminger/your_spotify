@@ -1,3 +1,5 @@
+import { logger } from "../logger";
+
 export type RequestPriority = "normal" | "high";
 
 export interface HttpClientRequestConfig {
@@ -29,6 +31,9 @@ interface QueueState {
   isProcessingQueue: boolean;
   // End of the latest Retry-After wait, as a time stamp in milliseconds.
   rateLimitedUntil: number;
+  // End of the quota block of each quota bucket (see quotaBucketOf), as a
+  // time stamp in milliseconds.
+  quotaBlockedUntil: Map<string, number>;
 }
 
 export class HttpError extends Error {
@@ -49,12 +54,36 @@ export class HttpError extends Error {
 const DEFAULT_RETRY_429_MAX_ATTEMPTS = 5;
 const DEFAULT_RETRY_AFTER_MS = 1000;
 
+// Spotify puts endpoints into quota buckets that share one limit. The
+// buckets are not published. The catalog lookups by ID are seen to share
+// one bucket, separate from for example /me/player/recently-played.
+const CATALOG_RESOURCES = new Set(["tracks", "albums", "artists"]);
+
+/**
+ * Returns the quota bucket that a request URL probably belongs to: "catalog"
+ * for the lookups of tracks, albums and artists, else the first path
+ * segment after the API version, for example "me".
+ */
+export function quotaBucketOf(url: string) {
+  const [, , resource = ""] = new URL(url).pathname.split("/");
+  return CATALOG_RESOURCES.has(resource) ? "catalog" : resource;
+}
+
+function isQuotaExceeded(body: string) {
+  try {
+    return JSON.parse(body)?.error?.reason === "QUOTA_EXCEEDED";
+  } catch {
+    return false;
+  }
+}
+
 function createQueueState(): QueueState {
   return {
     highPriorityQueue: [],
     normalPriorityQueue: [],
     isProcessingQueue: false,
     rateLimitedUntil: 0,
+    quotaBlockedUntil: new Map(),
   };
 }
 
@@ -170,6 +199,22 @@ export class QueuedHttpClient {
   private async execute<T = any>(queueItem: QueueItem<T>) {
     const url = new URL(queueItem.config.url);
 
+    // Spotify asks not to send requests to a bucket while its quota is used
+    // up. Hold the request back until the quota block ends.
+    const bucket = quotaBucketOf(queueItem.config.url);
+    const blockedUntil = this.queueState.quotaBlockedUntil.get(bucket) ?? 0;
+    if (blockedUntil > Date.now()) {
+      if (queueItem.config.retry429MaxAttempts === 0) {
+        throw new HttpError({
+          status: 429,
+          statusText: "Too Many Requests",
+          body: `Quota of ${bucket} is used up until ${new Date(blockedUntil).toISOString()}`,
+        });
+      }
+      this.retryLater(queueItem, blockedUntil - Date.now());
+      return;
+    }
+
     if (queueItem.config.params) {
       Object.entries(queueItem.config.params).forEach(([key, value]) => {
         url.searchParams.append(key, value);
@@ -200,8 +245,28 @@ export class QueuedHttpClient {
 
       const maxAttempts =
         queueItem.config.retry429MaxAttempts ?? DEFAULT_RETRY_429_MAX_ATTEMPTS;
+      const retryAfterMs = this.parseRetryAfterHeader(response);
+      const retryAt = Date.now() + retryAfterMs;
+      const quotaExceeded = isQuotaExceeded(text);
 
-      if (queueItem.retry429AttemptCount >= maxAttempts) {
+      if (quotaExceeded) {
+        // A used-up quota: Spotify asks to send nothing more to the bucket
+        // until Retry-After, which can be many hours. Waits for the quota do
+        // not count as attempts, but callers that cannot wait still fail.
+        this.queueState.quotaBlockedUntil.set(bucket, retryAt);
+        logger.warn(
+          `Spotify quota of ${bucket} is used up until ${new Date(retryAt).toISOString()}`,
+        );
+      } else {
+        logger.warn(
+          `Spotify rate limit hit for ${url.pathname}, retrying in ${Math.ceil(retryAfterMs / 1000)}s`,
+        );
+      }
+
+      if (
+        (quotaExceeded && maxAttempts === 0) ||
+        (!quotaExceeded && queueItem.retry429AttemptCount >= maxAttempts)
+      ) {
         throw new HttpError({
           status: response.status,
           statusText: response.statusText,
@@ -209,20 +274,14 @@ export class QueuedHttpClient {
         });
       }
 
-      queueItem.retry429AttemptCount += 1;
-
-      // Wait outside the queue: Retry-After can be hours when the quota is
-      // used up, and the queue also carries sign-in and other endpoints.
-      // The item goes back into the queue when the wait is over.
-      const retryAfterMs = this.parseRetryAfterHeader(response);
+      if (!quotaExceeded) {
+        queueItem.retry429AttemptCount += 1;
+      }
       this.queueState.rateLimitedUntil = Math.max(
         this.queueState.rateLimitedUntil,
-        Date.now() + retryAfterMs,
+        retryAt,
       );
-      setTimeout(() => {
-        this.requeue(queueItem);
-        this.processQueue();
-      }, retryAfterMs);
+      this.retryLater(queueItem, retryAfterMs);
       return;
     }
 
@@ -232,6 +291,18 @@ export class QueuedHttpClient {
       status: response.status,
       statusText: response.statusText,
     });
+  }
+
+  /**
+   * Puts the item back into the queue after `delayMs`. It waits outside the
+   * queue: the wait can be hours, and the queue also carries sign-in and
+   * other endpoints.
+   */
+  private retryLater(queueItem: QueueItem<any>, delayMs: number) {
+    setTimeout(() => {
+      this.requeue(queueItem);
+      this.processQueue();
+    }, delayMs);
   }
 
   private requeue(queueItem: QueueItem<any>) {

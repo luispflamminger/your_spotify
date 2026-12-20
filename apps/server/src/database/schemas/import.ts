@@ -8,6 +8,7 @@ export const ImporterStateSchema = new Schema<ImporterState>(
     total: { type: Number, required: true },
     current: { type: Number, default: 0 },
     metadata: {},
+    playOrder: { type: String, enum: ["newest-first"] },
     user: { type: Schema.Types.ObjectId, ref: "User" },
     status: {
       type: String,
