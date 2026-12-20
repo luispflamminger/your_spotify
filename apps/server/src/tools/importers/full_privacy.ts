@@ -7,9 +7,19 @@ import {
   getCloseTrackId,
   storeFirstListenedAtIfLess,
 } from "../../database";
-import { setImporterStateCurrent } from "../../database/queries/importer";
+import { TrackModel } from "../../database/Models";
+import {
+  setImporterStateCurrent,
+  setImporterStatePlayOrder,
+} from "../../database/queries/importer";
+import { SpotifyAlbum } from "../../database/schemas/album";
+import { SpotifyArtist } from "../../database/schemas/artist";
 import { Infos } from "../../database/schemas/info";
-import { RecentlyPlayedTrack } from "../../database/schemas/track";
+import {
+  RecentlyPlayedTrack,
+  SpotifyTrack,
+  Track,
+} from "../../database/schemas/track";
 import { User } from "../../database/schemas/user";
 import {
   getTracksAlbumsArtists,
@@ -34,6 +44,18 @@ const fullPrivacyFileSchema = z.array(
 
 export type FullPrivacyItem = Unpack<z.infer<typeof fullPrivacyFileSchema>>;
 
+/**
+ * Makes a track object from a stored track, for a play of a track that is
+ * already in the database. It has only the fields that storing a play
+ * reads: the IDs of the track, its album and its artists, and its duration.
+ * The track itself is not stored again.
+ */
+const spotifyTrackFromStored = (track: Track): SpotifyTrack => ({
+  ...track,
+  album: { id: track.album } as SpotifyAlbum,
+  artists: track.artists.map((id) => ({ id }) as SpotifyArtist),
+});
+
 export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
   private id: string;
 
@@ -55,16 +77,35 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
 
   static idFromSpotifyURI = (uri: string) => uri.split(":")[2];
 
+  /**
+   * Gets the tracks of `spotifyIds`, in the same order. Tracks that are in
+   * the database already come from there, so that each track uses the
+   * Spotify quota only once, also across restarts.
+   */
   search = async (spotifyIds: string[]) => {
     if (spotifyIds.length === 0) {
       return [];
     }
-    const res = await retryPromise(
-      () => this.spotifyApi.getTracks(spotifyIds),
-      10,
-      30,
+    const storedTracks = await TrackModel.find({
+      id: { $in: spotifyIds },
+    }).lean<Track[]>();
+    const storedById = new Map(storedTracks.map((track) => [track.id, track]));
+    const missingIds = spotifyIds.filter((id) => !storedById.has(id));
+    const fetched =
+      missingIds.length > 0
+        ? await retryPromise(
+            () => this.spotifyApi.getTracks(missingIds),
+            10,
+            30,
+          )
+        : [];
+    const fetchedById = new Map(
+      missingIds.map((id, index) => [id, fetched[index]]),
     );
-    return res;
+    return spotifyIds.map((id) => {
+      const stored = storedById.get(id);
+      return stored ? spotifyTrackFromStored(stored) : fetchedById.get(id);
+    });
   };
 
   /**
@@ -148,6 +189,11 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
       acc.push(...curr);
       return acc;
     }, []);
+    // Import the newest plays first: when the Spotify quota makes an import
+    // take weeks, the recent history is complete first. The sort is stable
+    // and the files keep their order, so a resumed import gets the same
+    // order and `current` still points to the same play.
+    totalContent.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
 
     if (!(await this.initWithJSONContent(totalContent))) {
       return false;
@@ -162,6 +208,15 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
   ) => {
     try {
       this.currentItem = existingState?.current ?? 0;
+      if (existingState && existingState.playOrder !== "newest-first") {
+        // The saved position counts plays in file order. Start again from
+        // the newest play: plays that are stored already are skipped as
+        // duplicates, and their tracks come from the database.
+        logger.info(
+          `Import ${existingState._id.toString()} was saved in file order, restarting it newest first`,
+        );
+        this.currentItem = 0;
+      }
       const success = await this.initWithFiles(filePaths);
       if (success) {
         return { total: this.elements!.length };
@@ -215,6 +270,7 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
 
   run = async (id: string) => {
     this.id = id;
+    await setImporterStatePlayOrder(id, "newest-first", this.currentItem);
     let items: RecentlyPlayedTrack[] = [];
     // Id of song to played_at
     let idsToSearch: Record<string, string[]> = {};

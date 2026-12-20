@@ -11,11 +11,43 @@ import { Artist } from "../database/schemas/artist";
 import { Infos } from "../database/schemas/info";
 import { SpotifyTrack, Track } from "../database/schemas/track";
 import { SpotifyAPI, SpotifyRequestConfig } from "../tools/apis/spotifyApi";
+import { getArtistFromOEmbed } from "../tools/apis/spotifyOEmbed";
 import { longWriteDbLock } from "../tools/lock";
 import { logger } from "../tools/logger";
 import { Metrics } from "../tools/metrics";
 import { minOfArray, uniqBy } from "../tools/misc";
 import { compact } from "../tools/utils";
+
+/** Turns a track object of the Spotify Web API into a stored track. */
+const trackFromSpotify = (track: SpotifyTrack): Track => ({
+  ...track,
+  album: track.album.id,
+  artists: track.artists.map((e) => e.id),
+});
+
+/**
+ * Turns the album object inside a Spotify track into a stored album. That
+ * object lacks only the track list and the copyrights of a full album, which
+ * your_spotify does not show. Spotify no longer gives album genres.
+ */
+const albumFromSpotifyTrack = (track: SpotifyTrack): Album => {
+  const { album } = track;
+  return {
+    album_type: album.album_type,
+    artists: album.artists.map((art) => art.id),
+    copyrights: [],
+    external_urls: album.external_urls,
+    genres: [],
+    href: album.href,
+    id: album.id,
+    images: album.images,
+    name: album.name,
+    release_date: album.release_date,
+    release_date_precision: album.release_date_precision,
+    type: album.type,
+    uri: album.uri,
+  };
+};
 
 export const getTracks = async (
   userId: string,
@@ -29,11 +61,7 @@ export const getTracks = async (
     logger.info(
       `Storing non existing track ${track.name} by ${track.artists[0]?.name}`,
     );
-    return {
-      ...track,
-      album: track.album.id,
-      artists: track.artists.map((e) => e.id),
-    };
+    return trackFromSpotify(track);
   });
   Metrics.ingestedTracksTotal.inc({ user: userId }, tracks.length);
 
@@ -60,78 +88,104 @@ export const getAlbums = async (
   return albums;
 };
 
+/**
+ * Gets artists from Spotify's oEmbed endpoint, which does not use the Web
+ * API quota. Only the artists that oEmbed cannot give come from the Web
+ * API.
+ */
 export const getArtists = async (
   userId: string,
   ids: string[],
   config?: SpotifyRequestConfig,
 ) => {
-  const client = new SpotifyAPI(userId);
-  const spotifyArtists = compact(await client.getArtists(ids, config));
-
-  for (const spotifyArtist of spotifyArtists) {
-    logger.info(`Storing non existing artist ${spotifyArtist.name}`);
+  const artists: Artist[] = [];
+  const failedIds: string[] = [];
+  for (const id of ids) {
+    try {
+      const artist = await getArtistFromOEmbed(id);
+      if (artist) {
+        artists.push(artist);
+      }
+    } catch (e) {
+      logger.warn(`Could not get artist ${id} from oEmbed`, e);
+      failedIds.push(id);
+    }
+  }
+  if (failedIds.length > 0) {
+    const client = new SpotifyAPI(userId);
+    artists.push(...compact(await client.getArtists(failedIds, config)));
   }
 
-  Metrics.ingestedArtistsTotal.inc({ user: userId }, spotifyArtists.length);
+  for (const artist of artists) {
+    logger.info(`Storing non existing artist ${artist.name}`);
+  }
 
-  return spotifyArtists;
+  Metrics.ingestedArtistsTotal.inc({ user: userId }, artists.length);
+
+  return artists;
 };
 
-const getTracksAndRelatedAlbumArtists = async (
-  userId: string,
-  ids: string[],
-) => {
-  const tracks = await getTracks(userId, ids);
-
-  return {
-    tracks,
-    artists: [...new Set(tracks.flatMap((e) => e.artists)).values()],
-    albums: [...new Set(tracks.map((e) => e.album)).values()],
-  };
-};
-
+/**
+ * Returns the tracks, albums and artists of `spotifyTracks` that are not in
+ * the database yet, ready to store. Tracks and albums come from the track
+ * objects, so they need no Spotify request. Artists come from getArtists.
+ */
 export const getTracksAlbumsArtists = async (
   userId: string,
   spotifyTracks: SpotifyTrack[],
 ) => {
   const ids = spotifyTracks.map((track) => track.id);
   const storedTracks: Track[] = await TrackModel.find({ id: { $in: ids } });
-  const missingTrackIds = ids.filter(
-    (id) =>
-      !storedTracks.find((stored) => stored.id.toString() === id.toString()),
+  const storedTrackIds = new Set(storedTracks.map((track) => track.id));
+  const missingTracks = uniqBy(
+    spotifyTracks.filter((track) => !storedTrackIds.has(track.id)),
+    (track) => track.id,
   );
 
-  if (missingTrackIds.length === 0) {
+  if (missingTracks.length === 0) {
     logger.info("No missing tracks, passing...");
     return { tracks: [], albums: [], artists: [] };
   }
 
-  const {
-    tracks,
-    artists: relatedArtists,
-    albums: relatedAlbums,
-  } = await getTracksAndRelatedAlbumArtists(userId, missingTrackIds);
+  const tracks = missingTracks.map((track) => {
+    logger.info(
+      `Storing non existing track ${track.name} by ${track.artists[0]?.name}`,
+    );
+    return trackFromSpotify(track);
+  });
+  Metrics.ingestedTracksTotal.inc({ user: userId }, tracks.length);
 
+  const relatedAlbums = uniqBy(
+    missingTracks.map(albumFromSpotifyTrack),
+    (album) => album.id,
+  );
   const storedAlbums: Album[] = await AlbumModel.find({
-    id: { $in: relatedAlbums },
+    id: { $in: relatedAlbums.map((album) => album.id) },
   });
-  const missingAlbumIds = relatedAlbums.filter(
-    (alb) =>
-      !storedAlbums.find((salb) => salb.id.toString() === alb.toString()),
-  );
+  const storedAlbumIds = new Set(storedAlbums.map((album) => album.id));
+  const albums = relatedAlbums.filter((album) => !storedAlbumIds.has(album.id));
+  for (const album of albums) {
+    logger.info(`Storing non existing album ${album.name}`);
+  }
+  Metrics.ingestedAlbumsTotal.inc({ user: userId }, albums.length);
 
+  // The artists of the tracks and of their albums.
+  const relatedArtistIds = [
+    ...new Set([
+      ...tracks.flatMap((track) => track.artists),
+      ...albums.flatMap((album) => album.artists),
+    ]),
+  ];
   const storedArtists: Artist[] = await ArtistModel.find({
-    id: { $in: relatedArtists },
+    id: { $in: relatedArtistIds },
   });
-  const missingArtistIds = relatedArtists.filter(
-    (alb) =>
-      !storedArtists.find((salb) => salb.id.toString() === alb.toString()),
+  const storedArtistIds = new Set(storedArtists.map((artist) => artist.id));
+  const missingArtistIds = relatedArtistIds.filter(
+    (id) => !storedArtistIds.has(id),
   );
 
-  // If a lookup below fails, the caller fails and asks for the tracks again
+  // If the lookup below fails, the caller fails and asks for the tracks again
   // next time: nothing is stored before all lookups succeed.
-  const albums =
-    missingAlbumIds.length > 0 ? await getAlbums(userId, missingAlbumIds) : [];
   const artists =
     missingArtistIds.length > 0
       ? await getArtists(userId, missingArtistIds)
