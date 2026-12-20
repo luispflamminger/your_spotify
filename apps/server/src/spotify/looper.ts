@@ -37,7 +37,12 @@ const loop = async (user: User) => {
       30,
     );
     const { data } = response;
-    items.push(...data.items);
+    // Local files have no Spotify IDs, so they cannot be stored.
+    items.push(
+      ...(data.items as RecentlyPlayedTrack[]).filter(
+        (item) => item.track.id && !item.track.is_local,
+      ),
+    );
     nextUrl = data.next;
   } while (nextUrl);
 

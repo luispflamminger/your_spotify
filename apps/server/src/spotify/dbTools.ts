@@ -177,11 +177,15 @@ export const getTracksAlbumsArtists = async (
   userId: string,
   spotifyTracks: SpotifyTrack[],
 ) => {
-  const ids = spotifyTracks.map((track) => track.id);
+  // Local files have no Spotify IDs and are not stored.
+  const catalogTracks = spotifyTracks.filter(
+    (track) => track.id && !track.is_local,
+  );
+  const ids = catalogTracks.map((track) => track.id);
   const storedTracks: Track[] = await TrackModel.find({ id: { $in: ids } });
   const storedTrackIds = new Set(storedTracks.map((track) => track.id));
   const missingTracks = uniqBy(
-    spotifyTracks.filter((track) => !storedTrackIds.has(track.id)),
+    catalogTracks.filter((track) => !storedTrackIds.has(track.id)),
     (track) => track.id,
   );
 
@@ -243,12 +247,16 @@ async function insertNew<T>(model: Model<T>, docs: T[]) {
   try {
     await model.insertMany(docs, { ordered: false });
   } catch (e) {
-    const writeErrors: { code?: number }[] | undefined = (e as any)
-      ?.writeErrors;
+    // Mongoose replaces the driver's WriteError objects with plain copies,
+    // which keep the error code only in `err.code`.
+    const writeErrors: { code?: number; err?: { code?: number } }[] =
+      (e as any)?.writeErrors ?? [];
     const onlyDuplicates =
-      writeErrors !== undefined &&
       writeErrors.length > 0 &&
-      writeErrors.every((err) => err.code === DUPLICATE_KEY_ERROR);
+      writeErrors.every(
+        (writeError) =>
+          (writeError.code ?? writeError.err?.code) === DUPLICATE_KEY_ERROR,
+      );
     if (!onlyDuplicates) {
       throw e;
     }
