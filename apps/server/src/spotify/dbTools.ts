@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, { Model } from "mongoose";
 
 import {
   addTrackIdsToUser,
@@ -7,7 +7,7 @@ import {
 } from "../database";
 import { TrackModel, AlbumModel, ArtistModel } from "../database/Models";
 import { Album } from "../database/schemas/album";
-import { Artist } from "../database/schemas/artist";
+import { Artist, SpotifyArtist } from "../database/schemas/artist";
 import { Infos } from "../database/schemas/info";
 import { SpotifyTrack, Track } from "../database/schemas/track";
 import { SpotifyAPI, SpotifyRequestConfig } from "../tools/apis/spotifyApi";
@@ -17,6 +17,9 @@ import { logger } from "../tools/logger";
 import { Metrics } from "../tools/metrics";
 import { minOfArray, uniqBy } from "../tools/misc";
 import { compact } from "../tools/utils";
+
+// MongoDB error code of a write that breaks a unique index.
+const DUPLICATE_KEY_ERROR = 11000;
 
 /** Turns a track object of the Spotify Web API into a stored track. */
 const trackFromSpotify = (track: SpotifyTrack): Track => ({
@@ -89,8 +92,8 @@ export const getAlbums = async (
 };
 
 /**
- * Gets artists from Spotify's oEmbed endpoint, which does not use the Web
- * API quota. Only the artists that oEmbed cannot give come from the Web
+ * Gets artists by ID from Spotify's oEmbed endpoint, which does not use the
+ * Web API quota. Only the artists that oEmbed cannot give come from the Web
  * API.
  */
 export const getArtists = async (
@@ -126,9 +129,49 @@ export const getArtists = async (
 };
 
 /**
+ * Gets artists from Spotify's oEmbed endpoint. An artist that oEmbed cannot
+ * give is stored from the short artist object in the track data, with its
+ * name but without a picture. So play recording and imports never wait for
+ * the Web API quota because of an artist.
+ */
+const getArtistsWithoutQuota = async (
+  userId: string,
+  spotifyArtists: SpotifyArtist[],
+) => {
+  const artists: Artist[] = [];
+  for (const spotifyArtist of spotifyArtists) {
+    let artist: Artist | undefined;
+    try {
+      artist = await getArtistFromOEmbed(spotifyArtist.id);
+      if (!artist) {
+        logger.warn(`oEmbed does not know artist ${spotifyArtist.id}`);
+      }
+    } catch (e) {
+      logger.warn(`Could not get artist ${spotifyArtist.id} from oEmbed`, e);
+    }
+    artists.push(
+      artist ?? {
+        external_urls: spotifyArtist.external_urls,
+        genres: [],
+        href: spotifyArtist.href,
+        id: spotifyArtist.id,
+        images: [],
+        name: spotifyArtist.name,
+        type: spotifyArtist.type,
+        uri: spotifyArtist.uri,
+      },
+    );
+    logger.info(`Storing non existing artist ${spotifyArtist.name}`);
+  }
+  Metrics.ingestedArtistsTotal.inc({ user: userId }, artists.length);
+  return artists;
+};
+
+/**
  * Returns the tracks, albums and artists of `spotifyTracks` that are not in
  * the database yet, ready to store. Tracks and albums come from the track
- * objects, so they need no Spotify request. Artists come from getArtists.
+ * objects, so they need no Spotify request. Artists come from
+ * getArtistsWithoutQuota.
  */
 export const getTracksAlbumsArtists = async (
   userId: string,
@@ -170,29 +213,47 @@ export const getTracksAlbumsArtists = async (
   Metrics.ingestedAlbumsTotal.inc({ user: userId }, albums.length);
 
   // The artists of the tracks and of their albums.
-  const relatedArtistIds = [
-    ...new Set([
-      ...tracks.flatMap((track) => track.artists),
-      ...albums.flatMap((album) => album.artists),
+  const relatedArtists = uniqBy(
+    missingTracks.flatMap((track) => [
+      ...track.artists,
+      ...track.album.artists,
     ]),
-  ];
+    (artist) => artist.id,
+  );
   const storedArtists: Artist[] = await ArtistModel.find({
-    id: { $in: relatedArtistIds },
+    id: { $in: relatedArtists.map((artist) => artist.id) },
   });
   const storedArtistIds = new Set(storedArtists.map((artist) => artist.id));
-  const missingArtistIds = relatedArtistIds.filter(
-    (id) => !storedArtistIds.has(id),
+  const artists = await getArtistsWithoutQuota(
+    userId,
+    relatedArtists.filter((artist) => !storedArtistIds.has(artist.id)),
   );
-
-  // If the lookup below fails, the caller fails and asks for the tracks again
-  // next time: nothing is stored before all lookups succeed.
-  const artists =
-    missingArtistIds.length > 0
-      ? await getArtists(userId, missingArtistIds)
-      : [];
 
   return { tracks, albums, artists };
 };
+
+/**
+ * Inserts the documents and skips those whose ID is stored already. Play
+ * recording and an import can store the same item at the same time.
+ */
+async function insertNew<T>(model: Model<T>, docs: T[]) {
+  if (docs.length === 0) {
+    return;
+  }
+  try {
+    await model.insertMany(docs, { ordered: false });
+  } catch (e) {
+    const writeErrors: { code?: number }[] | undefined = (e as any)
+      ?.writeErrors;
+    const onlyDuplicates =
+      writeErrors !== undefined &&
+      writeErrors.length > 0 &&
+      writeErrors.every((err) => err.code === DUPLICATE_KEY_ERROR);
+    if (!onlyDuplicates) {
+      throw e;
+    }
+  }
+}
 
 export async function storeTrackAlbumArtist({
   tracks,
@@ -204,13 +265,22 @@ export async function storeTrackAlbumArtist({
   artists?: Artist[];
 }) {
   if (tracks) {
-    await TrackModel.create(uniqBy(tracks, (item) => item.id));
+    await insertNew(
+      TrackModel,
+      uniqBy(tracks, (item) => item.id),
+    );
   }
   if (albums) {
-    await AlbumModel.create(uniqBy(albums, (item) => item.id));
+    await insertNew(
+      AlbumModel,
+      uniqBy(albums, (item) => item.id),
+    );
   }
   if (artists) {
-    await ArtistModel.create(uniqBy(artists, (item) => item.id));
+    await insertNew(
+      ArtistModel,
+      uniqBy(artists, (item) => item.id),
+    );
   }
 }
 

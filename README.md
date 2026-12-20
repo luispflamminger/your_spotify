@@ -143,12 +143,12 @@ Spotify limits how many items an app in development mode can look up. A request 
 
 To use less of the quota:
 
-- Each track is looked up only once. Tracks that are in the database already are not looked up again, also after a restart.
+- Tracks that are in the database already are not looked up again, also after a restart.
 - Albums are stored from the track data, without album lookups.
-- Artists come from Spotify's oEmbed endpoint, which does not use the quota and gives the artist name and one picture. Only if that fails, the artist is looked up with the Web API.
-- Recording your new plays needs no lookups, so it continues while an import waits for the quota.
+- Artists come from Spotify's oEmbed endpoint, which does not use the quota and gives the artist name and one picture. If that fails, the artist is stored without a picture.
+- Recording your new plays uses no quota, so it continues while an import waits for the quota.
 
-The extended streaming history is imported from the newest play to the oldest. A large history can take weeks, and your recent history is then complete first.
+The extended streaming history is imported from the newest play to the oldest. A large history can take weeks or months, and your recent history is then complete first.
 
 ## Supported import methods
 
