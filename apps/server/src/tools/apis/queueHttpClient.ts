@@ -22,8 +22,13 @@ interface HttpClientResponse<T> {
   data: T;
 }
 
+// Gives current headers for a request that waited, for example with a new
+// access token.
+type RefreshHeaders = () => Promise<Record<string, string>>;
+
 interface QueueItem<T = any> {
   config: HttpClientRequestConfig;
+  refreshHeaders?: RefreshHeaders;
   resolve: (value: HttpClientResponse<T>) => void;
   reject: (reason?: unknown) => void;
   retry429AttemptCount: number;
@@ -116,12 +121,21 @@ export class QueuedHttpClientFactory {
     return until > Date.now() ? new Date(until) : undefined;
   }
 
-  createClient(headers: Record<string, string>) {
+  /**
+   * Creates a client that sends `headers` with each request. If they can
+   * expire, `refreshHeaders` gives new ones to requests that had to wait for
+   * a rate limit or quota.
+   */
+  createClient(
+    headers: Record<string, string>,
+    refreshHeaders?: RefreshHeaders,
+  ) {
     const mergedHeaders = { ...this.options.headers, ...headers };
     return new QueuedHttpClient(
       this.options.baseURL,
       mergedHeaders,
       this.queueState,
+      refreshHeaders,
     );
   }
 }
@@ -131,6 +145,7 @@ export class QueuedHttpClient {
     private readonly baseURL: string,
     private readonly headers: Record<string, string>,
     private readonly queueState: QueueState = createQueueState(),
+    private readonly refreshHeaders?: RefreshHeaders,
   ) {}
 
   request<T = any>(
@@ -145,6 +160,7 @@ export class QueuedHttpClient {
             ? config.url
             : this.baseURL + config.url,
         },
+        refreshHeaders: this.refreshHeaders,
         resolve,
         reject,
         retry429AttemptCount: 0,
@@ -314,9 +330,24 @@ export class QueuedHttpClient {
    * Puts the item back into the queue after `delayMs`. It waits outside the
    * queue: the wait can be hours, and the queue also carries sign-in and
    * other endpoints.
+   *
+   * The access token can expire during the wait, so the headers are renewed
+   * after it. This must happen before the item is back in the queue: a token
+   * refresh is itself a request in this queue, which sends one at a time.
    */
   private retryLater(queueItem: QueueItem<any>, delayMs: number) {
-    setTimeout(() => {
+    setTimeout(async () => {
+      try {
+        if (queueItem.refreshHeaders) {
+          queueItem.config.headers = {
+            ...queueItem.config.headers,
+            ...(await queueItem.refreshHeaders()),
+          };
+        }
+      } catch (error) {
+        queueItem.reject(error);
+        return;
+      }
       this.requeue(queueItem);
       this.processQueue();
     }, delayMs);

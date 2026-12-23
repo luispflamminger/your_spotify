@@ -33,7 +33,8 @@ interface SpotifyPlaylist {
 export class SpotifyAPI {
   constructor(private readonly userId: string) {}
 
-  private async checkToken() {
+  /** Returns a valid access token and refreshes it first if needed. */
+  private async getAccessToken() {
     const user = await getUserFromField(
       "_id",
       new Types.ObjectId(this.userId),
@@ -58,11 +59,16 @@ export class SpotifyAPI {
       logger.info(`Refreshed token for ${user.username}`);
       access = infos.accessToken;
     }
-    if (access) {
-      return spotifyProvider.getHttpClient(access);
-    } else {
+    if (!access) {
       throw new Error("Could not get any access token");
     }
+    return access;
+  }
+
+  private async checkToken() {
+    return spotifyProvider.getHttpClient(await this.getAccessToken(), () =>
+      this.getAccessToken(),
+    );
   }
 
   public async raw(url: string) {
@@ -137,8 +143,8 @@ export class SpotifyAPI {
   ) {
     const items: (T | undefined)[] = [];
     for (const ids of chunk(spotifyIds, MAX_IDS_PER_REQUEST[resource])) {
-      // Get the token for each request: a request can wait hours for the
-      // quota, and the access token expires after one hour.
+      // Get the token for each request: an earlier chunk can wait hours for
+      // the quota, and the access token expires after one hour.
       const client = await this.checkToken();
       const res = await client.get<Record<SeveralResource, (T | null)[]>>(
         `/${resource}`,
