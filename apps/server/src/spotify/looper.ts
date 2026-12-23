@@ -100,7 +100,10 @@ const loop = async (user: User) => {
   );
 };
 
-const WAIT_MS = 120 * 1000;
+// Recently played has a Spotify quota too: polling every two minutes used it
+// up. Spotify returns the last 50 plays, about 2.5 hours of music, so this
+// can be much longer without losing plays.
+const WAIT_MS = 10 * 60 * 1000;
 
 export const dbLoop = async () => {
   // return;

@@ -146,7 +146,7 @@ To use less of the quota:
 - Tracks that are in the database already are not looked up again, also after a restart.
 - Albums are stored from the track data, without album lookups.
 - Artists come from Spotify's oEmbed endpoint, which does not use the quota and gives the artist name and one picture. If that fails, the artist is stored without a picture.
-- Recording your new plays uses no quota, so it continues while an import waits for the quota.
+- Recording your new plays uses a separate quota, so it continues while an import waits. **YourSpotify** asks for new plays only every 10 minutes to stay within it, so a play can take that long to show up.
 
 The extended streaming history is imported from the newest play to the oldest. A large history can take weeks or months, and your recent history is then complete first.
 
