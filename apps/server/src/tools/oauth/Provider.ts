@@ -12,7 +12,10 @@ export interface Provider {
   refresh(
     refreshToken: string,
   ): Promise<{ accessToken: string; expiresIn: number }>;
-  getHttpClient(accessToken: string): QueuedHttpClient;
+  getHttpClient(
+    accessToken: string,
+    getAccessToken?: () => Promise<string>,
+  ): QueuedHttpClient;
 }
 
 export class Spotify implements Provider {
@@ -81,10 +84,18 @@ export class Spotify implements Provider {
     };
   }
 
-  getHttpClient(accessToken: string) {
-    return spotifyHttpClientFactory.createClient({
-      Authorization: `Bearer ${accessToken}`,
+  /**
+   * Returns a client that uses `accessToken`. Requests that had to wait for
+   * a rate limit or quota use the token from `getAccessToken` instead.
+   */
+  getHttpClient(accessToken: string, getAccessToken?: () => Promise<string>) {
+    const authorization = (token: string) => ({
+      Authorization: `Bearer ${token}`,
     });
+    return spotifyHttpClientFactory.createClient(
+      authorization(accessToken),
+      getAccessToken && (async () => authorization(await getAccessToken())),
+    );
   }
 }
 
