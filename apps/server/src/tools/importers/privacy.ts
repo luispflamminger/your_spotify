@@ -17,14 +17,10 @@ import {
 } from "../../spotify/dbTools";
 import { SpotifyAPI } from "../apis/spotifyApi";
 import { logger } from "../logger";
-import {
-  beforeParenthesis,
-  minOfArray,
-  removeDiacritics,
-  retryPromise,
-} from "../misc";
+import { beforeParenthesis, minOfArray, removeDiacritics } from "../misc";
 import { Unpack } from "../types";
 import { getFromCache, setToCache, SpotifyTrackCacheItem } from "./cache";
+import { retryImportRequest } from "./retry";
 import { HistoryImporter, PrivacyImporterState } from "./types";
 
 const privacyFileSchema = z.array(
@@ -58,12 +54,7 @@ export class PrivacyImporter implements HistoryImporter<"privacy"> {
   }
 
   search = async (track: string, artist: string) => {
-    const res = await retryPromise(
-      () => this.spotifyApi.search(track, artist),
-      10,
-      30,
-    );
-    return res;
+    return retryImportRequest(() => this.spotifyApi.search(track, artist));
   };
 
   storeItems = async (userId: string, items: RecentlyPlayedTrack[]) => {

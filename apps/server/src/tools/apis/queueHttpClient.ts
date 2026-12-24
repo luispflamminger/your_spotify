@@ -60,6 +60,15 @@ export class HttpError extends Error {
   }
 }
 
+/** No complete answer came back, for example because the network is down. */
+export class NetworkError extends Error {
+  constructor(url: URL, cause: unknown) {
+    // Without the query: it can hold secrets, for example in token requests.
+    super(`Could not reach ${url.host}${url.pathname}`, { cause });
+    this.name = "NetworkError";
+  }
+}
+
 const DEFAULT_RETRY_429_MAX_ATTEMPTS = 5;
 const DEFAULT_RETRY_AFTER_MS = 1000;
 // Wait for a used-up quota when Spotify gives no Retry-After. Spotify asks
@@ -256,11 +265,16 @@ export class QueuedHttpClient {
       credentials: "include",
     };
 
-    const response = await fetch(url, payload);
+    let response: Response;
+    let text: string;
+    try {
+      response = await fetch(url, payload);
+      text = await response.text();
+    } catch (error) {
+      throw new NetworkError(url, error);
+    }
 
     if (!response.ok) {
-      const text = await response.text();
-
       if (response.status !== 429) {
         throw new HttpError({
           status: response.status,
@@ -318,7 +332,7 @@ export class QueuedHttpClient {
       return;
     }
 
-    const data = await response.json();
+    const data = JSON.parse(text);
     queueItem.resolve({
       data,
       status: response.status,

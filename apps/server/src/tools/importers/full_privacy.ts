@@ -27,9 +27,10 @@ import {
 } from "../../spotify/dbTools";
 import { SpotifyAPI } from "../apis/spotifyApi";
 import { logger } from "../logger";
-import { minOfArray, retryPromise } from "../misc";
+import { minOfArray } from "../misc";
 import { Unpack } from "../types";
 import { getFromCacheString, setToCacheString } from "./cache";
+import { retryImportRequest } from "./retry";
 import { FullPrivacyImporterState, HistoryImporter } from "./types";
 
 const fullPrivacyFileSchema = z.array(
@@ -93,11 +94,7 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
     const missingIds = spotifyIds.filter((id) => !storedById.has(id));
     const fetched =
       missingIds.length > 0
-        ? await retryPromise(
-            () => this.spotifyApi.getTracks(missingIds),
-            10,
-            30,
-          )
+        ? await retryImportRequest(() => this.spotifyApi.getTracks(missingIds))
         : [];
     const fetchedById = new Map(
       missingIds.map((id, index) => [id, fetched[index]]),
