@@ -9,7 +9,7 @@ const MIN_OUTAGE_RETRY_MS = 30 * 1000;
 const MAX_OUTAGE_RETRY_MS = 5 * 60 * 1000;
 // A server error can also be caused by the request itself, so do not repeat
 // it forever.
-const MAX_SERVER_ERROR_MS = 24 * 60 * 60 * 1000;
+const MAX_SERVER_ERROR_WAIT_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Sends a Spotify request of an import. An import can run for months, so it
@@ -22,22 +22,18 @@ export async function retryImportRequest<T>(
 ): Promise<T> {
   let failures = 0;
   let outageRetryMs = MIN_OUTAGE_RETRY_MS;
-  let serverErrorSince: number | undefined;
+  // Only the waits after server errors. The time since the first one would
+  // include quota blocks and network outages.
+  let serverErrorWaitMs = 0;
 
   while (true) {
     try {
       return await request();
     } catch (e) {
       const isServerError = e instanceof HttpError && e.status >= 500;
-      if (isServerError) {
-        serverErrorSince ??= Date.now();
-      } else {
-        serverErrorSince = undefined;
-      }
       const isOutage =
         e instanceof NetworkError ||
-        (serverErrorSince !== undefined &&
-          Date.now() - serverErrorSince < MAX_SERVER_ERROR_MS);
+        (isServerError && serverErrorWaitMs < MAX_SERVER_ERROR_WAIT_MS);
 
       if (isOutage) {
         logger.warn(
@@ -45,6 +41,9 @@ export async function retryImportRequest<T>(
           e,
         );
         await wait(outageRetryMs);
+        if (isServerError) {
+          serverErrorWaitMs += outageRetryMs;
+        }
         outageRetryMs = Math.min(outageRetryMs * 2, MAX_OUTAGE_RETRY_MS);
         continue;
       }

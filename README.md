@@ -177,6 +177,7 @@ The extended streaming history is imported from the newest play to the oldest. A
 An import continues by itself after a server restart, and it waits while Spotify cannot be reached. It fails:
 - If Spotify answers with server errors for a whole day.
 - If a request fails 10 times for another reason.
+- If the database fails.
 
 A failed import can be retried in the **Settings** page. Be sure to clean your failed imports if you do not want to retry it as it will remove the files used for it.
 
