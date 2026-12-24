@@ -7,6 +7,10 @@
     "start": "node build/index.js",
     "typecheck": "tsc --noEmit",
     "dev": "concurrently \"rsbuild build -w\" \"nodemon build/index.js\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:db": "docker run --rm -d --name ys-mongo -p 127.0.0.1:27117:27017 mongo:8",
+    "fake-spotify": "node --no-warnings test/fakeSpotify.ts",
     "migrate": "node ./build/index.js --migrate",
     "lint": "oxlint -c ../dev/.oxlintrc.json . && oxfmt -c ../dev/.oxfmtrc.json --check .",
     "lint:fix": "oxlint -c ../dev/.oxlintrc.json --fix . && oxfmt -c ../dev/.oxfmtrc.json ."
@@ -40,6 +44,7 @@
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "ts-node": "^10.9.2",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "5.1.1"
   }
 }

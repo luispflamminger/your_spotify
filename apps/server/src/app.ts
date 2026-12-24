@@ -7,10 +7,12 @@ import express from "express";
 import morgan from "morgan";
 
 import { router as indexRouter } from "./routes";
+import { router as activityRouter } from "./routes/activity";
 import { router as albumRouter } from "./routes/album";
 import { router as artistRouter } from "./routes/artist";
 import { router as globalRouter } from "./routes/global";
 import { router as importRouter } from "./routes/importer";
+import { router as jobsRouter } from "./routes/jobs";
 import { router as metricsRouter } from "./routes/metrics";
 import { router as oauthRouter } from "./routes/oauth";
 import { router as searchRouter } from "./routes/search";
@@ -99,6 +101,8 @@ app.use("/artist", artistRouter);
 app.use("/album", albumRouter);
 app.use("/track", trackRouter);
 app.use("/search", searchRouter);
+app.use("/activity", activityRouter);
+app.use("/jobs", jobsRouter);
 app.use("/", importRouter);
 app.use("/", metricsRouter);
 

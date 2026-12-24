@@ -18,6 +18,15 @@ const validators = {
   OFFLINE_DEV_ID: z.string().optional(),
   COOKIE_VALIDITY_MS: z.string().optional(),
   MONGO_NO_ADMIN_RIGHTS: z.preprocess(toBoolean, z.boolean().optional()),
+  // Replaced by tests and by the offline development setup.
+  SPOTIFY_API_URL: z.string().optional(),
+  SPOTIFY_ACCOUNTS_URL: z.string().optional(),
+  // Rejects all requests that would change something in Spotify.
+  SPOTIFY_READ_ONLY: z.preprocess(toBoolean, z.boolean().optional()),
+  // Turns off all scheduled background work, for example for tests.
+  DISABLE_JOBS: z.preprocess(toBoolean, z.boolean().optional()),
+  // Optional source of concerts.
+  TICKETMASTER_API_KEY: z.string().optional(),
   PROMETHEUS_USERNAME: z.string().optional(),
   PROMETHEUS_PASSWORD: z.string().optional(),
 } as const;
