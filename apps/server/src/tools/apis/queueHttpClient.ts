@@ -265,10 +265,12 @@ export class QueuedHttpClient {
       credentials: "include",
     };
 
+    // Outside the try: invalid arguments are not a network error.
+    const request = new Request(url, payload);
     let response: Response;
     let text: string;
     try {
-      response = await fetch(url, payload);
+      response = await fetch(request);
       text = await response.text();
     } catch (error) {
       throw new NetworkError(url, error);
