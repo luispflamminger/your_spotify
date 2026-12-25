@@ -50,6 +50,24 @@ data, these get local IDs that start with `local-`. Code must treat IDs as
 opaque strings. Links to Spotify for a local ID use the search page, and local
 IDs must never be sent to Spotify.
 
+## Genres
+
+- The job `genres.collect` asks open databases about each artist, the most
+  played first, and computes the genres after the first batch. ListenBrainz
+  finds the artist by songs and gives tags, country and similar artists;
+  Wikidata finds the rest by the Spotify ID. Both answer for 100 artists at
+  once. Deezer needs several requests per artist, so it gets only the artists
+  for which the others have no exact genre or no similar artists. Do not use
+  musicbrainz.org: it refuses most requests at busy times.
+- A source that is down is not an answer: old data stays, and the artist is
+  asked again soon. Increase `SOURCES_VERSION` when the sources change.
+- `genreTree.ts` is the vocabulary, one line per genre. Each genre name of
+  MusicBrainz must have a place in it. Do not rename genres, because stored
+  playlists use the names.
+- No rules for one country. `scenes.ts` lists the countries, their names and
+  their region. "trap" from France becomes "french trap", because the tree has
+  such a genre, and playlists compare the region of a song with their own.
+
 ## Radar
 
 - Concerts come only from [JamBase](https://data.jambase.com), which covers the
