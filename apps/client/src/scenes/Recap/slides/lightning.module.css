@@ -1,0 +1,117 @@
+.root {
+  position: absolute;
+  inset: 0;
+}
+
+/* The lightning strikes between the title and the number. */
+.bolt,
+.marks {
+  position: absolute;
+  top: calc(var(--top) + 48 * var(--u));
+  right: 0;
+  bottom: calc(var(--bottom) + 26 * var(--u));
+  left: 0;
+}
+
+.bolt {
+  width: 100%;
+  height: calc(100% - var(--top) - var(--bottom) - 74 * var(--u));
+  overflow: visible;
+}
+
+.line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--fill) 55%, var(--ground));
+  stroke-width: calc(7 * var(--u));
+  stroke-linejoin: miter;
+  stroke-miterlimit: 20;
+  vector-effect: non-scaling-stroke;
+}
+
+.marks span {
+  position: absolute;
+  width: calc(4.4 * var(--u));
+  aspect-ratio: 1;
+  margin: calc(-2.2 * var(--u));
+  border: calc(0.9 * var(--u)) solid var(--ground);
+  border-radius: 50%;
+  background: var(--type);
+}
+
+.words {
+  position: absolute;
+  inset: calc(var(--top) + 4 * var(--u)) calc(6 * var(--u))
+    calc(var(--bottom) + 2 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+}
+
+.words > p {
+  font-weight: 600;
+}
+
+.song {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(4 * var(--u));
+}
+
+.cover {
+  width: calc(26 * var(--u));
+}
+
+.artist {
+  margin-top: calc(1 * var(--u));
+  font-family: var(--font-display);
+  font-size: calc(5 * var(--u));
+  font-weight: 650;
+}
+
+.result {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(2.5 * var(--u));
+  margin-top: auto;
+}
+
+.result strong {
+  font-family: var(--font-display);
+  font-size: calc(42 * var(--u));
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.76;
+  letter-spacing: -0.06em;
+}
+
+.result span {
+  font-family: var(--font-display);
+  font-size: calc(6.4 * var(--u));
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.result small {
+  display: block;
+  margin-top: calc(1 * var(--u));
+  font-family: var(--font);
+  font-size: calc(3.7 * var(--t));
+  font-weight: 500;
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .bolt,
+  .marks {
+    position: absolute;
+    inset: 0 calc(8 * var(--u)) 0 auto;
+    width: calc(100 * var(--u));
+    height: 100%;
+  }
+
+  .words {
+    inset: calc(var(--top) + 6 * var(--u)) auto
+      calc(var(--bottom) + 4 * var(--u)) calc(12 * var(--u));
+    width: calc(100 * var(--u));
+  }
+}

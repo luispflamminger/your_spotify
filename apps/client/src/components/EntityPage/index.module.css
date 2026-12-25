@@ -1,0 +1,20 @@
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: var(--space-6) var(--space-7);
+}
+
+.skeleton {
+  display: grid;
+  gap: var(--space-6);
+  max-width: calc(var(--content-width) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: var(--space-7) var(--gutter);
+}
+
+.skeleton > :first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-5);
+}

@@ -31,18 +31,26 @@ export function SiderFooter() {
     return null;
   }
 
-  function onCopy() {
-    dispatch(
-      alertMessage(
-        user?.publicToken
-          ? { level: "info", message: "Copied a public link to this page" }
-          : {
-              level: "error",
-              message: "Create a public link in the settings first",
-            },
-      ),
-    );
-  }
+  const shareButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon={<IosShare />}
+      aria-label="Share this page"
+      title="Share this page"
+      onClick={
+        shareLink
+          ? undefined
+          : () =>
+              dispatch(
+                alertMessage({
+                  level: "info",
+                  message: "Create a public link in the settings first",
+                }),
+              )
+      }
+    />
+  );
 
   return (
     <div className={s.footer}>
@@ -50,15 +58,22 @@ export function SiderFooter() {
         {user.username}
         {updateAvailable && <small>Update available</small>}
       </span>
-      <CopyToClipboard text={shareLink ?? ""} onCopy={onCopy}>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<IosShare />}
-          aria-label="Share this page"
-          title="Share this page"
-        />
-      </CopyToClipboard>
+      {shareLink ? (
+        <CopyToClipboard
+          text={shareLink}
+          onCopy={() =>
+            dispatch(
+              alertMessage({
+                level: "success",
+                message: "Copied a public link to this page",
+              }),
+            )
+          }>
+          {shareButton}
+        </CopyToClipboard>
+      ) : (
+        shareButton
+      )}
       {!isPublic && (
         <LinkButton
           to="/logout"

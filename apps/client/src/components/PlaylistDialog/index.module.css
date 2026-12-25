@@ -1,22 +1,79 @@
-.text {
-  margin-bottom: 16px;
+.form {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
 }
 
-.tabs {
-  margin-bottom: 16px;
+.form > * {
+  max-width: 100%;
 }
 
-.button {
-  margin-top: 16px;
-  text-align: right;
+.form > :not(:first-child) {
+  width: 100%;
 }
 
-.playlistItem {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
+.playlists {
+  display: grid;
+  gap: var(--space-2);
 }
 
-.playlistCover {
-  margin-right: 8px;
+.list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.list label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.list label:hover {
+  background: var(--surface-hover);
+}
+
+.list label:has(:checked) {
+  background: var(--accent-soft);
+}
+
+.list label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.list input {
+  position: absolute;
+  opacity: 0;
+}
+
+.list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list p {
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.count > :first-child {
+  flex: 1 1 120px;
+}
+
+.count button {
+  height: 46px;
+  min-width: 48px;
+  justify-content: center;
 }

@@ -7,7 +7,7 @@ const MAX_RETRY_MS = 60_000;
 /** After so many failures, all requests fail at once for a while. */
 const GIVE_UP_MS = 5 * 60_000;
 // Public databases ask automated clients to name themselves.
-const USER_AGENT = "your-spotify-dashboard/1.0";
+export const USER_AGENT = "your-spotify-dashboard/1.0";
 
 export class OpenDataError extends Error {
   constructor(

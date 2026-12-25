@@ -1,4 +1,6 @@
 /** What other features may use of the library. */
+export { changeLibrary } from "./changes";
+export type { ChangeError } from "./changes";
 export { onNewLikedTracks } from "./events";
 export {
   getFollowedArtists,

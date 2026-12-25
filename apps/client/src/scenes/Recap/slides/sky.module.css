@@ -1,0 +1,179 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.part {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-height: 0;
+  padding: calc(2 * var(--u)) calc(6 * var(--u));
+  overflow: hidden;
+}
+
+/* The header and the footer of the story lie on the first and last part. */
+.part:first-child {
+  padding-top: var(--top);
+  flex-basis: calc(var(--top) * 0.7);
+}
+
+.part:last-child {
+  padding-bottom: calc(var(--bottom) - 2 * var(--u));
+  flex-basis: calc(var(--bottom) * 0.7);
+}
+
+/* The colour of each part ends where the next one begins. */
+.part[data-part="morning"] {
+  --halo: #ffe9b8;
+  background: linear-gradient(#ffb7a0, #ffdca6 70%, #cfe6f2);
+  color: #35120a;
+}
+
+.part[data-part="day"] {
+  --halo: #fff6cf;
+  background: linear-gradient(#cfe6f2, #6db7f2 40%, #7fb4ec 70%, #c58fb5);
+  color: #071c3a;
+}
+
+.part[data-part="evening"] {
+  --halo: #ff9d5c;
+  background: linear-gradient(#c58fb5, #c03f69 30%, #8d2c72 60%, #3d2070);
+  color: #fff1e6;
+}
+
+.part[data-part="night"] {
+  --halo: #8f9bff;
+  background: linear-gradient(#3d2070, #131440 45%, #090a1f);
+  color: #eceaff;
+}
+
+.sun {
+  position: absolute;
+  right: calc(5 * var(--u));
+  width: calc(27 * var(--u));
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 calc(2 * var(--u)) color-mix(in srgb, var(--halo) 60%, transparent),
+    0 0 0 calc(6 * var(--u)) color-mix(in srgb, var(--halo) 28%, transparent),
+    0 0 0 calc(12 * var(--u)) color-mix(in srgb, var(--halo) 14%, transparent);
+}
+
+.words {
+  position: relative;
+  width: calc(54 * var(--u));
+}
+
+.words span {
+  display: block;
+  margin-bottom: calc(1.4 * var(--u));
+  font-size: calc(4 * var(--t));
+  font-weight: 600;
+}
+
+.words strong {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 82%;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+}
+
+.star {
+  position: absolute;
+  width: calc(0.7 * var(--u));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.star:nth-of-type(3n) {
+  scale: 1.7;
+}
+
+/* From left to right, like the way of the sun. */
+@container stage (min-aspect-ratio: 1/1) {
+  .root {
+    flex-direction: row;
+  }
+
+  /* The dark end of the sky and the dark ground carry the buttons. */
+  .root::after {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(rgb(10 11 32 / 88%), transparent calc(var(--top) * 1.8)),
+      linear-gradient(
+        to top,
+        #0a0b20 calc(var(--bottom) * 0.9),
+        transparent calc(var(--bottom) * 0.9 + 1px)
+      );
+    content: "";
+    pointer-events: none;
+  }
+
+  .part,
+  .part:first-child,
+  .part:last-child {
+    flex-basis: 0;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    padding: var(--top) calc(5 * var(--u)) calc(var(--bottom) + 4 * var(--u));
+  }
+
+  .part[data-part="morning"] {
+    background: linear-gradient(90deg, #ffb7a0, #ffdca6 70%, #cfe6f2);
+  }
+
+  .part[data-part="day"] {
+    background: linear-gradient(90deg, #cfe6f2, #6db7f2 45%, #c58fb5);
+  }
+
+  .part[data-part="evening"] {
+    background: linear-gradient(
+      90deg,
+      #c58fb5,
+      #c03f69 30%,
+      #8d2c72 60%,
+      #3d2070
+    );
+  }
+
+  .part[data-part="night"] {
+    background: linear-gradient(90deg, #3d2070, #131440 45%, #090a1f);
+  }
+
+  .sun {
+    right: auto;
+    left: 50%;
+    width: calc(34 * var(--u));
+    margin-left: calc(-17 * var(--u));
+    top: 34%;
+  }
+
+  .part[data-part="day"] .sun {
+    top: 18%;
+  }
+
+  .part[data-part="evening"] .sun {
+    top: 28%;
+  }
+
+  .part[data-part="night"] .sun {
+    top: 20%;
+  }
+
+  .words {
+    width: auto;
+    min-height: calc(31 * var(--u));
+  }
+
+  .words strong {
+    zoom: 0.82;
+  }
+}

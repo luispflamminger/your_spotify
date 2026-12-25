@@ -211,6 +211,10 @@ export const notAlreadyImporting = async (
   next();
 };
 
+/** The address of a calendar feed is a secret, so it must not be logged. */
+export const maskPath = (path: string) =>
+  path.replace(/^(\/radar\/calendar\/)[^/]+\.ics$/, "$1MASKED.ics");
+
 const MEASURE_METHODS = ["GET", "POST", "PATCH", "PUT", "DELETE"];
 
 export const measureRequestDuration = (
@@ -221,7 +225,7 @@ export const measureRequestDuration = (
   if (!MEASURE_METHODS.includes(req.method)) {
     return next();
   }
-  const endpoint = req.path;
+  const endpoint = maskPath(req.path);
   const start = hrtime.bigint();
   res.on("finish", () => {
     const duration = Number(hrtime.bigint() - start);

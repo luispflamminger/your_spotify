@@ -3,7 +3,7 @@
   display: grid;
   align-items: center;
   min-height: 100dvh;
-  padding: var(--page-padding);
+  padding: 0 var(--gutter) var(--gutter);
   overflow: hidden;
 }
 

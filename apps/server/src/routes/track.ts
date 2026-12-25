@@ -4,10 +4,7 @@ import { z } from "zod";
 import {
   getArtists,
   getTracks,
-  getTrackListenedCount,
-  getTrackFirstAndLastListened,
-  bestPeriodOfTrack,
-  getTrackRecentHistory,
+  getListeningOf,
   getRankOf,
   ItemType,
 } from "../database";
@@ -40,31 +37,16 @@ router.get("/:id/stats", isLoggedOrGuest, async (req, res) => {
     res.status(404).end();
     return;
   }
-  const promises = [
+  const [listening, [album], [artist]] = await Promise.all([
+    getListeningOf(ItemType.track, user, id, 20),
     getAlbums([track.album]),
-    getTrackListenedCount(user, id),
     getArtists([trackArtist]),
-    getTrackFirstAndLastListened(user, track.id),
-    bestPeriodOfTrack(user, track.id),
-    getTrackRecentHistory(user, track.id),
-  ];
-  const [[album], count, [artist], firstLast, bestPeriod, recentHistory] =
-    await Promise.all(promises);
-  if (!count) {
+  ]);
+  if (!listening) {
     res.status(200).send({ code: "NEVER_LISTENED" });
     return;
   }
-  res
-    .status(200)
-    .send({
-      track,
-      artist,
-      album,
-      bestPeriod,
-      firstLast,
-      recentHistory,
-      total: { count },
-    });
+  res.status(200).send({ track, artist, album, ...listening });
 });
 
 router.get("/:id/rank", isLoggedOrGuest, async (req, res) => {
@@ -77,5 +59,9 @@ router.get("/:id/rank", isLoggedOrGuest, async (req, res) => {
     return;
   }
   const rank = await getRankOf(ItemType.track, user, id);
+  if (!rank) {
+    res.status(404).end();
+    return;
+  }
   res.status(200).send(rank);
 });

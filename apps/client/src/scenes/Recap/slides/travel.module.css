@@ -1,0 +1,81 @@
+/* Few stamps are larger, so that they fill the page. */
+.page {
+  --s: calc(0.98 * var(--u));
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3 * var(--u));
+  min-height: 0;
+}
+
+.page[data-count="1"] {
+  --s: calc(2 * var(--u));
+}
+
+.page[data-count="2"] {
+  --s: calc(1.5 * var(--u));
+}
+
+.page[data-count="3"],
+.page[data-count="4"] {
+  --s: calc(1.02 * var(--u));
+}
+
+.stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(0.8 * var(--s));
+  width: calc(41 * var(--s));
+  height: calc(27 * var(--s));
+  border: calc(0.8 * var(--s)) solid currentcolor;
+  outline: calc(0.3 * var(--s)) solid currentcolor;
+  outline-offset: calc(-2 * var(--s));
+  border-radius: calc(2 * var(--s));
+  color: var(--fill);
+  font-size: calc(3 * var(--s));
+  font-weight: 650;
+  text-align: center;
+}
+
+.stamp strong {
+  max-width: calc(34 * var(--s));
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 80%;
+  line-height: 0.92;
+}
+
+.stamp[data-shape="1"] {
+  height: calc(41 * var(--s));
+  border-radius: 50%;
+  color: var(--pop);
+}
+
+.stamp[data-shape="2"] {
+  border-radius: calc(12 * var(--s));
+  color: var(--type);
+}
+
+/* Short screens and exported pictures. */
+@container stage (min-aspect-ratio: 1/2) and (max-aspect-ratio: 1/1) {
+  .page[data-count="1"] {
+    --s: calc(1.5 * var(--u));
+  }
+
+  .page[data-count="2"] {
+    --s: var(--u);
+  }
+
+  .page[data-count="3"],
+  .page[data-count="4"] {
+    --s: calc(0.84 * var(--u));
+  }
+
+  .page[data-count="5"] {
+    --s: calc(0.63 * var(--u));
+  }
+}

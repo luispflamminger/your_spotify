@@ -1,0 +1,99 @@
+.grid {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(0.9 * var(--u));
+}
+
+.row {
+  display: grid;
+  flex: 1 1 0;
+  max-height: calc(13 * var(--u));
+  grid-template-columns: calc(9 * var(--u)) repeat(var(--cells), minmax(0, 1fr));
+  align-items: stretch;
+  gap: calc(0.45 * var(--u));
+}
+
+.row > span {
+  align-self: center;
+  font-size: calc(3.3 * var(--u));
+  font-weight: 600;
+}
+
+.row i {
+  border-radius: calc(0.6 * var(--u));
+  background: color-mix(in srgb, var(--type) 9%, transparent);
+}
+
+.round .row {
+  align-items: center;
+}
+
+.round .row i {
+  aspect-ratio: 1;
+  max-height: 100%;
+  margin: auto;
+  width: 100%;
+  border-radius: 50%;
+}
+
+.month .row {
+  grid-template-columns: repeat(var(--cells), minmax(0, 1fr));
+  gap: calc(1 * var(--u));
+}
+
+.month .row i {
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: calc(4.4 * var(--u));
+  font-style: normal;
+  font-weight: 650;
+}
+
+.row .level1 {
+  background: #f3bf9f;
+}
+
+.row .level2 {
+  background: #ec8453;
+}
+
+.row .level3 {
+  background: #c9441a;
+  color: #fff6ee;
+}
+
+.row .level4 {
+  background: #6d1c05;
+  color: #fff6ee;
+}
+
+.row .best {
+  background: var(--fill);
+  color: #fff;
+  outline: calc(0.7 * var(--u)) solid var(--fill);
+  outline-offset: calc(0.35 * var(--u));
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .root {
+    grid-template-columns: calc(70 * var(--u)) minmax(0, 1fr);
+  }
+
+  .grid {
+    justify-content: center;
+  }
+
+  .row {
+    max-height: calc(8 * var(--u));
+  }
+
+  .month .row {
+    max-height: calc(16 * var(--u));
+  }
+
+  .month {
+    padding-right: calc(18 * var(--u));
+  }
+}

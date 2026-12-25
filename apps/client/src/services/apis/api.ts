@@ -10,16 +10,15 @@ import { User } from "../redux/modules/user/types";
 import {
   Album,
   Artist,
+  CollaborativeMode,
   DateId,
   GlobalPreferences,
+  SpotifyImage,
+  SpotifyMe,
   Timesplit,
   Track,
-  TrackWithAlbum,
-  TrackInfo,
   TrackInfoWithFullArtistAlbum,
-  SpotifyMe,
-  CollaborativeMode,
-  UnboxPromise,
+  TrackWithAlbum,
   TrackWithFullArtistAlbum,
   AlbumWithFullArtist,
 } from "../types";
@@ -29,7 +28,6 @@ const axios = Axios.create({
   withCredentials: true,
 });
 
-// Add a response interceptor
 axios.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -40,113 +38,142 @@ axios.interceptors.response.use(
   },
 );
 
-// Adds latency to requests without having to use chrome latency
-// const get = <T>(url: string, params: Record<string, any> = {}): Promise<{ data: T }> =>
-//   new Promise((res, rej) => {
-//     setTimeout(() => axios.get(url, { params }).then(res).catch(rej), 1000);
-//   });
+type Params = Record<string, any>;
 
-// const post = <T>(url: string, params: Record<string, any> = {}): Promise<{ data: T }> =>
-//   new Promise((res, rej) => {
-//     setTimeout(() => axios.post(url, params).then(res).catch(rej), 1000);
-//   });
+// The requests of a feature are in their own file next to this one. They use
+// these functions, so that guests with a public link can load the data.
 
-// const get = <T>(url: string, params: Record<string, any> = {}): Promise<{ data: T }> =>
-//   axios.get(`${url}${api.publicToken ? `?token=${api.publicToken}` : ''}`, { params });
+export const get = <T>(url: string, params: Params = {}) =>
+  axios.get<T>(url, { params: { ...params, token: api.publicToken } });
 
-// const post = <T>(url: string, params: Record<string, any> = {}): Promise<{ data: T }> =>
-//   axios.post(`${url}${api.publicToken ? `?token=${api.publicToken}` : ''}`, params);
+export const post = <T>(url: string, params: Params = {}) =>
+  axios.post<T>(url, params, { params: { token: api.publicToken } });
 
-// const put = <T>(url: string, params: Record<string, any> = {}): Promise<{ data: T }> =>
-//   axios.put(`${url}${api.publicToken ? `?token=${api.publicToken}` : ''}`, params);
+export const put = <T>(url: string, params: Params = {}) =>
+  axios.put<T>(url, params, { params: { token: api.publicToken } });
 
-// const delet = <T>(url: string, params: Record<string, any> = {}): Promise<{ data: T }> =>
-//   axios.delete(`${url}${api.publicToken ? `?token=${api.publicToken}` : ''}`, params);
+export const del = <T>(url: string, params: Params = {}) =>
+  axios.delete<T>(url, { params: { ...params, token: api.publicToken } });
 
-export const get = <T>(
-  url: string,
-  params: Record<string, any> = {},
-): Promise<{ data: T }> =>
-  axios.get(url, { params: { ...params, token: api.publicToken } });
+export type Metric = User["settings"]["metricUsed"];
 
-export const post = <T>(
-  url: string,
-  params: Record<string, any> = {},
-): Promise<{ data: T }> =>
-  axios.post(url, params, { params: { token: api.publicToken } });
+export interface PlaySums {
+  count: number;
+  duration_ms: number;
+}
 
-export const put = <T>(
-  url: string,
-  params: Record<string, any> = {},
-): Promise<{ data: T }> =>
-  axios.put(url, params, { params: { token: api.publicToken } });
+/** When the user played one artist, album or song, over the whole time. */
+export interface Listening {
+  total: PlaySums & { songs: number };
+  months: (PlaySums & { _id: { year: number; month: number } })[];
+  /** Weekdays from 1 (Monday) to 7, hours from 0 to 23. */
+  hours: (PlaySums & { _id: { weekday: number; hour: number } })[];
+  first: TrackInfoWithFullArtistAlbum;
+  recent: TrackInfoWithFullArtistAlbum[];
+}
 
-export const delet = <T>(
-  url: string,
-  params: Record<string, any> = {},
-): Promise<{ data: T }> =>
-  axios.delete(url, { params: { ...params, token: api.publicToken } });
+export type MostListenedSong = PlaySums & { track: TrackWithAlbum };
+export type MostListenedAlbum = PlaySums & { album: Album };
 
-export type ArtistStatsResponse = {
+export type ArtistStats = Listening & {
   artist: Artist;
-  bestPeriod: {
-    _id: DateId;
-    artist: {
-      _id: string;
-      artistInfos: { _id: string; trackId: string; artistId: string };
-      year: number;
-      month: number;
-      day: number;
-      week: number;
-      hour: number;
-    };
-    count: number;
-    total: number;
-  }[];
-  firstLast: {
-    first: TrackInfo & {
-      artistInfos: { _id: string; trackId: string; artistId: string };
-      track: TrackWithAlbum;
-    };
-    last: TrackInfo & {
-      artistInfos: { _id: string; trackId: string; artistId: string };
-      track: TrackWithAlbum;
-    };
-  };
-  mostListened: { _id: string; count: number; track: TrackWithAlbum }[];
-  albumMostListened: { _id: string; count: number; album: Album }[];
-  total: { count: number };
-  dayRepartition: { _id: number; count: number; duration: number }[];
+  mostListened: MostListenedSong[];
+  albumMostListened: MostListenedAlbum[];
 };
 
-export type TrackStatsResponse = {
-  track: Track;
-  artist: Artist;
-  album: Album;
-  bestPeriod: { _id: DateId; count: number; total: number }[];
-  firstLast: { first: TrackInfo; last: TrackInfo };
-  recentHistory: TrackInfo[];
-  total: { count: number };
-};
-
-export type AlbumStatsResponse = {
+export type AlbumStats = Listening & {
   album: Album;
   artists: Artist[];
-  tracks: { track: Track; count: number }[];
-  bestPeriod: { _id: DateId; count: number; total: number }[];
-  firstLast: {
-    first: TrackInfo & { track: TrackWithAlbum };
-    last: TrackInfo & { track: TrackWithAlbum };
-  };
-  recentHistory: TrackInfo[];
-  total: { count: number };
+  tracks: MostListenedSong[];
 };
+
+export type SongStats = Listening & {
+  track: Track;
+  artist?: Artist;
+  album?: Album;
+};
+
+export interface Rank {
+  rank: number;
+  /** How many artists, albums or songs the ranking has. */
+  total: number;
+  neighbours: {
+    id: string;
+    name: string;
+    images: SpotifyImage[];
+    rank: number;
+    count: number;
+  }[];
+}
+
+interface TopItem extends PlaySums {
+  total_count: number;
+  total_duration_ms: number;
+  /** Number of different songs. */
+  differents: number;
+}
+
+export type TopSong = TopItem & { track: Track; album: Album; artist: Artist };
+export type TopArtist = TopItem & { artist: Artist };
+export type TopAlbum = TopItem & { album: Album; artist: Artist };
+
+export interface TopParams {
+  start: Date;
+  end: Date;
+  nb: number;
+  offset: number;
+  /** Without a value, the setting of the user decides. */
+  metric?: Metric;
+}
+
+/** The most played items for each hour of the day. */
+export type HourItems = {
+  hour: number;
+  total: number;
+  items: { itemId: string; total: number }[];
+  full_items: Record<
+    string,
+    { id: string; name: string; images?: SpotifyImage[] }
+  >;
+}[];
+
+export interface ListeningSession {
+  sessionLength: number;
+  plays: { id: string; played_at: string; durationMs: number }[];
+  songs: Record<
+    string,
+    {
+      id: string;
+      name: string;
+      images?: SpotifyImage[];
+      artist?: { id: string; name: string };
+    }
+  >;
+}
+
+export interface History {
+  /** Newest first. `day` is like "2026-12-24". */
+  plays: (TrackInfoWithFullArtistAlbum & { day: string })[];
+  /** Totals of the whole days. */
+  days: (PlaySums & { _id: string })[];
+}
+
+/** Values per user ID, for example `percent_<id>`. */
+type PerUser = Record<string, number>;
+
+interface CollaborativeParams {
+  otherIds: string[];
+  start: Date;
+  end: Date;
+  mode: CollaborativeMode;
+}
+
+type NeverListened = { code: "NEVER_LISTENED" };
 
 export const api = {
   publicToken: null as string | null,
 
   version: () => get<{ update: boolean; version: string }>("/version"),
-  spotify: () => get("/oauth/spotify"),
   logout: () => axios.post("/logout"),
 
   me: () => get<{ status: true; user: User } | { status: false }>("/me"),
@@ -155,10 +182,22 @@ export const api = {
   rename: (newName: string) => put("/rename", { newName }),
   getAccounts: () => get<AdminAccount[]>("/accounts"),
   setAdmin: (id: string, status: boolean) => put(`/admin/${id}`, { status }),
-  deleteUser: (id: string) => delet(`/account/${id}`),
+  deleteUser: (id: string) => del(`/account/${id}`),
   setGlobalPreferences: (preferences: Partial<GlobalPreferences>) =>
     post<GlobalPreferences>("/global/preferences", preferences),
+  setSetting: (settingName: keyof User["settings"], settingValue: any) =>
+    axios.post("/settings", { [settingName]: settingValue }),
+  generatePublicToken: () => post<string>("/generate-public-token"),
+  deletePublicToken: () => post<string>("/delete-public-token"),
+
   play: (id: string) => axios.post("/spotify/play", { id }),
+  search: (text: string) =>
+    get<{
+      artists: Artist[];
+      tracks: TrackWithFullArtistAlbum[];
+      albums: AlbumWithFullArtist[];
+    }>(`/search/${encodeURIComponent(text)}`),
+
   getTracks: (start: Date, end: Date, number: number, offset: number) =>
     get<TrackInfoWithFullArtistAlbum[]>("/spotify/gethistory", {
       number,
@@ -166,18 +205,19 @@ export const api = {
       start,
       end,
     }),
-  mostListened: (start: Date, end: Date, timeSplit: Timesplit) =>
-    get<{ tracks: TrackWithAlbum[]; counts: number[] }[]>(
-      "/spotify/most_listened",
-      { start, end, timeSplit },
-    ),
+  getHistory: (params: {
+    start: Date;
+    end: Date;
+    offset: number;
+    number: number;
+    timezone: string;
+  }) => get<History>("/spotify/history", params),
+
   mostListenedArtist: (start: Date, end: Date, timeSplit: Timesplit) =>
-    get<{ _id: DateId | undefined; artists: Artist[]; counts: number[] }[]>(
+    get<{ _id: DateId | null; artists: Artist[]; counts: number[] }[]>(
       "/spotify/most_listened_artist",
       { start, end, timeSplit },
     ),
-  listened_to: (start: Date, end: Date) =>
-    get("/spotify/listened_to", { start, end }),
   songsPer: (start: Date, end: Date, timeSplit: Timesplit) =>
     get<{ count: number; _id: DateId | null; differents: number }[]>(
       "/spotify/songs_per",
@@ -192,15 +232,10 @@ export const api = {
   featRatio: (start: Date, end: Date, timeSplit: Timesplit) =>
     get<
       {
-        0: number;
+        /** Plays of songs with one artist. */
         1: number;
-        2: number;
-        3: number;
-        4: number;
-        5: number;
         average: number;
         count: number;
-        totalPeople: number;
         _id: DateId | null;
       }[]
     >("/spotify/feat_ratio", { start, end, timeSplit }),
@@ -209,22 +244,11 @@ export const api = {
       "/spotify/album_date_ratio",
       { start, end, timeSplit },
     ),
-  bestArtistsPer: (start: Date, end: Date, timeSplit: Timesplit) =>
-    get<{ artists: Artist[]; counts: number[]; _id: DateId | null }[]>(
-      "/spotify/best_artists_per",
+  differentArtistsPer: (start: Date, end: Date, timeSplit: Timesplit) =>
+    get<{ differents: number; _id: DateId | null }[]>(
+      "/spotify/different_artists_per",
       { start, end, timeSplit },
     ),
-  differentArtistsPer: (start: Date, end: Date, timeSplit: Timesplit) =>
-    get<
-      {
-        artists: Artist[];
-        counts: number[];
-        differents: number;
-        _id: DateId | null;
-      }[]
-    >("/spotify/different_artists_per", { start, end, timeSplit }),
-  setSetting: (settingName: keyof User["settings"], settingValue: any) =>
-    axios.post("/settings", { [settingName]: settingValue }),
   timePerHourOfDay: (start: Date, end: Date) =>
     get<
       {
@@ -233,68 +257,74 @@ export const api = {
         count: number;
       }[]
     >("/spotify/time_per_hour_of_day", { start, end }),
-  getAlbums: (ids: string[]) => get<Album[]>(`/album/${ids.join(",")}`),
-  getAlbumStats: (id: string) =>
-    get<AlbumStatsResponse | { code: "NEVER_LISTENED" }>(`/album/${id}/stats`),
-  getAlbumRank: (id: string) =>
-    get<{
-      index: number;
-      isMax: boolean;
-      isMin: boolean;
-      results: { id: string; count: number }[];
-    }>(`/album/${id}/rank`),
+  getBestSongsOfHour: (start: Date, end: Date) =>
+    get<HourItems>("/spotify/top/hour-repartition/songs", { start, end }),
+  getBestAlbumsOfHour: (start: Date, end: Date) =>
+    get<HourItems>("/spotify/top/hour-repartition/albums", { start, end }),
+  getBestArtistsOfHour: (start: Date, end: Date) =>
+    get<HourItems>("/spotify/top/hour-repartition/artists", { start, end }),
+  getLongestSessions: (start: Date, end: Date) =>
+    get<ListeningSession[]>("/spotify/top/sessions", { start, end }),
+
+  getBestSongs: (params: TopParams) =>
+    get<TopSong[]>("/spotify/top/songs", params),
+  getBestArtists: (params: TopParams) =>
+    get<TopArtist[]>("/spotify/top/artists", params),
+  getBestAlbums: (params: TopParams) =>
+    get<TopAlbum[]>("/spotify/top/albums", params),
+  /** Places in the ranking of a time range. Items without plays are missing. */
+  getRanks: ({
+    ids,
+    ...params
+  }: {
+    type: "track" | "artist" | "album";
+    ids: string[];
+    start: Date;
+    end: Date;
+    metric?: Metric;
+  }) =>
+    get<{ total: number; ranks: Record<string, number> }>(
+      "/spotify/top/ranks",
+      { ...params, ids: ids.join(",") },
+    ),
+
   getArtists: (ids: string[]) => get<Artist[]>(`/artist/${ids.join(",")}`),
   getArtistStats: (id: string) =>
-    get<ArtistStatsResponse | { code: "NEVER_LISTENED" }>(
-      `/artist/${id}/stats`,
+    get<ArtistStats | NeverListened>(`/artist/${id}/stats`),
+  getArtistRank: (id: string) => get<Rank>(`/artist/${id}/rank`),
+  blacklistArtist: (artistId: string) => post(`/artist/blacklist/${artistId}`),
+  unblacklistArtist: (artistId: string) =>
+    post(`/artist/unblacklist/${artistId}`),
+  getAlbumStats: (id: string) =>
+    get<AlbumStats | NeverListened>(`/album/${id}/stats`),
+  getAlbumRank: (id: string) => get<Rank>(`/album/${id}/rank`),
+  getTrackStats: (id: string) =>
+    get<SongStats | NeverListened>(`/track/${id}/stats`),
+  getTrackRank: (id: string) => get<Rank>(`/track/${id}/rank`),
+
+  collaborativeBestSongs: (params: CollaborativeParams) =>
+    get<({ track: Track; album: Album; artist: Artist } & PerUser)[]>(
+      "/spotify/collaborative/top/songs",
+      params,
     ),
-  getArtistRank: (id: string) =>
-    get<{
-      index: number;
-      isMax: boolean;
-      isMin: boolean;
-      results: { id: string; count: number }[];
-    }>(`/artist/${id}/rank`),
-  search: (str: string) =>
-    get<{
-      artists: Artist[];
-      tracks: TrackWithFullArtistAlbum[];
-      albums: AlbumWithFullArtist[];
-    }>(`/search/${str}`),
-  getBestSongs: (start: Date, end: Date, nb: number, offset: number) =>
-    get<
-      {
-        count: number;
-        duration_ms: number;
-        total_count: number;
-        total_duration_ms: number;
-        album: Album;
-        artist: Artist;
-        track: Track;
-      }[]
-    >("/spotify/top/songs", { start, end, nb, offset }),
-  getBestArtists: (start: Date, end: Date, nb: number, offset: number) =>
-    get<
-      {
-        count: number;
-        duration_ms: number;
-        total_count: number;
-        total_duration_ms: number;
-        artist: Artist;
-        differents: number;
-      }[]
-    >("/spotify/top/artists", { start, end, nb, offset }),
-  getBestAlbums: (start: Date, end: Date, nb: number, offset: number) =>
-    get<
-      {
-        count: number;
-        duration_ms: number;
-        total_count: number;
-        total_duration_ms: number;
-        artist: Artist;
-        album: Album;
-      }[]
-    >("/spotify/top/albums", { start, end, nb, offset }),
+  collaborativeBestAlbums: (params: CollaborativeParams) =>
+    get<({ album: Album; artist: Artist } & PerUser)[]>(
+      "/spotify/collaborative/top/albums",
+      params,
+    ),
+  collaborativeBestArtists: (params: CollaborativeParams) =>
+    get<({ artist: Artist } & PerUser)[]>(
+      "/spotify/collaborative/top/artists",
+      params,
+    ),
+
+  getPlaylists: () => get<Playlist[]>("/spotify/playlists"),
+  addToPlaylist: (
+    id: string | undefined,
+    name: string | undefined,
+    context: PlaylistContext,
+  ) => post("/spotify/playlist/create", { playlistId: id, name, ...context }),
+
   getImports: () => get<ImporterState[]>("/imports"),
   doImport: (
     type: ImporterStateType,
@@ -320,114 +350,5 @@ export const api = {
     get<{ rateLimitedUntil: string | null }>("/import/rate-limit"),
   retryImport: (existingStateId: string) =>
     post("/import/retry", { existingStateId }),
-  cleanupImport: (id: string) => delet(`/import/clean/${id}`),
-  collaborativeBestSongs: (
-    ids: string[],
-    start: Date,
-    end: Date,
-    mode: CollaborativeMode,
-  ) =>
-    get<
-      ({ track: Track; album: Album; artist: Artist } & Record<
-        string,
-        number
-      >)[]
-    >("/spotify/collaborative/top/songs", { otherIds: ids, start, end, mode }),
-  collaborativeBestAlbums: (
-    ids: string[],
-    start: Date,
-    end: Date,
-    mode: CollaborativeMode,
-  ) =>
-    get<({ album: Album; artist: Artist } & Record<string, number>)[]>(
-      "/spotify/collaborative/top/albums",
-      { otherIds: ids, start, end, mode },
-    ),
-  collaborativeBestArtists: (
-    ids: string[],
-    start: Date,
-    end: Date,
-    mode: CollaborativeMode,
-  ) =>
-    get<({ artist: Artist } & Record<string, number>)[]>(
-      "/spotify/collaborative/top/artists",
-      { otherIds: ids, start, end, mode },
-    ),
-  generatePublicToken: () => post<string>("/generate-public-token"),
-  deletePublicToken: () => post<string>("/delete-public-token"),
-  getBestSongsOfHour: (start: Date, end: Date) =>
-    get<
-      {
-        hour: number;
-        total: number;
-        items: { itemId: string; total: number }[];
-        full_items: Record<string, Track>;
-      }[]
-    >("/spotify/top/hour-repartition/songs", { start, end }),
-  getBestAlbumsOfHour: (start: Date, end: Date) =>
-    get<
-      {
-        hour: number;
-        total: number;
-        items: { itemId: string; total: number }[];
-        full_items: Record<string, Album>;
-      }[]
-    >("/spotify/top/hour-repartition/albums", { start, end }),
-  getBestArtistsOfHour: (start: Date, end: Date) =>
-    get<
-      {
-        hour: number;
-        total: number;
-        items: { itemId: string; total: number }[];
-        full_items: Record<string, Artist>;
-      }[]
-    >("/spotify/top/hour-repartition/artists", { start, end }),
-  getPlaylists: () => get<Playlist[]>("/spotify/playlists"),
-  addToPlaylist: (
-    id: string | undefined,
-    name: string | undefined,
-    context: PlaylistContext,
-  ) => post("/spotify/playlist/create", { playlistId: id, name, ...context }),
-  getTrackDetails: (ids: string[]) => get<Track[]>(`/track/${ids.join(",")}`),
-  getTrackStats: (id: string) =>
-    get<TrackStatsResponse | { code: "NEVER_LISTENED" }>(`/track/${id}/stats`),
-  getTrackRank: (id: string) =>
-    get<{
-      index: number;
-      isMax: boolean;
-      isMin: boolean;
-      results: { id: string; count: number }[];
-    }>(`/track/${id}/rank`),
-  blacklistArtist: (artistId: string) => post(`/artist/blacklist/${artistId}`),
-  unblacklistArtist: (artistId: string) =>
-    post(`/artist/unblacklist/${artistId}`),
-  getLongestSessions: (start: Date, end: Date) =>
-    get<
-      {
-        sessionLength: number;
-        full_tracks: Record<string, Track>;
-        distanceToLast: { distance: { subtract: number; info: TrackInfo }[] };
-      }[]
-    >("/spotify/top/sessions", { start, end }),
+  cleanupImport: (id: string) => del(`/import/clean/${id}`),
 };
-
-export const DEFAULT_ITEMS_TO_LOAD = 20;
-
-type ApiSignature = typeof api;
-
-export type RecordAsTuples<F, K extends keyof F = keyof F> = K extends K
-  ? [K, F[K]]
-  : never;
-type Signatures = RecordAsTuples<ApiSignature>;
-type TupleToUnbox<T extends [string, any]> = T extends [
-  string,
-  (...args: any[]) => Promise<{ data: any }>,
-]
-  ? [T[0], UnboxPromise<ReturnType<T[1]>>]
-  : never;
-
-type NamesAndReturns = TupleToUnbox<Signatures>;
-export type ApiData<T extends NamesAndReturns[0]> = Extract<
-  NamesAndReturns,
-  [T, any]
->[1]["data"];

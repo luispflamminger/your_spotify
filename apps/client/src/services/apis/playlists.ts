@@ -1,4 +1,4 @@
-import { delet, get, post, put } from "./api";
+import { del, get, post, put } from "./api";
 
 export interface PlaylistTrack {
   id: string;
@@ -204,7 +204,7 @@ export const playlistsApi = {
       `${BASE}/${id}/refresh`,
     ),
   /** The playlist stays in Spotify. */
-  forget: (id: string) => delet(`${BASE}/${id}`),
+  forget: (id: string) => del(`${BASE}/${id}`),
   seeds: (query: string) => get<Seeds>(`${BASE}/seeds`, { query }),
   genres: () =>
     get<{ suggestions: GenreSuggestion[]; all: GenreOption[] }>(

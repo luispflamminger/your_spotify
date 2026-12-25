@@ -17,6 +17,8 @@ import { router as jobsRouter } from "./routes/jobs";
 import { router as libraryRouter } from "./routes/library";
 import { router as metricsRouter } from "./routes/metrics";
 import { router as oauthRouter } from "./routes/oauth";
+import { router as radarRouter } from "./routes/radar";
+import { router as recapRouter } from "./routes/recap";
 import { router as searchRouter } from "./routes/search";
 import { router as smartPlaylistsRouter } from "./routes/smartPlaylists";
 import { router as spotifyRouter } from "./routes/spotify";
@@ -24,7 +26,7 @@ import { router as trackRouter } from "./routes/track";
 import { get } from "./tools/env";
 import { ErrorTypeToHTTPCode, YourSpotifyError } from "./tools/errors/error";
 import { logger, LogLevelAccepts } from "./tools/logger";
-import { measureRequestDuration } from "./tools/middleware";
+import { maskPath, measureRequestDuration } from "./tools/middleware";
 
 const app = express();
 const ALLOW_ALL_CORS =
@@ -52,7 +54,7 @@ morgan.token<IncomingMessage & { originalUrl?: string }>("url", (req) => {
       }
     }
     return (
-      url.pathname +
+      maskPath(url.pathname) +
       (url.searchParams.size > 0 ? "?" + url.searchParams.toString() : "")
     );
   } catch {
@@ -109,6 +111,8 @@ app.use("/jobs", jobsRouter);
 app.use("/genres", genresRouter);
 app.use("/smart-playlists", smartPlaylistsRouter);
 app.use("/library", libraryRouter);
+app.use("/recap", recapRouter);
+app.use("/radar", radarRouter);
 app.use("/", importRouter);
 app.use("/", metricsRouter);
 

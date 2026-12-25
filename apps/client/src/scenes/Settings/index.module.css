@@ -1,3 +1,180 @@
-.content {
-  padding: var(--page-padding);
+.list {
+  max-width: 860px;
+}
+
+.list > * {
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.list > :last-child {
+  border: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-5);
+}
+
+.row > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.row strong {
+  font-weight: 550;
+}
+
+.row p {
+  max-width: 60ch;
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.value select {
+  max-width: 300px;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.form > :first-child {
+  flex: 1 1 200px;
+}
+
+.link {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hidden {
+  max-width: 560px;
+}
+
+.results {
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.steps {
+  max-width: 62ch;
+  margin: 0;
+  padding-left: 1.3em;
+  color: var(--ink-2);
+}
+
+.steps li {
+  margin-bottom: var(--space-2);
+}
+
+.steps a {
+  color: var(--ink);
+}
+
+.import {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: 720px;
+}
+
+.drop {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-6) var(--space-4);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  color: var(--ink-2);
+  text-align: center;
+  cursor: pointer;
+}
+
+.drop:hover,
+.drop.over,
+.drop:has(:focus-visible) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop strong {
+  color: var(--ink);
+}
+
+.drop svg {
+  width: 32px;
+  height: 32px;
+}
+
+.drop input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.files {
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.warning {
+  color: var(--warning);
+}
+
+.note {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.progress {
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 720px;
+}
+
+.meters,
+.lookups {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 560px;
+}
+
+.lookups {
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.lookups p {
+  margin: 0;
 }

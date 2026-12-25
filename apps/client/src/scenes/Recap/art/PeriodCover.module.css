@@ -1,0 +1,80 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius);
+  container: cover / inline-size;
+}
+
+.art {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 700ms var(--ease-out);
+}
+
+a:hover > .root .art,
+a:focus-visible > .root .art {
+  transform: scale(1.045);
+}
+
+.words {
+  position: relative;
+  display: grid;
+  gap: 4cqw;
+  padding: 5cqw 6cqw 6cqw;
+  background: inherit;
+  font-size: max(12px, 5.6cqw);
+  line-height: 1.35;
+}
+
+.words strong {
+  font-family: var(--font-display);
+  font-size: 42cqw;
+  font-weight: 800;
+  font-stretch: 76%;
+  line-height: 0.78;
+  letter-spacing: -0.065em;
+  font-variant-numeric: lining-nums;
+}
+
+/* As high as a year, so that all posters have the same size. */
+.words .long {
+  font-size: 25cqw;
+  line-height: 1.31;
+}
+
+.words > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Title and art next to each other. */
+@media (min-width: 760px) {
+  .wide {
+    flex-direction: row-reverse;
+    align-items: stretch;
+  }
+
+  .wide .art {
+    width: 66%;
+    height: auto;
+  }
+
+  .wide .words {
+    flex: 1;
+    align-content: space-between;
+    min-width: 0;
+    padding: 2.4cqw;
+    font-size: max(13px, 1.7cqw);
+  }
+
+  .wide .words strong {
+    font-size: 14.5cqw;
+  }
+
+  .wide .words .long {
+    font-size: 9cqw;
+  }
+}

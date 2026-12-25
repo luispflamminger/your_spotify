@@ -1,0 +1,24 @@
+.table {
+  width: 100%;
+  max-width: 720px;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+
+.table thead th {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.table :is(th, td):nth-child(2),
+.table :is(th, td):nth-child(3) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

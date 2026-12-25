@@ -1,0 +1,91 @@
+.title {
+  display: grid;
+  font-family: var(--font-display);
+  letter-spacing: -0.04em;
+}
+
+.title > span {
+  font-weight: 800;
+  font-stretch: 78%;
+  line-height: 0.82;
+}
+
+.title strong {
+  font-size: calc(12.5 * var(--u));
+  font-weight: 750;
+  line-height: 1.05;
+  color: var(--pop);
+}
+
+.badges {
+  display: grid;
+  grid-template-columns: repeat(2, calc(46 * var(--u)));
+  align-content: center;
+  justify-content: center;
+  gap: calc(2 * var(--u)) calc(1.5 * var(--u));
+  min-height: 0;
+}
+
+/* A name badge from a party. */
+.badge {
+  display: flex;
+  flex-direction: column;
+  height: calc(29 * var(--u));
+  padding: calc(1 * var(--u));
+  border-radius: calc(2.4 * var(--u));
+  color: #fff;
+  font-size: calc(2.7 * var(--u));
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  box-shadow: 0 calc(1 * var(--u)) calc(3 * var(--u)) rgb(60 10 30 / 26%);
+}
+
+.badge span {
+  padding: calc(0.8 * var(--u)) 0;
+}
+
+.badge strong {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 0 calc(2 * var(--u));
+  overflow: hidden;
+  border-radius: calc(1.4 * var(--u));
+  background: #fffaf2;
+  color: #1b1613;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-stretch: 85%;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.badge:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc(46 * var(--u));
+}
+
+/* Short screens and exported pictures. */
+@container stage (min-aspect-ratio: 1/2) and (max-aspect-ratio: 1/1) {
+  .badges {
+    zoom: 0.78;
+  }
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .badges {
+    grid-template-columns: repeat(2, calc(52 * var(--u)));
+  }
+
+  .badge {
+    height: calc(30 * var(--u));
+  }
+
+  .badge:last-child:nth-child(odd) {
+    width: calc(52 * var(--u));
+  }
+}

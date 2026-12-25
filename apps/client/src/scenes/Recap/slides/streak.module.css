@@ -1,0 +1,57 @@
+.title {
+  display: flex;
+  align-items: center;
+  gap: calc(3 * var(--u));
+  font-family: var(--font-display);
+}
+
+.title > span {
+  font-weight: 800;
+  font-stretch: 78%;
+  line-height: 0.82;
+  letter-spacing: -0.05em;
+}
+
+.title strong {
+  font-size: calc(10.4 * var(--u));
+  font-weight: 750;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.wall {
+  display: grid;
+  grid-template-columns: repeat(
+    clamp(2, round(up, sqrt(var(--groups) * 0.9)), 14),
+    minmax(0, 1fr)
+  );
+  align-content: center;
+  gap: calc(2.6 * var(--u)) calc(2.6 * var(--u));
+  min-height: 0;
+}
+
+.wall svg {
+  width: 100%;
+  overflow: visible;
+}
+
+.stroke,
+.across {
+  fill: none;
+  stroke: var(--type);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.across {
+  stroke: var(--pop);
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .wall {
+    grid-template-columns: repeat(
+      clamp(2, round(up, sqrt(var(--groups) * 1.6)), 16),
+      minmax(0, 1fr)
+    );
+  }
+}

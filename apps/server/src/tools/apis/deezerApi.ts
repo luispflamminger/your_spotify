@@ -102,3 +102,67 @@ export async function getDeezerAlbumGenres(artistId: string) {
   }
   return [...counts].map(([name, count]) => ({ name, count }));
 }
+
+export interface DeezerArtistDetails extends DeezerArtist {
+  nb_fan: number;
+  picture_medium?: string;
+}
+
+/** Artists whose name is similar to `name`. */
+export function searchDeezerArtists(name: string) {
+  return getList<DeezerArtistDetails>("/search/artist", {
+    q: name,
+    limit: "25",
+  });
+}
+
+export interface DeezerAlbum {
+  id: number;
+  title: string;
+  link: string;
+  cover_medium?: string;
+  cover_big?: string;
+  /** For example "2027-01-15", also in the future. */
+  release_date: string;
+  record_type: string;
+  explicit_lyrics?: boolean;
+}
+
+export interface DeezerAlbumDetails extends DeezerAlbum {
+  nb_tracks?: number;
+  artist: DeezerArtist;
+  contributors?: DeezerArtist[];
+}
+
+const ALBUMS_PER_PAGE = 100;
+const MAX_ALBUM_PAGES = 5;
+
+/** All albums, EPs and singles of an artist, not sorted. */
+export async function getDeezerAlbums(artistId: string) {
+  const albums: DeezerAlbum[] = [];
+  for (let page = 0; page < MAX_ALBUM_PAGES; page += 1) {
+    const part = await getList<DeezerAlbum>(`/artist/${artistId}/albums`, {
+      limit: String(ALBUMS_PER_PAGE),
+      index: String(page * ALBUMS_PER_PAGE),
+    });
+    albums.push(...part);
+    if (part.length < ALBUMS_PER_PAGE) {
+      break;
+    }
+  }
+  return albums;
+}
+
+/** Undefined when Deezer has removed the album. */
+export async function getDeezerAlbum(id: string) {
+  const album = await client.get<
+    DeezerAlbumDetails | { error: { code: number; message: string } }
+  >(`/album/${id}`);
+  if (album && "error" in album) {
+    if (album.error.code === NO_DATA) {
+      return undefined;
+    }
+    throw new OpenDataError(`Deezer: ${album.error.message}`);
+  }
+  return album;
+}

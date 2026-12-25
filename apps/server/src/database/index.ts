@@ -10,6 +10,7 @@ export * from "./queries/global";
 export * from "./queries/artist";
 export * from "./queries/search";
 export * from "./queries/track";
+export * from "./queries/listening";
 
 const TRIES = 10;
 const WAIT_MS = 30_000;

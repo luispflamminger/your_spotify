@@ -35,16 +35,13 @@ export const changeUsername = myAsyncThunk<void, string>(
       tapi.dispatch(
         alertMessage({
           level: "success",
-          message: `Successfully renamed to ${newName}`,
+          message: `Your name is now ${newName}`,
         }),
       );
     } catch (e) {
       console.error(e);
       tapi.dispatch(
-        alertMessage({
-          level: "error",
-          message: `Could not rename to ${newName}`,
-        }),
+        alertMessage({ level: "error", message: "Could not change your name" }),
       );
       throw e;
     }
@@ -62,7 +59,7 @@ export const generateNewPublicToken = myAsyncThunk<string, void>(
       tapi.dispatch(
         alertMessage({
           level: "error",
-          message: "Could not generate a new public token",
+          message: "Could not create a public link",
         }),
       );
       throw e;
@@ -81,7 +78,7 @@ export const deletePublicToken = myAsyncThunk<string, void>(
       tapi.dispatch(
         alertMessage({
           level: "error",
-          message: "Could not delete the public token",
+          message: "Could not delete the public link",
         }),
       );
       throw e;
@@ -103,7 +100,7 @@ export const setDarkMode = myAsyncThunk<void, DarkModeType>(
       tapi.dispatch(
         alertMessage({
           level: "error",
-          message: "Could not sync the dark mode to your profile",
+          message: "Could not save the colours in your account",
         }),
       );
       throw e;
@@ -122,21 +119,20 @@ export const playTrack = myAsyncThunk<void, string>(
         tapi.dispatch(
           alertMessage({
             level: "info",
-            message: "Could not play the song, no active player detected",
+            message: "Open Spotify on a device first, then play the song again",
           }),
         );
       } else if (reason === "PREMIUM_REQUIRED") {
         tapi.dispatch(
           alertMessage({
             level: "error",
-            message:
-              "You cannot play song from the platform without a premium account",
+            message: "Spotify only allows this with a Premium subscription",
           }),
         );
       } else {
         console.error(e);
         tapi.dispatch(
-          alertMessage({ level: "error", message: "Could not play song" }),
+          alertMessage({ level: "error", message: "Could not play the song" }),
         );
       }
     }
@@ -152,10 +148,7 @@ export const blacklistArtist = myAsyncThunk<void, string>(
     } catch (e) {
       console.error(e);
       tapi.dispatch(
-        alertMessage({
-          level: "error",
-          message: "Could not blacklist this artist",
-        }),
+        alertMessage({ level: "error", message: "Could not hide this artist" }),
       );
     }
   },
@@ -172,7 +165,7 @@ export const unblacklistArtist = myAsyncThunk<void, string>(
       tapi.dispatch(
         alertMessage({
           level: "error",
-          message: "Could not unblacklist this artist",
+          message: "Could not show this artist again",
         }),
       );
     }
