@@ -25,6 +25,7 @@ const OBSESSION_PLAYS = 5;
 const MIN_COVERAGE = 0.5;
 const MIN_YEAR_COVERAGE = 0.3;
 const MIN_YEAR_PLAYS = 300;
+const MIN_YEAR_MONTHS = 6;
 const MIN_SKIPS = 50;
 const ALWAYS_SKIPPED = { starts: 8, rate: 0.6 };
 const NEVER_SKIPPED_STARTS = 25;
@@ -103,10 +104,9 @@ export function discoveryReport(history: History): DiscoveryReport {
     release: releaseYears(plays, byYear),
     concentration: {
       ...concentrationOf(plays),
-      byYear: byYear.map(([year, ofYear]) => ({
-        year,
-        ...concentrationOf(ofYear),
-      })),
+      byYear: byYear
+        .filter(([, ofYear]) => isLongEnough(ofYear))
+        .map(([year, ofYear]) => ({ year, ...concentrationOf(ofYear) })),
     },
     comebacks: findComebacks(plays),
     ...songLists(history),
@@ -115,6 +115,10 @@ export function discoveryReport(history: History): DiscoveryReport {
     devices: devices(byYear),
   };
 }
+
+/** A few weeks always have fewer artists than a complete year. */
+const isLongEnough = (ofYear: Play[]) =>
+  new Set(ofYear.map((play) => play.month)).size >= MIN_YEAR_MONTHS;
 
 function groupByYear(plays: Play[]) {
   const years = new Map<number, Play[]>();
