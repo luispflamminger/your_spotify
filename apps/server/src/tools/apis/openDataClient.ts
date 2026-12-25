@@ -1,3 +1,4 @@
+import { get } from "../env";
 import { logger } from "../logger";
 import { wait } from "../misc";
 
@@ -6,8 +7,17 @@ const FIRST_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 60_000;
 /** After so many failures, all requests fail at once for a while. */
 const GIVE_UP_MS = 5 * 60_000;
-// Public databases ask automated clients to name themselves.
-export const USER_AGENT = "your-spotify-dashboard/1.0";
+/** After a refusal, the database gets no requests for a long time. */
+const REFUSED_MS = 3 * 60 * 60_000;
+
+/**
+ * Public databases ask automated clients to name themselves, and some also ask
+ * for a contact. Only the person who runs the server can decide to give one.
+ */
+function getUserAgent() {
+  const contact = get("API_CONTACT");
+  return `your-spotify-dashboard/1.0${contact ? ` ( ${contact} )` : ""}`;
+}
 
 export class OpenDataError extends Error {
   constructor(
@@ -18,6 +28,25 @@ export class OpenDataError extends Error {
   ) {
     super(message);
   }
+}
+
+/** The database does not want our requests now. It is not down. */
+export class RefusedError extends OpenDataError {}
+
+/**
+ * A page for people, for example "Verifying your browser", instead of data.
+ * The page of a server error is not one: the server is only down.
+ */
+const isRefusal = (response: Response) =>
+  (response.ok || response.status === 403) &&
+  Boolean(response.headers.get("content-type")?.startsWith("text/html"));
+
+/** How long to wait, from the headers with the limits of ListenBrainz. */
+function getRateLimitMs({ headers }: Response) {
+  const seconds = Number(headers.get("x-ratelimit-reset-in"));
+  return headers.get("x-ratelimit-remaining") === "0" && seconds > 0
+    ? Math.min(seconds * 1000, GIVE_UP_MS)
+    : 0;
 }
 
 interface ClientOptions {
@@ -42,6 +71,7 @@ export class OpenDataClient {
   private queue: Promise<unknown> = Promise.resolve();
   private nextRequestAt = 0;
   private unavailableUntil = 0;
+  private refusedUntil = 0;
 
   constructor(
     private readonly baseUrl: string,
@@ -60,6 +90,9 @@ export class OpenDataClient {
     { params = {}, json }: RequestOptions,
   ) {
     const url = new URL(this.baseUrl + path);
+    if (Date.now() < this.refusedUntil) {
+      throw new RefusedError(`${url.host} refused earlier requests`);
+    }
     if (Date.now() < this.unavailableUntil) {
       throw new OpenDataError(`${url.host} is not available`);
     }
@@ -79,13 +112,21 @@ export class OpenDataClient {
           method: json ? "POST" : "GET",
           headers: {
             Accept: "application/json",
-            "User-Agent": USER_AGENT,
+            "User-Agent": getUserAgent(),
             ...(json ? { "Content-Type": "application/json" } : {}),
             ...this.options.headers?.(),
           },
           body: json ? JSON.stringify(json) : undefined,
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
+        this.nextRequestAt = Math.max(
+          this.nextRequestAt,
+          Date.now() + getRateLimitMs(response),
+        );
+        if (isRefusal(response)) {
+          await response.body?.cancel();
+          throw this.refuse(url);
+        }
         if (response.ok) {
           return (await response.json()) as T;
         }
@@ -120,5 +161,16 @@ export class OpenDataClient {
           : FIRST_RETRY_MS * 1.5 ** (attempt - 1);
       await wait(Math.min(pauseMs, MAX_RETRY_MS));
     }
+  }
+
+  private refuse({ host }: URL) {
+    this.refusedUntil = Date.now() + REFUSED_MS;
+    const advice = get("API_CONTACT")
+      ? ""
+      : ". Set the environment variable API_CONTACT, because some databases block requests without a contact";
+    logger.warn(
+      `${host} sent a web page instead of data, so it refuses our requests. No new ones for ${REFUSED_MS / 3_600_000} hours${advice}`,
+    );
+    return new RefusedError(`${host} refuses our requests`);
   }
 }

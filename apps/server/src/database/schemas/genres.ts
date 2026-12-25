@@ -56,6 +56,8 @@ export interface ArtistGenres {
   misses: number;
   /** The other sources had too little, and Deezer was not asked yet. */
   needsDeezer?: boolean;
+  /** ListenBrainz refused to answer, so ask it when it does again. */
+  needsListenBrainz?: boolean;
   /** Version of the sources that were asked, see enrichment.ts. */
   version?: number;
 }
@@ -95,6 +97,7 @@ export const ArtistGenresSchema = new Schema<ArtistGenres>({
   nextCheckAt: { type: Date, required: true },
   misses: { type: Number, default: 0 },
   needsDeezer: Boolean,
+  needsListenBrainz: Boolean,
   version: Number,
 });
 

@@ -1,6 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { findListenBrainzRecordings } from "./listenBrainzApi";
+import {
+  findListenBrainzRecordings,
+  getListenBrainzArtists,
+} from "./listenBrainzApi";
+import { RefusedError } from "./openDataClient";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,4 +43,19 @@ test("an answer without the well-known song is a failure", async () => {
 test("an address that is gone is a failure", async () => {
   answerWith({ error: "not found" }, 404);
   await expect(findListenBrainzRecordings(songs)).rejects.toThrow("has no");
+});
+
+// The last test, because the client stays quiet after it.
+test("a refusal of one host counts for the whole service", async () => {
+  const fetch = vi.fn(
+    async (_url: URL) =>
+      new Response("<!DOCTYPE html>", {
+        headers: { "content-type": "text/html" },
+      }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  await expect(getListenBrainzArtists(["mbid"])).rejects.toThrow(RefusedError);
+  await expect(findListenBrainzRecordings(songs)).rejects.toThrow(RefusedError);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0]![0].host).toBe("api.listenbrainz.org");
 });

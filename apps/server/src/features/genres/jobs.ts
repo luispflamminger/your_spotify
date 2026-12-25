@@ -50,9 +50,16 @@ export function registerGenresJobs() {
     description: "Collects genres and similar artists from open databases",
     everyMs: HOUR_MS,
     run: async () => {
-      const { checked, left, leftForDeezer, artists, withGenres } =
-        await collectGenres({ maxMs: MAX_RUN_MS });
-      return `${checked} artists checked, ${left} left, ${leftForDeezer} to look up in Deezer, ${withGenres} of ${artists} have genres`;
+      const result = await collectGenres({ maxMs: MAX_RUN_MS });
+      return [
+        `${result.checked} artists checked`,
+        `${result.left} left`,
+        `${result.leftForDeezer} to look up in Deezer`,
+        ...(result.leftForListenBrainz > 0
+          ? [`${result.leftForListenBrainz} waiting for ListenBrainz`]
+          : []),
+        `${result.withGenres} of ${result.artists} have genres`,
+      ].join(", ");
     },
   });
 }

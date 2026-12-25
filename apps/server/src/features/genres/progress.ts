@@ -12,8 +12,8 @@ import { HAS_NAME } from "../../spotify/unknownNames";
 import { getArtistsToCheck } from "./enrichment";
 import { GENRES_JOB } from "./jobs";
 
-/** The databases answer for 100 artists at once. */
-const SECONDS_PER_ARTIST = 0.5;
+/** Measured with 9,700 artists: the databases answer for 100 at once. */
+const SECONDS_PER_ARTIST = 0.1;
 
 export interface GenresProgress extends Progress {
   /** It changes when the pages with genres have something new. */

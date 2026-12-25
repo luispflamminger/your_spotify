@@ -101,6 +101,7 @@ You can follow the instructions [here](https://github.com/Yooooomi/your_spotify/
 | MONGO_NO_ADMIN_RIGHTS | false | Do not ask for admin right on the Mongo database |
 | PORT                  | 8080 | The port of the server, **do not** modify if you're using docker |
 | JAMBASE_API_KEY       | _not defined_ | A free key of the [JamBase concert API](https://data.jambase.com) (Developer plan). Radar needs it to find concerts, everywhere in the world. The server never does more requests than the free plan has |
+| API_CONTACT           | _not defined_ | A URL or an email address at which the operators of the open databases can reach you, for example the page of your project. It is part of the `User-Agent` header of every request to ListenBrainz, Wikidata, Deezer, Open-Meteo and JamBase, so all of them see it. ListenBrainz requires it and can block requests without it. Then genres come only from the other databases, which know fewer artists |
 | FRAME_ANCESTORS       | _not defined_ | Sites allowed to frame the website, comma separated list of URLs (`i-want-a-security-vulnerability-and-want-to-allow-all-frame-ancestors` to allow every website) |
 
 ## Advanced CORS settings

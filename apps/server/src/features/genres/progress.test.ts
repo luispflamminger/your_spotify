@@ -66,7 +66,7 @@ test("the first genres come long before all artists are done", async () => {
     total: 120,
     withGenres: 0,
     running: false,
-    secondsLeft: 60,
+    secondsLeft: 12,
   });
   expect(await collectGenres({ maxMs: 60_000, api })).toMatchObject({
     left: 0,

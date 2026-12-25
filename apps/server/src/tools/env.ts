@@ -27,6 +27,12 @@ const validators = {
   DISABLE_JOBS: z.preprocess(toBoolean, z.boolean().optional()),
   // Source of concerts. Without it, there are none.
   JAMBASE_API_KEY: z.string().optional(),
+  // Goes into a header of the requests to open databases.
+  API_CONTACT: z
+    .string()
+    .trim()
+    .regex(/^[ -~]*$/, "Use a URL or an email address, in one line of ASCII")
+    .optional(),
   PROMETHEUS_USERNAME: z.string().optional(),
   PROMETHEUS_PASSWORD: z.string().optional(),
 } as const;
@@ -54,7 +60,7 @@ Object.entries(validators).forEach(([key, value]) => {
     const output = value.parse(v);
     validatedEnv[key] = output;
   } catch (e) {
-    console.error(`[error] ${key} env variable is missing`);
+    console.error(`[error] ${key} env variable is missing or not valid`);
     if (e instanceof z.ZodError) {
       e.issues.forEach((issue) => {
         console.error(`[error] -> ${issue.message}`);
