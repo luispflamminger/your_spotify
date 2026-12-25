@@ -2,6 +2,8 @@ import { Types } from "mongoose";
 import { z } from "zod";
 
 import {
+  ActivityModel,
+  LibraryBacklogModel,
   LibraryDismissalModel,
   LibraryItemModel,
   LibraryStateModel,
@@ -17,7 +19,13 @@ import { MAX_LIBRARY_URIS, SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { logger } from "../../tools/logger";
 import { chunk, uniqBy } from "../../tools/misc";
-import { addActivity, registerUndoHandler } from "../activity";
+import {
+  addActivity,
+  getUndoData,
+  registerUndoHandler,
+  removeActivity,
+  updateActivity,
+} from "../activity";
 import { isPermissionError } from "./permissions";
 
 export interface LibraryEntry {
@@ -134,6 +142,15 @@ async function findOutdated(
   return entries.filter((entry) => stored.has(uriOf(entry)) !== present);
 }
 
+interface WriteOptions {
+  announced?: boolean;
+  /** Called before each request. If it fails, the request is not sent. */
+  onRequest?: (
+    changed: LibraryEntry[],
+    pending: LibraryEntry[],
+  ) => Promise<void>;
+}
+
 /**
  * Adds or removes entries at Spotify and records exactly what changed. Stops
  * at the first error, because the next requests would most likely fail too.
@@ -142,7 +159,7 @@ async function write(
   userId: string,
   allEntries: LibraryEntry[],
   add: boolean,
-  { announced = false } = {},
+  { announced = false, onRequest }: WriteOptions = {},
 ): Promise<ChangeResult> {
   const api = new SpotifyAPI(userId);
   const entries = uniqBy(allEntries, uriOf);
@@ -171,6 +188,7 @@ async function write(
       if (open.length === 0) {
         continue;
       }
+      await onRequest?.(result.changed, open);
       sent = true;
       await (add
         ? api.addToLibrary(open.map(uriOf), REQUEST_CONFIG)
@@ -182,6 +200,7 @@ async function write(
         ? await findChangedAfterError(api, open, add, e)
         : [];
       result.changed.push(...changed);
+      await storeChange(userId, changed, add, announced);
       result.failed.push(
         ...open.filter((entry) => !changed.includes(entry)),
         ...parts.slice(i + 1).flat(),
@@ -196,10 +215,11 @@ async function write(
       break;
     }
     result.changed.push(...open);
+    await storeChange(userId, open, add, announced);
   }
   await storeChange(
     userId,
-    [...result.changed, ...(await findOutdated(userId, result.unchanged, add))],
+    await findOutdated(userId, result.unchanged, add),
     add,
     announced,
   );
@@ -235,6 +255,13 @@ const undoSchema = z.object({
   added: z.array(refSchema),
   /** In the order in which the user added them. */
   removed: z.array(refSchema),
+  /**
+   * Added by the last request. Nobody knows if it arrived when the server
+   * stopped before the answer. Empty after a complete change.
+   */
+  pending: z.array(refSchema).default([]),
+  /** A rule made the change without asking. */
+  automatic: z.boolean().optional(),
   /** The suggestions that the user accepted. */
   suggestions: z
     .object({ rule: z.string(), keys: z.array(z.string()) })
@@ -243,6 +270,22 @@ const undoSchema = z.object({
 
 type UndoData = z.infer<typeof undoSchema>;
 
+/** Number of entries that rules changed without asking since then. */
+export async function countAutomaticChanges(userId: string, since: Date) {
+  const activities = await ActivityModel.find(
+    {
+      owner: new Types.ObjectId(userId),
+      createdAt: { $gte: since },
+      "undo.automatic": true,
+    },
+    { "undo.added": 1, "undo.removed": 1 },
+  ).lean<{ undo: Pick<UndoData, "added" | "removed"> }[]>();
+  return activities.reduce(
+    (sum, { undo }) => sum + undo.added.length + undo.removed.length,
+    0,
+  );
+}
+
 export interface ChangeDescription {
   /** Second part of the kind of the activity, for example "followed". */
   event: string;
@@ -250,6 +293,8 @@ export interface ChangeDescription {
   title: (changed: LibraryEntry[]) => string;
   /** Page of the app that shows more. */
   link: string;
+  /** A rule makes the change without asking. */
+  automatic?: boolean;
   /** The suggestions behind the change. Undo dismisses them. */
   suggestions?: (changed: LibraryEntry[]) => UndoData["suggestions"];
 }
@@ -279,6 +324,53 @@ async function sortByAddedAt(userId: string, entries: LibraryEntry[]) {
   );
 }
 
+const toRef = ({ kind, id }: LibraryEntry) => ({ kind, id });
+
+/**
+ * Keeps the entry of a change in the activity feed. It is stored before each
+ * request, so that the change can be undone even if the server stops before
+ * the end.
+ */
+function createChangeRecord(userId: string, description: ChangeDescription) {
+  let activityId: string | undefined;
+  return {
+    async save(
+      added: LibraryEntry[],
+      removed: LibraryEntry[],
+      pending: LibraryEntry[] = [],
+    ) {
+      const changed = [...added, ...removed];
+      const undo: UndoData = {
+        at: new Date(),
+        added: added.map(toRef),
+        removed: (await sortByAddedAt(userId, removed)).map(toRef),
+        pending: pending.map(toRef),
+        automatic: description.automatic ?? false,
+        suggestions: description.suggestions?.(changed),
+      };
+      const activity = {
+        kind: `library.${description.event}`,
+        title: description.title(changed),
+        detail: describeNames(changed),
+        image: changed.find((entry) => entry.image)?.image,
+        link: description.link,
+        undo: { ...undo },
+      };
+      if (activityId) {
+        await updateActivity(activityId, activity);
+      } else {
+        activityId = await addActivity(userId, activity);
+      }
+      return activityId;
+    },
+    async remove() {
+      if (activityId) {
+        await removeActivity(activityId);
+      }
+    },
+  };
+}
+
 /**
  * The only way in which this app changes liked songs, saved albums and
  * followed artists. Adds an entry with undo to the activity feed for the
@@ -290,29 +382,26 @@ export function changeLibrary(
   description: ChangeDescription,
 ): Promise<ChangeResult> {
   return inOrder(userId, async () => {
-    const added = await write(userId, add, true);
+    const record = createChangeRecord(userId, description);
+    const added = await write(userId, add, true, {
+      onRequest: async (changed, pending) => {
+        await record.save([...changed, ...pending], [], pending);
+      },
+    });
     // A replacement must be there before the old entry goes away.
     const removed: ChangeResult = added.error
       ? { changed: [], unchanged: [], failed: remove }
-      : await write(userId, remove, false);
+      : await write(userId, remove, false, {
+          onRequest: async (changed, pending) => {
+            await record.save(added.changed, [...changed, ...pending]);
+          },
+        });
     const changed = [...added.changed, ...removed.changed];
     let activityId: string | undefined;
     if (changed.length > 0) {
-      const toRef = ({ kind, id }: LibraryEntry) => ({ kind, id });
-      const undo: UndoData = {
-        at: new Date(),
-        added: added.changed.map(toRef),
-        removed: (await sortByAddedAt(userId, removed.changed)).map(toRef),
-        suggestions: description.suggestions?.(changed),
-      };
-      activityId = await addActivity(userId, {
-        kind: `library.${description.event}`,
-        title: description.title(changed),
-        detail: describeNames(changed),
-        image: changed.find((entry) => entry.image)?.image,
-        link: description.link,
-        undo: { ...undo },
-      });
+      activityId = await record.save(added.changed, removed.changed);
+    } else {
+      await record.remove();
     }
     return {
       changed,
@@ -325,13 +414,17 @@ export function changeLibrary(
 }
 
 /** The user removed the entry after the change and then added it again. */
-async function findAddedAgain(userId: string, { at, added }: UndoData) {
+async function findAddedAgain(
+  userId: string,
+  { at, added, pending }: UndoData,
+) {
   const items = await LibraryItemModel.find({
     owner: new Types.ObjectId(userId),
     id: { $in: added.map(({ id }) => id) },
     removedAt: null,
     $or: [
-      { firstSeenAt: { $gt: at } },
+      // The local copy did not know pending entries at the time of the change.
+      { firstSeenAt: { $gt: at }, id: { $nin: pending.map(({ id }) => id) } },
       { addedAt: { $gt: new Date(at.getTime() + CLOCK_TOLERANCE_MS) } },
     ],
   }).lean();
@@ -360,6 +453,16 @@ export async function dismissSuggestions(
 }
 
 /**
+ * Leaves suggestions to the user in all rules that are automatic. Such rules
+ * have a backlog already. `keys` can also be IDs.
+ */
+const keepForReview = (userId: string, keys: string[]) =>
+  LibraryBacklogModel.updateMany(
+    { owner: new Types.ObjectId(userId) },
+    { $addToSet: { keys: { $each: keys } } },
+  );
+
+/**
  * Reverses `dismissSuggestions`. With `ids`, also forgets that the user
  * removed these entries from the library, which hides suggestions too.
  */
@@ -370,6 +473,9 @@ export async function restoreSuggestions(
   ids: string[] = [],
 ) {
   const owner = new Types.ObjectId(userId);
+  // First, so that no automatic rule applies them in between. A removed entry
+  // can also be a suggestion of other rules.
+  await keepForReview(userId, [...keys, ...ids]);
   await LibraryDismissalModel.deleteMany({ owner, rule, key: { $in: keys } });
   await LibraryItemModel.deleteMany({
     owner,
@@ -387,13 +493,22 @@ class IncompleteUndoError extends YourSpotifyError {
 }
 
 /** Restores the library as it was before the change. */
-async function undoChange(userId: string, data: Record<string, unknown>) {
-  const undo = undoSchema.parse(data);
+async function undoChange(
+  userId: string,
+  _data: Record<string, unknown>,
+  activityId: string,
+) {
   const toEntry = (ref: { kind: LibraryKind; id: string }) => ({
     ...ref,
     name: "",
   });
   await inOrder(userId, async () => {
+    // Read it here: the change itself could still run until now.
+    const data = await getUndoData(activityId);
+    if (!data) {
+      return;
+    }
+    const undo = undoSchema.parse(data);
     const restored = await write(userId, undo.removed.map(toEntry), true, {
       announced: true,
     });
@@ -408,11 +523,11 @@ async function undoChange(userId: string, data: Record<string, unknown>) {
       // The activity stays open, and a second try does only the rest.
       throw new IncompleteUndoError(error);
     }
+    if (undo.suggestions) {
+      const { rule, keys } = undo.suggestions;
+      await dismissSuggestions(userId, rule, keys);
+    }
   });
-  if (undo.suggestions) {
-    const { rule, keys } = undo.suggestions;
-    await dismissSuggestions(userId, rule, keys);
-  }
 }
 
 registerUndoHandler("library", undoChange);

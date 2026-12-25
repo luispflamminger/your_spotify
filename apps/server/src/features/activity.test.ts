@@ -41,7 +41,7 @@ test("undoes an action once, and again after a failure", async () => {
   handler.mockRejectedValueOnce(new Error("offline"));
   await expect(undoActivity(userId, id)).rejects.toThrow("offline");
   await undoActivity(userId, id);
-  expect(handler).toHaveBeenLastCalledWith(userId, { uris: ["a"] });
+  expect(handler).toHaveBeenLastCalledWith(userId, { uris: ["a"] }, id);
   await expect(undoActivity(userId, id)).rejects.toThrow("cannot be undone");
 });
 

@@ -9,23 +9,26 @@ import { defineFeatureSettings } from "../settings";
 import {
   ChangeResult,
   changeLibrary,
+  countAutomaticChanges,
   dismissSuggestions,
   LibraryEntry,
   restoreSuggestions,
 } from "./changes";
+import { createIdentityMatcher } from "./identity";
 import { getRule, RULE_IDS, RuleId } from "./rules";
 import { Suggestion } from "./rules/types";
 import { getLibraryStatus } from "./status";
 import { plural } from "./text";
-import { createLibraryView, LibraryView } from "./view";
+import { createLibraryView, daysAgo, LibraryView } from "./view";
 
 export const RULE_MODES = ["off", "suggest", "auto"] as const;
 export type RuleMode = (typeof RULE_MODES)[number];
 
 /**
- * An automatic rule that finds more than this at once does nothing and asks
- * the user. Many new suggestions come from an event such as an import of old
- * plays, not from what the user does from day to day.
+ * All automatic rules together change at most so many entries in 24 hours.
+ * A rule that finds more than this at once does nothing and asks the user:
+ * many new suggestions come from an event such as an import of old plays,
+ * not from what the user does from day to day.
  */
 const MAX_AUTOMATIC_CHANGES = 25;
 /** So many suggestions of each rule are in the overview, for their images. */
@@ -74,7 +77,12 @@ export const getRuleState = async (userId: string, id: RuleId) =>
 interface RuleSuggestions {
   open: Suggestion[];
   /** Suggestions that the user dismissed or undid. */
-  hidden: Suggestion[];
+  hidden: HiddenSuggestion[];
+}
+
+interface HiddenSuggestion extends Suggestion {
+  /** The dismissals that hide it, and the IDs of removed entries. */
+  hiddenBy: { keys: string[]; ids: string[] };
 }
 
 async function findSuggestions(
@@ -89,17 +97,29 @@ async function findSuggestions(
     view.removed(),
   ]);
   const result: RuleSuggestions = { open: [], hidden: [] };
-  for (const suggestion of suggestions) {
-    const { key, entry } = suggestion;
-    if (isLocalId(entry.id)) {
-      continue;
-    }
+  const kind = suggestions[0]?.entry.kind;
+  if (!kind) {
+    return result;
+  }
+  const [findDismissals, findRemoved] = await Promise.all([
+    createIdentityMatcher(kind, dismissed),
     // Who removed an artist from the library does not want them back, even if
     // that happened in Spotify's own app.
-    const isHidden =
-      dismissed.has(key) ||
-      (rule.action === "add" && removed[entry.kind].has(entry.id));
-    result[isHidden ? "hidden" : "open"].push(suggestion);
+    createIdentityMatcher(kind, rule.action === "add" ? removed[kind] : []),
+  ]);
+  for (const suggestion of suggestions) {
+    if (isLocalId(suggestion.entry.id)) {
+      continue;
+    }
+    const hiddenBy = {
+      keys: findDismissals(suggestion),
+      ids: findRemoved(suggestion),
+    };
+    if (hiddenBy.keys.length + hiddenBy.ids.length > 0) {
+      result.hidden.push({ ...suggestion, hiddenBy });
+    } else {
+      result.open.push(suggestion);
+    }
   }
   return result;
 }
@@ -145,12 +165,20 @@ export async function getSuggestions(
       ? getRule(id).settings.parse({ ...state.settings, ...settings })
       : state.settings,
   );
-  return { suggestions: open, hidden: hidden.length };
+  return {
+    suggestions: open.map(({ aliases: _, ...suggestion }) => suggestion),
+    hidden: hidden.length,
+  };
 }
 
 class ManualRuleError extends YourSpotifyError {
   type = "MALFORMED" as const;
   code = "MANUAL_RULE";
+}
+
+class MissingChoiceError extends YourSpotifyError {
+  type = "MALFORMED" as const;
+  code = "MISSING_CHOICE";
 }
 
 /** The automatic mode leaves these suggestions to the user. */
@@ -226,9 +254,11 @@ const toChange = (
       if (!versions) {
         return [entry];
       }
-      const kept = versions.some(({ id }) => id === keep[key])
-        ? keep[key]
-        : entry.id;
+      // The suggested version can have changed since the user saw it.
+      const kept = keep[key];
+      if (!versions.some(({ id }) => id === kept)) {
+        throw new MissingChoiceError(`Choose the version of ${key} to keep`);
+      }
       return versions
         .filter(({ id }) => id !== kept)
         .map(({ id, name, image }) => ({ kind: "track", id, name, image }));
@@ -256,6 +286,7 @@ async function applySuggestions(
         ...(automatic ? ["automatically"] : []),
       ].join(" "),
     link: `/library/care/${id}`,
+    automatic,
     suggestions: (changed) => {
       const ids = new Set(changed.map((entry) => entry.id));
       return {
@@ -272,7 +303,10 @@ async function applySuggestions(
 }
 
 interface ApplyOptions {
-  /** For duplicates: which track ID to keep, by the key of the suggestion. */
+  /**
+   * Which track ID to keep, by the key of the suggestion. Each accepted
+   * suggestion of the rule for duplicates needs one.
+   */
   keep?: Record<string, string>;
 }
 
@@ -321,8 +355,8 @@ export async function restoreRuleSuggestions(
   await restoreSuggestions(
     userId,
     id,
-    restored.map(({ key }) => key),
-    getRule(id).action === "add" ? restored.map(({ entry }) => entry.id) : [],
+    restored.flatMap(({ key, hiddenBy }) => [key, ...hiddenBy.keys]),
+    restored.flatMap(({ hiddenBy }) => hiddenBy.ids),
   );
 }
 
@@ -335,6 +369,8 @@ export async function runAutomaticRules(userId: string) {
   if (!status.ready || status.needsReconnect) {
     return 0;
   }
+  let left =
+    MAX_AUTOMATIC_CHANGES - (await countAutomaticChanges(userId, daysAgo(1)));
   let changes = 0;
   for (const state of await getRuleStates(userId)) {
     if (state.mode !== "auto" || state.manualOnly) {
@@ -352,24 +388,28 @@ export async function runAutomaticRules(userId: string) {
       await storeBacklog(userId, id, open);
       continue;
     }
-    const known = new Set(backlog.keys);
-    const fresh = open.filter(({ key }) => !known.has(key));
-    if (fresh.length > MAX_AUTOMATIC_CHANGES) {
-      await storeBacklog(userId, id, fresh);
+    const kind = open[0]?.entry.kind;
+    if (!kind) {
+      continue;
+    }
+    const findKnown = await createIdentityMatcher(kind, backlog.keys);
+    const fresh = open.filter((entry) => findKnown(entry).length === 0);
+    const count = fresh.length > MAX_AUTOMATIC_CHANGES ? 0 : Math.max(0, left);
+    const rest = fresh.slice(count);
+    if (rest.length > 0) {
+      await storeBacklog(userId, id, rest);
       await addActivity(userId, {
         kind: "library.review",
-        title: `${fresh.length} new suggestions wait for your review`,
+        title: `${plural(rest.length, "new suggestion")} ${rest.length === 1 ? "waits" : "wait"} for your review`,
         detail: "These are too many to apply automatically.",
         link: `/library/care/${id}`,
       });
-      continue;
     }
-    if (fresh.length > 0) {
-      const result = await applySuggestions(userId, id, fresh, {
-        automatic: true,
-      });
-      changes += result.changed.length;
-    }
+    const result = await applySuggestions(userId, id, fresh.slice(0, count), {
+      automatic: true,
+    });
+    changes += result.changed.length;
+    left -= result.changed.length;
   }
   return changes;
 }

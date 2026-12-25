@@ -19,6 +19,11 @@ export interface SongVersion {
 export interface Suggestion {
   /** Identifies the suggestion within its rule, also in later runs. */
   key: string;
+  /**
+   * IDs and ISRCs of all releases that the suggestion stands for. If one of
+   * them was dismissed or removed, the user does not want the others either.
+   */
+  aliases?: string[];
   entry: LibraryEntry;
   /** Artists of a song or an album. */
   subtitle?: string;
