@@ -100,6 +100,11 @@
   font-weight: 650;
 }
 
+/* "the Netherlands" is also part of a sentence elsewhere. */
+.trip h3::first-letter {
+  text-transform: uppercase;
+}
+
 .trip p {
   margin: 2px 0 0;
   color: var(--ink-2);
