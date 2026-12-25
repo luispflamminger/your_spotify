@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { act } from "../../../test/radar";
 import { RadarArtist, RadarIdentity } from "../../database/schemas/radar";
+import { pickMainGenres } from "./artists";
 import { createMatcher } from "./matching";
 import { nameKey } from "./names";
 
@@ -107,4 +108,13 @@ test("suggests similar artists", () => {
   expect(match(["Neon Foxes"], [], { similar })).toEqual([
     "similar Neon Foxes",
   ]);
+});
+
+test("listeners of one genre and of everything have main genres", () => {
+  const pick = (...shares: number[]) =>
+    pickMainGenres(shares.map((share) => ({ share }))).length;
+  expect(pick(0.7, 0.2, 0.03, 0.02)).toBe(2);
+  expect(pick(0.05, 0.04, 0.03, 0.025, 0.01)).toBe(4);
+  expect(pick(0.02, 0.02, 0.001)).toBe(2);
+  expect(pick()).toBe(0);
 });
