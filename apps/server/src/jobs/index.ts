@@ -1,7 +1,7 @@
 import { registerGenresJobs } from "../features/genres";
 import { registerInsightsJobs } from "../features/insights";
-import { registerMetadataJobs } from "../features/metadata";
 import { registerLibraryJobs } from "../features/library/jobs";
+import { registerMetadataJobs } from "../features/metadata";
 import { registerPlaylistsJobs } from "../features/playlists";
 
 /**
