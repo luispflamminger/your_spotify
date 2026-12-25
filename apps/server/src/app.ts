@@ -13,6 +13,7 @@ import { router as artistRouter } from "./routes/artist";
 import { router as genresRouter } from "./routes/genres";
 import { router as globalRouter } from "./routes/global";
 import { router as importRouter } from "./routes/importer";
+import { router as insightsRouter } from "./routes/insights";
 import { router as jobsRouter } from "./routes/jobs";
 import { router as metricsRouter } from "./routes/metrics";
 import { router as oauthRouter } from "./routes/oauth";
@@ -105,6 +106,7 @@ app.use("/search", searchRouter);
 app.use("/activity", activityRouter);
 app.use("/jobs", jobsRouter);
 app.use("/genres", genresRouter);
+app.use("/insights", insightsRouter);
 app.use("/", importRouter);
 app.use("/", metricsRouter);
 

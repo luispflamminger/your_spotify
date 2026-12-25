@@ -1,4 +1,5 @@
 import { registerGenresJobs } from "../features/genres";
+import { registerInsightsJobs } from "../features/insights";
 import { registerMetadataJobs } from "../features/metadata";
 
 /**
@@ -7,5 +8,6 @@ import { registerMetadataJobs } from "../features/metadata";
  */
 export function registerAllJobs() {
   registerGenresJobs();
+  registerInsightsJobs();
   registerMetadataJobs();
 }
