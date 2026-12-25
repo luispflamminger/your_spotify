@@ -196,25 +196,36 @@ const MAX_SPOTIFY_SEARCHES = 15;
 const MAX_SPOTIFY_CHECKS = 4;
 const SPOTIFY_RETRY_MS = 2 * DAY_MS;
 
-/** Finds the release at Spotify by its exact title and artist. */
-export async function findAtSpotify(
+/**
+ * Finds the release at Spotify by its exact title and artist. With the ID of
+ * the artist, it can tell that somebody else with the same name made it.
+ */
+async function findAtSpotify(
   api: SpotifyAPI,
   release: Pick<RadarRelease, "title" | "artists">,
+  artistIds: string[],
 ) {
   const artist = release.artists[0]!.name;
   const albums = await api.searchAlbums(release.title, artist, {
     waitForQuota: false,
   });
-  const matches = albums.filter(
+  const sameNames = albums.filter(
     (album) =>
       releaseKey(album.name) === releaseKey(release.title) &&
       album.artists.some(({ name }) => nameKey(name) === nameKey(artist)),
   );
-  // "X" must not become "X (Deluxe)" when both exist.
-  return (
-    matches.find((album) => nameKey(album.name) === nameKey(release.title)) ??
-    matches[0]
+  const matches = sameNames.filter(
+    (album) =>
+      artistIds.length === 0 ||
+      album.artists.some(({ id }) => artistIds.includes(id)),
   );
+  return {
+    // "X" must not become "X (Deluxe)" when both exist.
+    album:
+      matches.find((album) => nameKey(album.name) === nameKey(release.title)) ??
+      matches[0],
+    isByNamesake: sameNames.length > 0 && matches.length === 0,
+  };
 }
 
 /**
@@ -242,16 +253,31 @@ export async function linkToSpotify(now = new Date()) {
     .sort({ releaseDate: -1 })
     .limit(MAX_SPOTIFY_SEARCHES)
     .lean<RadarRelease[]>();
+  const artistIds = Map.groupBy(
+    await RadarIdentityModel.find({
+      deezerId: { $in: releases.map(({ artists }) => artists[0]!.deezerId) },
+      // Local IDs do not exist at Spotify.
+      artistId: { $not: /^local-/ },
+    }).lean(),
+    ({ deezerId }) => deezerId!,
+  );
   const api = new SpotifyAPI(user._id.toString());
   let found = 0;
   for (const release of releases) {
     try {
-      const album = await findAtSpotify(api, release);
+      const { album, isByNamesake } = await findAtSpotify(
+        api,
+        release,
+        (artistIds.get(release.artists[0]!.deezerId) ?? []).map(
+          ({ artistId }) => artistId,
+        ),
+      );
       await RadarReleaseModel.updateOne(
         { _id: release._id },
         {
           $set: {
             spotifyCheckedAt: now,
+            isByNamesake,
             ...(album
               ? {
                   spotify: {

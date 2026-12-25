@@ -137,6 +137,17 @@ describe("the list of releases", () => {
     expect(byTitle.Glass).toMatchObject({ isNewEdition: true });
   });
 
+  test("does not trust a page with the releases of several artists", async () => {
+    albums = Array.from({ length: 20 }, (_, i) => release(i + 1, `No ${i}`, i));
+    await collect();
+    expect(await getReleases()).toEqual([]);
+    await RadarReleaseModel.updateOne(
+      { title: "No 3" },
+      { spotify: { albumId: "album", images: [], totalTracks: 1 } },
+    );
+    expect(await getReleases()).toMatchObject([{ title: "No 3" }]);
+  });
+
   test("remembers what the user has seen", async () => {
     albums = [release(1, "Glass Rivers", 3)];
     await collect();
@@ -177,6 +188,20 @@ describe("with Spotify", () => {
     ]);
     await play(userId, second.id, [daysAgo(1)]);
     expect(await getReleases()).toMatchObject([{ listened: true }]);
+  });
+
+  test("drops a release by somebody else with the name", async () => {
+    const namesake = spotify.artist(FOXES.name, { id: "another-neon-foxes" });
+    spotify.album("Moos", [namesake]);
+    albums = [release(2, "Moos", 1)];
+    await RadarIdentityModel.updateMany(
+      {},
+      { $unset: { releasesCheckedAt: 1 } },
+    );
+    await collect();
+    expect((await getReleases()).map(({ title }) => title)).toEqual(["Moos"]);
+    expect(await linkToSpotify()).toBe(0);
+    expect(await getReleases()).toEqual([]);
   });
 
   test("saves the release, with undo", async () => {

@@ -145,6 +145,34 @@ async function getPlayedTitles(
   );
 }
 
+const MIXED_PAGE_DAYS = 90;
+/** Nobody publishes more than one release a week for that long. */
+const MAX_RELEASES = 13;
+
+/**
+ * Deezer sometimes puts all artists with one name on the same page. Then the
+ * list has far too many releases, and only those that were found under the
+ * right artist at Spotify can be trusted.
+ */
+async function getMixedPages(deezerIds: string[], today: string) {
+  const recent = await RadarReleaseModel.find(
+    {
+      releaseDate: { $gte: addDays(today, -MIXED_PAGE_DAYS), $lte: today },
+      "artists.0.deezerId": { $in: deezerIds },
+    },
+    { title: 1, artists: 1 },
+  ).lean<Pick<RadarRelease, "title" | "artists">[]>();
+  const titles = Map.groupBy(recent, ({ artists }) => artists[0]!.deezerId);
+  return new Set(
+    [...titles].flatMap(([deezerId, releases]) =>
+      new Set(releases.map(({ title }) => releaseKey(title))).size >
+      MAX_RELEASES
+        ? [deezerId]
+        : [],
+    ),
+  );
+}
+
 async function toReleaseViews(
   userId: string,
   releases: RadarRelease[],
@@ -266,14 +294,22 @@ async function toReleaseViews(
     );
 }
 
-const findReleases = (deezerIds: string[], since: string) =>
-  RadarReleaseModel.find({
-    releaseDate: { $gte: since },
-    $or: [
-      { "artists.deezerId": { $in: deezerIds } },
-      { "guests.deezerId": { $in: deezerIds } },
-    ],
-  }).lean<RadarRelease[]>();
+async function findReleases(deezerIds: string[], since: string, today: string) {
+  const [releases, mixedPages] = await Promise.all([
+    RadarReleaseModel.find({
+      releaseDate: { $gte: since },
+      isByNamesake: { $ne: true },
+      $or: [
+        { "artists.deezerId": { $in: deezerIds } },
+        { "guests.deezerId": { $in: deezerIds } },
+      ],
+    }).lean<RadarRelease[]>(),
+    getMixedPages(deezerIds, today),
+  ]);
+  return releases.filter(
+    ({ spotify, artists }) => spotify || !mixedPages.has(artists[0]!.deezerId),
+  );
+}
 
 const getDeezerIds = (
   artists: RadarArtist[],
@@ -292,7 +328,7 @@ export async function getReleasesPage(
   const { artists, identities } = await getUserArtists(userId);
   const watched = artists.filter(isWatched);
   const ids = getDeezerIds(watched, identities);
-  const releases = await findReleases(ids, addDays(today, -days));
+  const releases = await findReleases(ids, addDays(today, -days), today);
   const checks = watched.flatMap(
     ({ artistId }) =>
       identities.get(artistId)?.releasesCheckedAt?.getTime() ?? [],
@@ -322,14 +358,15 @@ export async function getArtistReleases(
   const { artists, identities } = await getUserArtists(userId);
   const own = artists.filter(({ artistIds }) => artistIds.includes(artistId));
   const ids = getDeezerIds(own, identities);
+  const today = getToday(place, now);
   return ids.length === 0
     ? []
     : toReleaseViews(
         userId,
-        await findReleases(ids, "0"),
+        await findReleases(ids, "0", today),
         own,
         identities,
-        getToday(place, now),
+        today,
       );
 }
 

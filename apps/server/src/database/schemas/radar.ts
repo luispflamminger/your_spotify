@@ -317,6 +317,8 @@ export interface RadarRelease {
   spotify?: SpotifyRelease;
   spotifyCheckedAt?: Date;
   spotifyChecks: number;
+  /** At Spotify, it belongs to somebody else with the name of the artist. */
+  isByNamesake?: boolean;
   firstSeenAt: Date;
 }
 
@@ -342,6 +344,7 @@ export const RadarReleaseSchema = new Schema<RadarRelease>({
   ),
   spotifyCheckedAt: Date,
   spotifyChecks: { type: Number, default: 0 },
+  isByNamesake: Boolean,
   firstSeenAt: { type: Date, required: true },
 });
 
