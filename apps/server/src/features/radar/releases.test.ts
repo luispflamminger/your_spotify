@@ -222,6 +222,47 @@ describe("with Spotify", () => {
     expect(await saveRelease(userId, await getId())).toEqual({ saved: false });
   });
 
+  test("undo keeps an album that the user saved again", async () => {
+    await saveRelease(userId, await getId());
+    const { items } = await getActivities(userId, { limit: 5 });
+    // Removed and saved again at Spotify, an hour later.
+    spotify.savedAlbums = [];
+    spotify.saveAlbum(album, daysAgo(-1 / 24).toISOString());
+    await syncLibrary(userId);
+    await undoActivity(userId, items[0]!._id.toString());
+    expect(spotify.savedAlbums.map(({ id }) => id)).toEqual([album.id]);
+  });
+
+  test("does not wait when Spotify limits changes of a playlist", async () => {
+    const [playlist] = [...spotify.playlists.values()];
+    const id = await getId();
+    const { id: playlistId } = playlist!.meta;
+    const useUpQuota = (method: string) =>
+      spotify.failNext(method, /^\/playlists\//, 429, {
+        headers: { "Retry-After": "1" },
+        body: { error: { status: 429, reason: "QUOTA_EXCEEDED" } },
+      });
+    // The quota comes back after a second.
+    const waitForQuota = () =>
+      new Promise((resolve) => setTimeout(resolve, 1100));
+
+    useUpQuota("POST");
+    await expect(
+      addReleaseToPlaylist(userId, id, playlistId),
+    ).rejects.toMatchObject({ code: "BUSY" });
+    await waitForQuota();
+    await addReleaseToPlaylist(userId, id, playlistId);
+
+    const { items } = await getActivities(userId, { limit: 5 });
+    useUpQuota("DELETE");
+    await expect(
+      undoActivity(userId, items[0]!._id.toString()),
+    ).rejects.toMatchObject({ code: "BUSY" });
+    await waitForQuota();
+    await undoActivity(userId, items[0]!._id.toString());
+    expect(playlist!.items).toHaveLength(1);
+  });
+
   test("adds only songs that the playlist does not have", async () => {
     const [playlist] = [...spotify.playlists.values()];
     const id = await getId();

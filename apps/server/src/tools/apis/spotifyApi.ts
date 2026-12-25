@@ -231,18 +231,27 @@ export class SpotifyAPI {
     }
   }
 
-  private async handleAddIdsToPlaylist(id: string, ids: string[]) {
+  private async handleAddIdsToPlaylist(
+    id: string,
+    ids: string[],
+    config?: SpotifyRequestConfig,
+  ) {
     for (const part of chunk(ids, MAX_PLAYLIST_ITEMS)) {
       const client = await this.checkToken();
       await client.post(`/playlists/${id}/items`, {
+        ...config,
         data: { uris: part.map((trackId) => `spotify:track:${trackId}`) },
       });
     }
   }
 
-  public async addToPlaylist(id: string, ids: string[]) {
+  public async addToPlaylist(
+    id: string,
+    ids: string[],
+    config?: SpotifyRequestConfig,
+  ) {
     await this.checkToken();
-    return this.handleAddIdsToPlaylist(id, ids);
+    return this.handleAddIdsToPlaylist(id, ids, config);
   }
 
   public async createPlaylist(
@@ -263,10 +272,15 @@ export class SpotifyAPI {
     return data;
   }
 
-  public async removeFromPlaylist(id: string, trackIds: string[]) {
+  public async removeFromPlaylist(
+    id: string,
+    trackIds: string[],
+    config?: SpotifyRequestConfig,
+  ) {
     for (const part of chunk(trackIds, MAX_PLAYLIST_ITEMS)) {
       const client = await this.checkToken();
       await client.delete(`/playlists/${id}/items`, {
+        ...config,
         data: {
           items: part.map((trackId) => ({ uri: `spotify:track:${trackId}` })),
         },

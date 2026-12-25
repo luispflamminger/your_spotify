@@ -7,7 +7,7 @@ import { SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { logger } from "../../tools/logger";
 import { addActivity, registerUndoHandler } from "../activity";
-import { getPlaylistsWithItems } from "../library";
+import { ChangeError, changeLibrary, getPlaylistsWithItems } from "../library";
 
 const NO_WAIT = { waitForQuota: false } as const;
 
@@ -88,31 +88,43 @@ async function atSpotify<T>(work: () => Promise<T>) {
 const describe = ({ title, artists }: RadarRelease) =>
   `${title} by ${artists.map(({ name }) => name).join(", ")}`;
 
+const LIBRARY_ERRORS = {
+  permission: ["MISSING_PERMISSION", "Spotify did not allow this"],
+  "read-only": ["READ_ONLY", "This server is read-only"],
+  "rate-limit": ["BUSY", "Spotify does not answer now"],
+  unavailable: ["BUSY", "Spotify does not answer now"],
+} as const satisfies Record<
+  ChangeError,
+  readonly [ReleaseActionError["code"], string]
+>;
+
 /** Saves the release in the user's Spotify library. */
 export async function saveRelease(userId: string, id: string) {
   const release = await getSpotifyRelease(id);
   await requirePermission(userId, "canSave");
-  const uri = `spotify:album:${release.spotify.albumId}`;
-  const api = new SpotifyAPI(userId);
-  const isNew = await atSpotify(async () => {
-    // Undo must not remove what the user saved before.
-    if ((await api.findInLibrary([uri], NO_WAIT)).has(uri)) {
-      return false;
-    }
-    await api.addToLibrary([uri], NO_WAIT);
-    return true;
-  });
-  if (isNew) {
-    await addActivity(userId, {
-      kind: "radar.saved",
-      title: "Saved a new release",
-      detail: describe(release),
-      image: release.cover,
+  const { changed, error } = await changeLibrary(
+    userId,
+    {
+      add: [
+        {
+          kind: "album",
+          id: release.spotify.albumId,
+          name: describe(release),
+          image: release.cover,
+        },
+      ],
+    },
+    {
+      event: "saved-release",
+      title: () => "Saved a new release",
       link: "/radar/releases",
-      undo: { action: "save", uri },
-    });
+    },
+  );
+  if (error) {
+    const [code, message] = LIBRARY_ERRORS[error];
+    throw new ReleaseActionError(code, message);
   }
-  return { saved: isNew };
+  return { saved: changed.length > 0 };
 }
 
 /** Adds all songs of the release to one of the user's playlists. */
@@ -160,7 +172,7 @@ export async function addReleaseToPlaylist(
         : "Spotify did not give the songs of this release",
     );
   }
-  await atSpotify(() => api.addToPlaylist(playlistId, added));
+  await atSpotify(() => api.addToPlaylist(playlistId, added, NO_WAIT));
   await addActivity(userId, {
     kind: "radar.playlist",
     title: `Added ${added.length === 1 ? "a song" : `${added.length} songs`} to ${playlist.name}`,
@@ -178,21 +190,15 @@ export const getEditablePlaylists = async (userId: string) =>
     .filter(({ editable }) => editable)
     .map(({ id, name, image, total }) => ({ id, name, image, total }));
 
-const undoSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("save"), uri: z.string() }),
-  z.object({
-    action: z.literal("playlist"),
-    playlistId: z.string(),
-    trackIds: z.array(z.string()),
-  }),
-]);
+// Saved releases are undone by the library feature.
+const undoSchema = z.object({
+  action: z.literal("playlist"),
+  playlistId: z.string(),
+  trackIds: z.array(z.string()),
+});
 
 registerUndoHandler("radar", async (userId, data) => {
-  const undo = undoSchema.parse(data);
+  const { playlistId, trackIds } = undoSchema.parse(data);
   const api = new SpotifyAPI(userId);
-  await atSpotify(() =>
-    undo.action === "save"
-      ? api.removeFromLibrary([undo.uri], NO_WAIT)
-      : api.removeFromPlaylist(undo.playlistId, undo.trackIds),
-  );
+  await atSpotify(() => api.removeFromPlaylist(playlistId, trackIds, NO_WAIT));
 });
