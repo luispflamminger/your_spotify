@@ -9,15 +9,6 @@
   justify-content: center;
 }
 
-.image {
-  position: absolute;
-  top: 0px;
-  left: 0px;
-  height: 48px;
-  width: 48px;
-  object-fit: cover;
-}
-
 .icon {
   color: var(--primary) !important;
 }

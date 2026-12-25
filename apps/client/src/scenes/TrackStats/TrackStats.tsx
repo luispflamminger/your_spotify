@@ -1,15 +1,16 @@
 import { CircularProgress, Grid } from "@mui/material";
 
 import Header from "../../components/Header";
-import IdealImage from "../../components/IdealImage";
 import ImageTwoLines from "../../components/ImageTwoLines";
 import InlineAlbum from "../../components/InlineAlbum";
 import InlineArtist from "../../components/InlineArtist";
+import SpotifyLink from "../../components/SpotifyLink";
 import Text from "../../components/Text";
 import TitleCard from "../../components/TitleCard";
 import { TrackStatsResponse } from "../../services/apis/api";
 import { DateFormatter } from "../../services/date";
 import { buildFromDateId } from "../../services/stats";
+import { Artwork } from "../../ui";
 import FirstAndLast from "./FirstAndLast";
 import TrackRank from "./TrackRank/TrackRank";
 
@@ -31,13 +32,14 @@ export default function TrackStats({ trackId, stats }: TrackStatsProps) {
     <div>
       <Header
         left={
-          <IdealImage
-            className={s.headerimage}
+          <Artwork
             images={stats.album.images}
-            size={60}
-            alt="Album"
+            name={stats.album.name}
+            size={72}
+            eager
           />
         }
+        right={<SpotifyLink type="track" item={stats.track} />}
         title={stats.track.name}
         subtitle={<InlineArtist artist={stats.artist} size="normal" />}
         hideInterval
@@ -59,12 +61,25 @@ export default function TrackStats({ trackId, stats }: TrackStatsProps) {
             <Grid size={{ xs: 12 }}>
               <TitleCard title="Context" contentClassName={s.context}>
                 <ImageTwoLines
-                  image={<IdealImage images={stats.artist.images} size={48} />}
+                  image={
+                    <Artwork
+                      images={stats.artist.images}
+                      name={stats.artist.name}
+                      size={48}
+                      round
+                    />
+                  }
                   first={<InlineArtist artist={stats.artist} size="normal" />}
                   second="Artist"
                 />
                 <ImageTwoLines
-                  image={<IdealImage images={stats.album.images} size={48} />}
+                  image={
+                    <Artwork
+                      images={stats.album.images}
+                      name={stats.album.name}
+                      size={48}
+                    />
+                  }
                   first={<InlineAlbum album={stats.album} size="normal" />}
                   second="Album"
                 />
@@ -125,7 +140,13 @@ export default function TrackStats({ trackId, stats }: TrackStatsProps) {
                 <ImageTwoLines
                   className={s.recentitem}
                   key={info.id}
-                  image={<IdealImage images={stats.album.images} size={48} />}
+                  image={
+                    <Artwork
+                      images={stats.album.images}
+                      name={stats.album.name}
+                      size={48}
+                    />
+                  }
                   first={stats.track.name}
                   second={DateFormatter.toMinuteHourDayMonthYear(
                     new Date(info.played_at),

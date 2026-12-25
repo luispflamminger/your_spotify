@@ -24,8 +24,8 @@ import {
   fetchPlaylists,
 } from "../../services/redux/modules/playlist/thunk";
 import { useAppDispatch } from "../../services/redux/tools";
+import { Artwork } from "../../ui";
 import Dialog from "../Dialog";
-import IdealImage from "../IdealImage";
 import LoadingButton from "../LoadingButton";
 import TabPanel from "../TabPanel";
 import Text from "../Text";
@@ -123,11 +123,11 @@ export default function PlaylistDialog() {
             onChange={(ev) => setSelectedPlaylist(ev.target.value)}>
             {playlists?.map((playlist) => (
               <MenuItem key={playlist.id} value={playlist.id}>
-                <IdealImage
-                  alt="playlist cover"
-                  className={s.playlistCover}
+                <Artwork
                   images={playlist.images}
-                  size={50}
+                  name={playlist.name}
+                  size={32}
+                  className={s.playlistCover}
                 />
                 {playlist.name}
               </MenuItem>

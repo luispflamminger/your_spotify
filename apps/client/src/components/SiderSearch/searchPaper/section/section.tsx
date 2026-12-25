@@ -1,6 +1,6 @@
 import { enterClicks } from "../../../../services/html";
 import { SpotifyImage } from "../../../../services/types";
-import IdealImage from "../../../IdealImage";
+import { Artwork } from "../../../../ui";
 import Text from "../../../Text";
 
 import s from "./index.module.css";
@@ -43,11 +43,7 @@ export function Section<T extends { id: string }>({
               role="button"
               onClick={() => onClick(item)}
               onKeyDown={enterClicks(() => onClick(item))}>
-              <IdealImage
-                className={s.cover}
-                images={getImages(item)}
-                size={48}
-              />
+              <Artwork images={getImages(item)} name={itemTitle} size={48} />
               <div className={s.texts}>
                 <Text size="big" className={s.name}>
                   {itemTitle}

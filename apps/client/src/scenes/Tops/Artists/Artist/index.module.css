@@ -5,7 +5,3 @@
 .header {
   margin-bottom: 16px;
 }
-
-.cover {
-  border-radius: var(--radius);
-}
