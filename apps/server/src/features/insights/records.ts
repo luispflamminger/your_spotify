@@ -1,19 +1,38 @@
+import { isDaytimePerson } from "../../tools/dayRhythm";
 import { History, Play, Song } from "./history";
-import { findStreaks } from "./rhythm";
+import { dayStartOf, findStreaks } from "./rhythm";
 import { findSessions, Session } from "./sessions";
 import { tallyBy } from "./tally";
-import { dayKey, MINUTE_MS, weekdayOf } from "./time";
+import { dayKey, MINUTE_MS } from "./time";
 
 const MILESTONES = [
-  1, 1000, 5000, 10_000, 25_000, 50_000, 75_000, 100_000, 150_000, 200_000,
-  300_000, 400_000, 500_000, 1_000_000,
+  1, 100, 250, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000, 75_000, 100_000,
+  150_000, 200_000, 300_000, 400_000, 500_000, 1_000_000,
 ];
+/** Smaller steps say nothing to somebody with a long history. */
+const MIN_MILESTONE_SHARE = 0.01;
 /** After such a pause, the next play is the first one of the morning. */
 const SLEEP_MS = 5 * 60 * MINUTE_MS;
-/** Before this, a play belongs to the night. */
-const MORNING_START = 4 * 60;
-const NOON = 12 * 60;
+/** After this, a first song is not early for anybody. */
+const EARLY_END = 9 * 60;
+const MIN_MORNINGS = 10;
+/** The next milestone needs a speed from some days, and must not be far. */
 const RATE_DAYS = 90;
+const MIN_RATE_DAYS = 14;
+const MAX_WAIT_DAYS = 2 * 365;
+/** In the first weeks, each artist is new. */
+const WARM_UP_DAYS = 30;
+/** Everybody reaches less than this. It is not worth a record. */
+const MIN = {
+  days: 5,
+  songRepeats: 3,
+  artistPlays: 5,
+  artists: 5,
+  newArtists: 3,
+  streak: 3,
+  silence: 7,
+  loyalMonths: 3,
+};
 
 interface RecordBase {
   /** Day of the record, "2024-02-29". */
@@ -48,24 +67,29 @@ export interface RecordsReport {
 
 export function recordsReport(history: History): RecordsReport {
   const { plays } = history;
+  const dayStart = dayStartOf(plays);
+  const sessions = findSessions(plays);
   return {
     records: [
-      ...sessionRecords(findSessions(plays)),
-      ...dayRecords(plays),
+      longestSession(sessions),
+      ...(isDaytimePerson(dayStart) ? latestNight(sessions, dayStart) : []),
+      ...dayRecords(history),
       ...runRecords(history),
-      ...earliestMorning(plays),
+      ...(isDaytimePerson(dayStart) ? earliestMorning(plays, dayStart) : []),
     ],
-    milestones: MILESTONES.filter((count) => count <= plays.length).map(
-      (count) => {
-        const play = plays[count - 1]!;
-        return {
-          play: count,
-          day: dayKey(play.day),
-          at: play.at,
-          songId: play.song.id,
-        };
-      },
-    ),
+    milestones: MILESTONES.filter(
+      (count) =>
+        count === 1 ||
+        (count <= plays.length && count >= plays.length * MIN_MILESTONE_SHARE),
+    ).map((count) => {
+      const play = plays[count - 1]!;
+      return {
+        play: count,
+        day: dayKey(play.day),
+        at: play.at,
+        songId: play.song.id,
+      };
+    }),
     next: nextMilestone(history),
     total: plays.length,
   };
@@ -86,7 +110,7 @@ function maxBy<T>(items: Iterable<T>, value: (item: T) => number) {
 
 const sumMs = (plays: Play[]) => plays.reduce((sum, play) => sum + play.ms, 0);
 
-function sessionRecords(sessions: Session[]): PersonalRecord[] {
+function longestSession(sessions: Session[]): PersonalRecord {
   const session = maxBy(sessions, ({ ms }) => ms)!;
   const [first] = session.plays;
   const [artist] = tallyBy(
@@ -94,24 +118,28 @@ function sessionRecords(sessions: Session[]): PersonalRecord[] {
     (play) => play.artist,
     (play) => play.ms,
   ).ranked();
-  return [
-    {
-      kind: "longest-session",
-      day: dayKey(first!.day),
-      start: Math.round(first!.at - first!.ms),
-      ms: Math.round(session.ms),
-      plays: session.plays.length,
-      artistId: artist![0],
-    },
-    ...latestNight(sessions),
-  ];
+  return {
+    kind: "longest-session",
+    day: dayKey(first!.day),
+    start: Math.round(first!.at - first!.ms),
+    ms: Math.round(session.ms),
+    plays: session.plays.length,
+    artistId: artist![0],
+  };
 }
 
-/** The session from one day into the next morning that ended last. */
-function latestNight(sessions: Session[]): PersonalRecord[] {
+/**
+ * The session from one day into the next that ended last. If it ends hours
+ * after the start of the day, it was not a night, but music for the sleep.
+ */
+function latestNight(sessions: Session[], dayStart: number): PersonalRecord[] {
   const nights = sessions.filter(({ plays }) => {
     const [first, last] = [plays[0]!, plays.at(-1)!];
-    return last.homeClock && last.day === first.day + 1 && last.minute < NOON;
+    return (
+      last.homeClock &&
+      last.day === first.day + 1 &&
+      last.minute < (dayStart + 3) * 60
+    );
   });
   const night = maxBy(nights, ({ plays }) => plays.at(-1)!.minute);
   if (!night) {
@@ -129,7 +157,7 @@ function latestNight(sessions: Session[]): PersonalRecord[] {
   ];
 }
 
-function dayRecords(plays: Play[]): PersonalRecord[] {
+function dayRecords({ plays, start }: History): PersonalRecord[] {
   const days = new Map<number, Play[]>();
   const newArtists = new Map<number, string[]>();
   const knownArtists = new Set<string>();
@@ -143,6 +171,9 @@ function dayRecords(plays: Play[]): PersonalRecord[] {
       found.push(play.artist);
       newArtists.set(play.day, found);
     }
+  }
+  if (days.size < MIN.days) {
+    return [];
   }
   const perDay = [...days].map(([day, ofDay]) => ({
     day,
@@ -159,9 +190,10 @@ function dayRecords(plays: Play[]): PersonalRecord[] {
   const [song, songPlays] = top<Song>(songDay.songs);
   const artistDay = maxBy(perDay, ({ artists }) => top(artists)[1])!;
   const [artistId, artistPlays] = top(artistDay.artists);
-  // On the first day, each artist is new.
-  newArtists.delete(plays[0]!.day);
-  const discoveryDay = maxBy(newArtists, ([, found]) => found.length);
+  const discoveryDay = maxBy(
+    [...newArtists].filter(([day]) => day >= start + WARM_UP_DAYS),
+    ([, found]) => found.length,
+  );
   const allTime = tallyBy(plays, (play) => play.artist);
 
   return [
@@ -172,28 +204,40 @@ function dayRecords(plays: Play[]): PersonalRecord[] {
       plays: biggest.plays.length,
       artistId: top(biggest.artists)[0],
     },
-    {
-      kind: "song-in-a-day",
-      day: dayKey(songDay.day),
-      plays: songPlays,
-      songId: song.id,
-    },
-    {
-      kind: "artist-in-a-day",
-      day: dayKey(artistDay.day),
-      plays: artistPlays,
-      ms: Math.round(
-        sumMs(artistDay.plays.filter((play) => play.artist === artistId)),
-      ),
-      artistId,
-    },
-    {
-      kind: "most-artists",
-      day: dayKey(mostArtists.day),
-      artists: mostArtists.artists.size,
-      artistId: top(mostArtists.artists)[0],
-    },
-    ...(discoveryDay
+    ...(songPlays >= MIN.songRepeats
+      ? [
+          {
+            kind: "song-in-a-day" as const,
+            day: dayKey(songDay.day),
+            plays: songPlays,
+            songId: song.id,
+          },
+        ]
+      : []),
+    ...(artistPlays >= MIN.artistPlays
+      ? [
+          {
+            kind: "artist-in-a-day" as const,
+            day: dayKey(artistDay.day),
+            plays: artistPlays,
+            ms: Math.round(
+              sumMs(artistDay.plays.filter((play) => play.artist === artistId)),
+            ),
+            artistId,
+          },
+        ]
+      : []),
+    ...(mostArtists.artists.size >= MIN.artists
+      ? [
+          {
+            kind: "most-artists" as const,
+            day: dayKey(mostArtists.day),
+            artists: mostArtists.artists.size,
+            artistId: top(mostArtists.artists)[0],
+          },
+        ]
+      : []),
+    ...(discoveryDay && discoveryDay[1].length >= MIN.newArtists
       ? [
           {
             kind: "most-new-artists" as const,
@@ -236,19 +280,27 @@ function runRecords({ plays, today }: History): PersonalRecord[] {
     ([{ plays: count }, entry]) => entry.months + count / plays.length,
   )!;
   return [
-    {
-      kind: "song-in-a-row",
-      day: dayKey(bestRow.play.day),
-      plays: bestRow.count,
-      songId: bestRow.play.song.id,
-    },
-    {
-      kind: "longest-streak",
-      day: longest.from,
-      until: longest.to,
-      days: longest.days,
-    },
-    ...(silence.days > 0
+    ...(bestRow.count >= MIN.songRepeats
+      ? [
+          {
+            kind: "song-in-a-row" as const,
+            day: dayKey(bestRow.play.day),
+            plays: bestRow.count,
+            songId: bestRow.play.song.id,
+          },
+        ]
+      : []),
+    ...(longest.days >= MIN.streak
+      ? [
+          {
+            kind: "longest-streak" as const,
+            day: longest.from,
+            until: longest.to,
+            days: longest.days,
+          },
+        ]
+      : []),
+    ...(silence.days >= MIN.silence
       ? [
           {
             kind: "longest-silence" as const,
@@ -258,31 +310,35 @@ function runRecords({ plays, today }: History): PersonalRecord[] {
           },
         ]
       : []),
-    {
-      kind: "most-loyal",
-      day: dayKey(first.day),
-      until: dayKey(last.day),
-      months,
-      plays: song.plays,
-      songId: song.id,
-    },
+    ...(months >= MIN.loyalMonths
+      ? [
+          {
+            kind: "most-loyal" as const,
+            day: dayKey(first.day),
+            until: dayKey(last.day),
+            months,
+            plays: song.plays,
+            songId: song.id,
+          },
+        ]
+      : []),
   ];
 }
 
-/** The earliest start on a weekday after a night without music. */
-function earliestMorning(plays: Play[]): PersonalRecord[] {
+/** The earliest start after a night without music. */
+function earliestMorning(plays: Play[], dayStart: number): PersonalRecord[] {
   const mornings = plays.filter((play, index) => {
     const previous = plays[index - 1];
     return (
       previous &&
       play.homeClock &&
-      weekdayOf(play.day) < 5 &&
-      play.minute >= MORNING_START &&
+      play.minute >= dayStart * 60 &&
+      play.minute < EARLY_END &&
       play.at - play.ms - previous.at >= SLEEP_MS
     );
   });
   const earliest = maxBy(mornings, (play) => -play.minute);
-  return earliest
+  return earliest && mornings.length >= MIN_MORNINGS
     ? [
         {
           kind: "earliest-morning",
@@ -294,16 +350,20 @@ function earliestMorning(plays: Play[]): PersonalRecord[] {
     : [];
 }
 
-function nextMilestone({ plays, today }: History): RecordsReport["next"] {
+function nextMilestone({
+  plays,
+  today,
+  start,
+}: History): RecordsReport["next"] {
   const play = MILESTONES.find((count) => count > plays.length);
   if (!play) {
     return undefined;
   }
   const left = play - plays.length;
-  const recent = plays.filter((entry) => entry.day > today - RATE_DAYS).length;
-  const days = Math.ceil((left * RATE_DAYS) / recent);
-  // Nobody can say something about a date in ten years.
-  return days < 3650
+  const rateDays = Math.min(RATE_DAYS, today - start + 1);
+  const recent = plays.filter((entry) => entry.day > today - rateDays).length;
+  const days = Math.ceil((left * rateDays) / recent);
+  return rateDays >= MIN_RATE_DAYS && days <= MAX_WAIT_DAYS
     ? { play, left, day: dayKey(today + days) }
     : { play, left };
 }

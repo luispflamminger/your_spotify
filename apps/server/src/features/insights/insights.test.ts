@@ -250,35 +250,78 @@ describe("rhythm", () => {
 
   test("puts plays into the local day and hour", () => {
     // Monday 23:30 UTC is Tuesday 0:30 in Berlin.
-    const plays = Array.from({ length: 300 }, () =>
-      play("2024-01-01T23:30:00Z", "x"),
+    const plays = Array.from({ length: 300 }, (_, i) =>
+      play(`2024-01-${String(1 + (i % 30)).padStart(2, "0")}T23:30:00Z`, "x"),
     );
     const report = rhythmReport(
-      historyOf(plays, { now: "2024-01-03T12:00:00Z" }),
+      historyOf(plays, { now: "2024-02-01T12:00:00Z" }),
     );
     expect(report.firstDay).toBe("2024-01-02");
-    expect(report.days).toEqual([900, 0]);
+    expect(report.days).toHaveLength(31);
+    expect(report.days.slice(-2)).toEqual([30, 0]);
     expect(report.years[0]).toMatchObject({
       year: 2024,
       middle: 30,
       nightShare: 1,
-      weekendShare: 0,
+      weekendShare: 8 / 30,
     });
-    expect(report.years[0]!.week[24]).toBe(900);
+    // Five Tuesdays with ten songs.
+    expect(report.years[0]!.week[24]).toBe(150);
   });
 
   test("the clock leaves out plays from other countries", () => {
     const report = rhythmReport(
       historyOf([
-        ...Array.from({ length: 290 }, () =>
-          play("2024-01-01T11:00:00Z", "x", "a", { country: "DE" }),
+        ...Array.from({ length: 290 }, (_, i) =>
+          play(onDay(dayOf(2024, 1, 1) + (i % 29)), "x", "a", {
+            country: "DE",
+          }),
         ),
         ...Array.from({ length: 20 }, () =>
           play("2024-01-01T01:00:00Z", "x", "a", { country: "NZ" }),
         ),
       ]),
     );
-    expect(report.years[0]).toMatchObject({ plays: 310, nightShare: 0 });
+    expect(report.years[0]).toMatchObject({ year: 2024, nightShare: 0 });
+  });
+
+  test("a few evenings do not make a rhythm", () => {
+    const plays = Array.from({ length: 60 }, (_, i) =>
+      play(onDay(dayOf(2024, 1, 1) + (i % 10)), "x"),
+    );
+    expect(rhythmReport(historyOf(plays)).years).toEqual([]);
+  });
+
+  test("the day of a night worker starts when the night shift is over", () => {
+    // From 20:00 to 11:00 in local time.
+    const plays = Array.from({ length: 50 * 16 }, (_, i) =>
+      play(
+        new Date(
+          Date.UTC(2024, 0, 1, 19) +
+            Math.floor(i / 16) * 24 * HOUR +
+            (i % 16) * HOUR,
+        ).toISOString(),
+        "x",
+      ),
+    );
+    const report = rhythmReport(historyOf(plays));
+    expect(report.dayStart).toBeGreaterThan(11);
+    expect(report.dayStart).toBeLessThan(20);
+    // The middle of the shift, and not of the calendar day.
+    expect(Math.floor(report.years[0]!.middle / 60)).toBe(3);
+  });
+
+  test("months without enough days have no season", () => {
+    const { seasons } = rhythmReport(
+      historyOf([play("2024-01-20T12:00:00Z", "x")], {
+        now: "2024-03-02T12:00:00Z",
+      }),
+    );
+    expect(seasons.map((value) => value !== null)).toEqual([
+      false,
+      true,
+      ...Array<boolean>(10).fill(false),
+    ]);
   });
 });
 
@@ -412,7 +455,10 @@ describe("discovery", () => {
     expect(report.forgotten).toEqual([
       { songId: "loved", plays: 16, lastDay: "2022-01-16" },
     ]);
-    expect(report.oneHits).toEqual([{ songId: "loved", plays: 16, share: 1 }]);
+    expect(report.oneHits).toEqual([
+      { songId: "loved", plays: 16, share: 1 },
+      { songId: "obsession", plays: 6, share: 1 },
+    ]);
     expect(report.obsessions).toEqual([
       { songId: "obsession", day: "2024-05-30", plays: 6 },
     ]);
@@ -471,7 +517,9 @@ describe("records", () => {
     const daily = Array.from({ length: 1100 }, (_, i) =>
       play(
         new Date(
-          Date.UTC(2024, 0, 1, 9) + Math.floor(i / 50) * 24 * HOUR + i * MINUTE,
+          Date.UTC(2024, 0, 1, 7) +
+            Math.floor(i / 50) * 24 * HOUR +
+            (i % 50) * MINUTE,
         ).toISOString(),
         `s${i % 50}`,
         `a${i % 10}`,
@@ -496,7 +544,7 @@ describe("records", () => {
     );
     expect(byKind["longest-streak"]).toMatchObject({
       day: dayKey(first),
-      days: 23,
+      days: 22,
     });
     expect(byKind["earliest-morning"]).toMatchObject({
       day: "2024-02-07",
@@ -511,9 +559,9 @@ describe("records", () => {
     expect(byKind["song-in-a-row"]).toMatchObject({ plays: 12 });
     expect(byKind["most-artists"]).toMatchObject({ artists: 10 });
     expect(report.milestones.map((milestone) => milestone.play)).toEqual([
-      1, 1000,
+      1, 100, 250, 500, 1000,
     ]);
-    expect(report.next).toMatchObject({ play: 5000, left: 5000 - 1113 });
+    expect(report.next).toMatchObject({ play: 2500, left: 2500 - 1113 });
   });
 });
 

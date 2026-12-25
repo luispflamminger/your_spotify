@@ -37,7 +37,7 @@ export interface Reports {
 }
 
 /** Increase it when a report changes, so that all are computed again. */
-const VERSION = 1;
+const VERSION = 2;
 
 /** The genres job finds new genres all the time. Wait until it is a few. */
 const GENRES_STEP = 100;
@@ -180,7 +180,8 @@ async function build(user: User, fingerprint: string) {
           data: BUILDERS[name](history, genres),
         },
       },
-      { upsert: true },
+      // Missing values stay missing, and do not become null.
+      { upsert: true, ignoreUndefined: true },
     );
   }
   logger.info(
@@ -216,7 +217,8 @@ export async function getReport<Name extends InsightReportName>(
       logger.error(`[Insights] ${user.username}: could not compute`, e),
     );
   }
-  if (!stored) {
+  // The app cannot show a report that an older version computed.
+  if (!stored?.fingerprint.startsWith(`${VERSION}|`)) {
     return { updating, artists: {}, songs: {} };
   }
   const report = stored.data as Reports[Name];
