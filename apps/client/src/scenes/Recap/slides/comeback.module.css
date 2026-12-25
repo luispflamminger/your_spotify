@@ -1,0 +1,106 @@
+.figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4 * var(--u));
+  min-height: 0;
+}
+
+.photo {
+  position: relative;
+  width: calc(64 * var(--u));
+  padding: calc(2.6 * var(--u)) calc(2.6 * var(--u)) 0;
+  background: #f8f1e4;
+  color: #1c2a24;
+  box-shadow: 0 calc(2 * var(--u)) calc(7 * var(--u)) rgb(0 0 0 / 45%);
+  rotate: -4deg;
+}
+
+.photo > span:last-child {
+  display: block;
+  padding: calc(2.4 * var(--u)) 0 calc(3 * var(--u));
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: calc(4.6 * var(--u));
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.photo > span:first-child {
+  border-radius: 0;
+}
+
+.dust {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+      25deg,
+      transparent 0 3px,
+      rgb(255 255 255 / 10%) 3px 4px
+    )
+    #71837b;
+}
+
+.gap {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(1 * var(--u)) calc(4 * var(--u));
+  width: 100%;
+  max-width: calc(88 * var(--u));
+  margin-top: calc(3 * var(--u));
+  font-size: calc(3.8 * var(--t));
+}
+
+.gap i {
+  grid-column: 1 / -1;
+  height: calc(3 * var(--u));
+  background:
+    radial-gradient(circle closest-side, var(--pop) 98%, transparent) 0 50% /
+      calc(3 * var(--u)) 100% no-repeat,
+    radial-gradient(circle closest-side, var(--pop) 98%, transparent) 100% 50% /
+      calc(3 * var(--u)) 100% no-repeat,
+    repeating-linear-gradient(
+        90deg,
+        var(--pop) 0 calc(1.5 * var(--u)),
+        transparent 0 calc(3 * var(--u))
+      )
+      0 50% / 100% calc(0.5 * var(--u)) no-repeat;
+  transform-origin: left;
+}
+
+.gap strong {
+  position: absolute;
+  top: calc(1.5 * var(--u));
+  left: 50%;
+  padding: 0 calc(2.5 * var(--u));
+  background: var(--ground);
+  color: var(--pop);
+  font-family: var(--font-display);
+  font-size: calc(7 * var(--u));
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  translate: -50% -50%;
+}
+
+.gap > span:last-child {
+  text-align: right;
+}
+
+/* Short screens and exported pictures. */
+@container stage (min-aspect-ratio: 1/2) and (max-aspect-ratio: 1/1) {
+  .photo {
+    width: calc(54 * var(--u));
+  }
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .photo {
+    width: calc(56 * var(--u));
+  }
+}

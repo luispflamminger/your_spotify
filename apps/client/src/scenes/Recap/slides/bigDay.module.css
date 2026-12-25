@@ -1,0 +1,117 @@
+.top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(5 * var(--u));
+}
+
+/* A sheet of a tear-off calendar. */
+.sheet {
+  display: grid;
+  justify-items: center;
+  width: calc(33 * var(--u));
+  padding-bottom: calc(2.4 * var(--u));
+  overflow: hidden;
+  border-radius: calc(1.4 * var(--u));
+  background: #fdf7ee;
+  color: #241914;
+  font-size: calc(3.7 * var(--u));
+  font-weight: 600;
+  box-shadow: 0 calc(1.4 * var(--u)) 0 rgb(0 0 0 / 22%);
+}
+
+.sheet span:first-child {
+  justify-self: stretch;
+  padding: calc(1.4 * var(--u)) 0;
+  background: var(--fill);
+  text-align: center;
+}
+
+.sheet strong {
+  font-family: var(--font-display);
+  font-size: calc(25 * var(--u));
+  font-weight: 800;
+  font-stretch: 80%;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  justify-content: flex-end;
+  gap: calc(1.4 * var(--u));
+}
+
+.covers {
+  display: grid;
+  grid-template-columns: repeat(3, calc(22 * var(--u)));
+  justify-content: center;
+  align-content: center;
+  flex: 1;
+  gap: calc(2 * var(--u)) calc(5 * var(--u));
+}
+
+.covers figure {
+  position: relative;
+  margin: 0;
+  padding: calc(1 * var(--u)) calc(1 * var(--u)) 0;
+  background: #fdf7ee;
+  color: #241914;
+  box-shadow: 0 calc(0.8 * var(--u)) calc(2.5 * var(--u)) rgb(0 0 0 / 25%);
+}
+
+.covers figure > span {
+  border-radius: 0;
+}
+
+.covers figcaption {
+  padding: calc(0.7 * var(--u)) 0;
+  font-size: calc(3.4 * var(--u));
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.hours {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  align-items: end;
+  gap: calc(0.7 * var(--u));
+  height: calc(17 * var(--u));
+}
+
+.hours i {
+  border-radius: calc(0.7 * var(--u)) calc(0.7 * var(--u)) 0 0;
+  background: var(--pop);
+  transform-origin: bottom;
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: calc(3.3 * var(--t));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Short screens and exported pictures. */
+@container stage (min-aspect-ratio: 1/2) and (max-aspect-ratio: 1/1) {
+  .covers {
+    grid-template-columns: repeat(5, calc(15.6 * var(--u)));
+    gap: calc(2.4 * var(--u));
+  }
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .covers {
+    grid-template-columns: repeat(5, calc(18.5 * var(--u)));
+    gap: calc(4 * var(--u)) calc(3 * var(--u));
+  }
+
+  .covers figcaption {
+    font-size: calc(2.6 * var(--u));
+  }
+}

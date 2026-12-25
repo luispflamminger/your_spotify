@@ -1,0 +1,249 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--type);
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * The stage of one slide. All sizes on it are in units (--u), and small text
+ * in text units (--t). A slide is designed for a portrait box of 88 x 140
+ * units, and for a landscape box of 215 x 118 units. So a phone, a large
+ * screen and an exported image show the same picture.
+ */
+.stage {
+  position: absolute;
+  inset: 0;
+  container: stage / size;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--type);
+  font-family: var(--font);
+}
+
+@property --u {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --t {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* Registered as lengths, so that a container inside does not change them. */
+.stage > * {
+  --u: min(1cqw, 0.56cqh);
+  --t: var(--u);
+  --top: calc(66px + env(safe-area-inset-top));
+  --bottom: calc(72px + env(safe-area-inset-bottom));
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .stage > * {
+    --u: min(0.45cqw, 0.72cqh);
+    --t: max(0.74 * var(--u), 2.8px);
+  }
+}
+
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.header,
+.footer {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px;
+  transition: opacity var(--fast);
+  pointer-events: none;
+}
+
+.header > *,
+.footer > * {
+  pointer-events: auto;
+}
+
+.quiet {
+  opacity: 0;
+}
+
+.header {
+  color: var(--chrome-top, inherit);
+  top: env(safe-area-inset-top);
+  flex-wrap: wrap;
+}
+
+.header strong {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.running {
+  margin-left: 4px;
+  font-size: var(--text-sm);
+}
+
+.header .icon:nth-last-child(2) {
+  margin-left: auto;
+}
+
+.progress {
+  display: flex;
+  flex: 0 0 100%;
+  gap: 3px;
+  margin-bottom: -6px;
+}
+
+.progress button {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.progress span {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentcolor 28%, transparent);
+  transition: height var(--fast);
+}
+
+.progress button:hover span {
+  height: 6px;
+}
+
+.progress i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: currentcolor;
+  transform-origin: left;
+}
+
+.icon,
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.icon:hover,
+.footer button:hover {
+  background: color-mix(in srgb, var(--type) 12%, transparent);
+}
+
+.root button:focus-visible {
+  outline: 2px solid var(--type);
+  outline-offset: 2px;
+}
+
+.footer {
+  color: var(--chrome-bottom, inherit);
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  justify-content: space-between;
+}
+
+.footer button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.footer button:first-child svg {
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  border: 1.5px solid currentcolor;
+  border-radius: 50%;
+}
+
+.arrow {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  top: calc(50% - 26px);
+  width: 52px;
+  height: 52px;
+}
+
+.arrow svg {
+  width: 34px;
+  height: 34px;
+}
+
+.previous {
+  left: 8px;
+}
+
+.next {
+  right: 8px;
+}
+
+@media (hover: hover) and (min-width: 900px) {
+  .arrow {
+    display: grid;
+    opacity: 0.55;
+    transition: opacity var(--fast);
+  }
+
+  .arrow:hover,
+  .arrow:focus-visible {
+    opacity: 1;
+  }
+
+  .header,
+  .footer {
+    padding: 0 22px;
+  }
+}
+
+@media (min-aspect-ratio: 1/1) {
+  .header {
+    color: var(--chrome-top-landscape, inherit);
+  }
+}

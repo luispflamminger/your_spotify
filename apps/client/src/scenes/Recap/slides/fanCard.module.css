@@ -1,0 +1,117 @@
+.space {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  perspective: calc(160 * var(--u));
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: calc(63 * var(--u));
+  padding: calc(3 * var(--u)) calc(4 * var(--u)) calc(3.4 * var(--u));
+  overflow: hidden;
+  border: calc(0.9 * var(--u)) solid var(--pop);
+  border-radius: calc(4 * var(--u));
+  background: #fbf3e8;
+  color: #1f1814;
+  box-shadow: 0 calc(3 * var(--u)) calc(9 * var(--u)) rgb(0 0 0 / 42%);
+  transform-style: preserve-3d;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: calc(2 * var(--u));
+  font-family: var(--font-display);
+  font-size: calc(3.8 * var(--u));
+  font-weight: 700;
+}
+
+.face {
+  width: 100%;
+  border-radius: calc(1.6 * var(--u));
+}
+
+.name {
+  margin: calc(2.6 * var(--u)) 0 calc(2 * var(--u));
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 85%;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.card dl {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  column-gap: calc(2.6 * var(--u));
+  margin: 0;
+  padding-block: calc(1.6 * var(--u));
+  border-block: calc(0.4 * var(--u)) solid;
+}
+
+.card dl > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.card dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: calc(5.8 * var(--u));
+  font-weight: 750;
+  line-height: 1;
+}
+
+.card dt {
+  font-size: calc(2.8 * var(--u));
+}
+
+.card p {
+  margin: calc(1.8 * var(--u)) 0 0;
+  overflow: hidden;
+  font-size: calc(3.1 * var(--u));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Foil that moves with the light. */
+.sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      105deg,
+      transparent 38%,
+      rgb(255 190 220 / 55%) 45%,
+      rgb(180 225 255 / 60%) 50%,
+      rgb(255 240 170 / 55%) 55%,
+      transparent 62%
+    )
+    50% 0 / 260% 100%;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* Short screens and exported pictures. */
+@container stage (min-aspect-ratio: 1/2) and (max-aspect-ratio: 1/1) {
+  .card {
+    width: calc(56 * var(--u));
+  }
+
+  .face {
+    aspect-ratio: 1.15;
+  }
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .card {
+    width: calc(60 * var(--u));
+  }
+
+  .face {
+    aspect-ratio: 1.25;
+  }
+}
