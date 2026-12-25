@@ -48,11 +48,11 @@ export const obsession: SlideDefinition<"obsession"> = {
             </Rise>
           </div>
           <Rise at={0.6} className={l.text}>
-            On {formatDay(slide.date, "full")} there was only{" "}
-            <strong>{track.name}</strong> by {track.artist.name}
+            On {formatDay(slide.date, "full")}, <strong>{track.name}</strong> by{" "}
+            {track.artist.name}{" "}
             {slide.dayPlays > slide.times.length
-              ? `. Well, and ${formatPlural(slide.dayPlays - slide.times.length, "other play")}.`
-              : "."}
+              ? `came back again and again, between ${formatPlural(slide.dayPlays - slide.times.length, "other play")}.`
+              : "was the only song."}
           </Rise>
         </div>
         <ol

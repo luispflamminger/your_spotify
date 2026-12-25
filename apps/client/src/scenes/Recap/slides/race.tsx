@@ -1,6 +1,6 @@
 import { motion, MotionValue, useTransform } from "motion/react";
 
-import { formatCount, formatListening } from "../../../ui";
+import { formatCount, formatListening, formatPlural } from "../../../ui";
 import { formatBucket, inPeriod } from "../format";
 import { Cover, Rise, useProgress, useStep, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
@@ -61,13 +61,13 @@ export const race: SlideDefinition<"race"> = {
       ...slide.lanes.map(({ artist, total }, index): [string, string] => [
         `${index + 1}. ${artist.name}`,
         slide.metric === "number"
-          ? `${formatCount(total)} plays`
+          ? formatPlural(total, "play")
           : formatListening(total),
       ]),
       ["Changes at the top", formatCount(slide.leadChanges)],
     ],
   }),
-  View: function Race({ slide }) {
+  View: function Race({ slide, recap }) {
     const progress = useProgress(SECONDS, 0.8, true);
     const { buckets, lanes, decision, leadChanges } = slide;
     const step = useStep(progress, buckets.length - 1);
@@ -92,8 +92,9 @@ export const race: SlideDefinition<"race"> = {
                 "In front from the first day to the last."
               ) : (
                 <>
-                  Decided in {formatBucket(decision.bucket)}, when{" "}
-                  {decision.from} lost the lead.
+                  Decided {recap.kind === "month" ? "on" : "in"}{" "}
+                  {formatBucket(decision.bucket)}, when {decision.from} lost the
+                  lead.
                 </>
               )
             ) : (

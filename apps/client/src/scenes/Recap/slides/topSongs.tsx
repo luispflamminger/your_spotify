@@ -20,7 +20,7 @@ const BANDS = [
 export const topSongs: SlideDefinition<"topSongs"> = {
   seconds: 12,
   world: "night",
-  title: (_, { period }) => `Your five songs ${inPeriod(period)}`,
+  title: (_, { period }) => `Your top songs ${inPeriod(period)}`,
   explain: ({ songs }) => ({
     text: "Your settings decide whether plays or listening time make the order. Songs with the same number share a place.",
     rows: songs.map(({ track, plays, ms, rank }): [string, string] => [

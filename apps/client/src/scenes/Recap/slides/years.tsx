@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { motion } from "motion/react";
 
-import { formatCount, formatListening } from "../../../ui";
+import { formatListening, formatPlural } from "../../../ui";
 import { formatMinutes } from "../format";
 import { ROLE_TEXTS } from "../roles";
 import { EASE, Rise, useStill, Words } from "../story/kit";
@@ -36,7 +36,7 @@ export const years: SlideDefinition<"years"> = {
     text: "One ring for each year with enough plays, the oldest in the middle. The wider the ring, the more listening time. The role is what made the year different from your others.",
     rows: list.map((year): [string, string] => [
       `${year.year}${year.running ? " (so far)" : ""}: ${year.topArtist.name}`,
-      `${formatListening(year.ms)}, ${formatCount(year.plays)} plays, ${ROLE_TEXTS[year.role].name}`,
+      `${formatListening(year.ms)}, ${formatPlural(year.plays, "play")}, ${ROLE_TEXTS[year.role].name}`,
     ]),
   }),
   View: function Years({ slide }) {

@@ -1,6 +1,11 @@
 import { motion } from "motion/react";
 
-import { formatCount, formatListening, formatShare } from "../../../ui";
+import {
+  formatCount,
+  formatListening,
+  formatPlural,
+  formatShare,
+} from "../../../ui";
 import { formatBucket, inPeriod, periodTitle } from "../format";
 import { fitText } from "../story/fitText";
 import { Cover, EASE, Rise, units, useStill } from "../story/kit";
@@ -55,9 +60,11 @@ export const topArtists: SlideDefinition<"topArtists"> = {
                   <strong style={{ fontSize: units(size) }}>{name}</strong>
                   <span>
                     {slide.metric === "number"
-                      ? `${formatCount(entry.plays)} plays`
+                      ? formatPlural(entry.plays, "play")
                       : formatListening(entry.ms)}
-                    , strongest in {formatBucket(entry.peak)}
+                    {/* With plays in one month only, there is no strongest. */}
+                    {entry.curve.filter((value) => value > 0).length > 1 &&
+                      `, most ${recap.kind === "month" ? "on" : "in"} ${formatBucket(entry.peak)}`}
                   </span>
                 </div>
               </motion.li>

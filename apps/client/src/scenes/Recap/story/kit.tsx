@@ -16,6 +16,7 @@ import {
   useState,
 } from "react";
 
+import { initialOf } from "../../../services/bidi";
 import { SpotifyImage } from "../../../services/types";
 import { hash } from "../art/color";
 import { fitText } from "./fitText";
@@ -229,11 +230,7 @@ function Sleeve({ name, round }: { name: string; round?: boolean }) {
   const [ground, first, second] = colors;
   const turn = Math.floor(hash(`${name}1`) * 4) * 90;
   const variant = Math.floor(hash(`${name}2`) * 4);
-  const letter = name
-    .replace(/^the\s+/i, "")
-    .trim()
-    .charAt(0)
-    .toUpperCase();
+  const letter = initialOf(name.replace(/^the\s+/i, ""));
   return (
     <svg viewBox="0 0 100 100" aria-hidden>
       <rect width="100" height="100" fill={ground} />

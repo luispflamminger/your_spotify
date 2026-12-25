@@ -68,9 +68,12 @@ export const discovery: SlideDefinition<"discovery"> = {
               ? `They got ${formatShare(slide.share)} of all your plays. `
               : ""}
             {recap.kind === "month"
-              ? `On ${formatDay(slide.busiest.date, dayStyle(recap.kind))} alone, you met ${formatCount(slide.busiest.count)} of them.`
-              : `You met most of them in ${formatBucket(strongest.key)}.`}{" "}
-            These stayed the longest:
+              ? slide.busiest.count > 1 &&
+                `On ${formatDay(slide.busiest.date, dayStyle(recap.kind))} alone, you met ${formatCount(slide.busiest.count)} of them. `
+              : `${formatBucket(strongest.key)} brought the most. `}
+            {slide.top.length > 0
+              ? "These stayed the longest:"
+              : "Not one of them got a second play: there was always somebody new."}
           </Rise>
         </div>
         <div className={s.badges}>

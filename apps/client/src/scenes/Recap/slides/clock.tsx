@@ -1,15 +1,20 @@
 import { motion, MotionValue, useTransform } from "motion/react";
 import { CSSProperties } from "react";
 
+import { getWeekdays } from "../../../services/locale";
 import { formatListening, formatShare } from "../../../ui";
-import { formatHour, inPeriod } from "../format";
+import {
+  formatHour,
+  formatShortHour,
+  inPeriod,
+  nameOfWeekday,
+} from "../format";
 import { EASE, Rise, useProgress, useStill, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
 
 import s from "./clock.module.css";
 import l from "./layout.module.css";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const INNER = 34;
 const OUTER = 92;
 
@@ -68,17 +73,9 @@ export const clock: SlideDefinition<"clock"> = {
         `${formatHour(slide.peakHour)} to ${formatHour(slide.peakHour + 3)}`,
         formatShare(slide.peakShare),
       ],
-      ...slide.weekdays.map((ms, index): [string, string] => [
-        [
-          "Monday",
-          "Tuesday",
-          "Wednesday",
-          "Thursday",
-          "Friday",
-          "Saturday",
-          "Sunday",
-        ][index]!,
-        formatListening(ms),
+      ...getWeekdays().map((day): [string, string] => [
+        nameOfWeekday(day),
+        formatListening(slide.weekdays[day]!),
       ]),
     ],
   }),
@@ -128,7 +125,7 @@ export const clock: SlideDefinition<"clock"> = {
                   x={Math.sin(angle) * 24}
                   y={-Math.cos(angle) * 24}
                   className={s.hour}>
-                  {hour}
+                  {formatShortHour(hour)}
                 </text>
               );
             })}
@@ -145,26 +142,31 @@ export const clock: SlideDefinition<"clock"> = {
             />
           </svg>
           <div className={s.week}>
-            {weekdays.map((ms, index) => (
-              <div key={index}>
-                <span className={s.track}>
-                  <motion.i
-                    style={
-                      { "--share": `${(ms / maxDay) * 100}%` } as CSSProperties
-                    }
-                    className={ms === maxDay ? s.best : undefined}
-                    initial={still ? false : { scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{
-                      duration: 0.6,
-                      delay: 2.9 + index * 0.07,
-                      ease: EASE,
-                    }}
-                  />
-                </span>
-                {WEEKDAYS[index]}
-              </div>
-            ))}
+            {getWeekdays().map((day, index) => {
+              const ms = weekdays[day]!;
+              return (
+                <div key={day}>
+                  <span className={s.track}>
+                    <motion.i
+                      style={
+                        {
+                          "--share": `${(ms / maxDay) * 100}%`,
+                        } as CSSProperties
+                      }
+                      className={ms === maxDay ? s.best : undefined}
+                      initial={still ? false : { scale: 0 }}
+                      animate={{ scale: 1 }}
+                      transition={{
+                        duration: 0.6,
+                        delay: 2.9 + index * 0.07,
+                        ease: EASE,
+                      }}
+                    />
+                  </span>
+                  {nameOfWeekday(day, "short")}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

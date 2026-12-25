@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 
 import { formatCount, formatPlural } from "../../../ui";
-import { formatDay } from "../format";
+import { formatDay, formatSpan } from "../format";
 import { fitText } from "../story/fitText";
 import { Count, EASE, Rise, units, useStill } from "../story/kit";
 import { SlideDefinition } from "./definition";
@@ -85,8 +85,8 @@ export const streak: SlideDefinition<"streak"> = {
             </strong>
           </div>
           <Rise at={1} className={l.text}>
-            From {formatDay(slide.from)} to {formatDay(slide.to, "full")}, there
-            was music every single day.
+            There was music every single day, {formatSpan(slide.from, slide.to)}
+            .
             {slide.totalDays > days &&
               ` In fact, the whole streak had ${formatCount(slide.totalDays)} days.`}
           </Rise>

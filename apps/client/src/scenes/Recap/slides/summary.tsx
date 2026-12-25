@@ -18,7 +18,13 @@ export const summary: SlideDefinition<"summary"> = {
   seconds: 12,
   world: "paper",
   title: ({ artists, songs, ms }, { period }) =>
-    `${periodTitle(period)}: ${formatMinutes(ms)} minutes, first ${artists[0]!.name}, best song ${songs[0]!.name}`,
+    [
+      `${periodTitle(period)}: ${formatMinutes(ms)} minutes`,
+      artists[0] && `first ${artists[0].name}`,
+      songs[0] && `best song ${songs[0].name}`,
+    ]
+      .filter(Boolean)
+      .join(", "),
   explain: (slide) => ({
     text: "The poster repeats the numbers of the slides before. The art is made of your data: one tile for each part of the time. A larger shape means more music, its corner shows the time of day, and its colour the artist you played most.",
     rows: [
@@ -63,16 +69,18 @@ export const summary: SlideDefinition<"summary"> = {
             </h2>
           </Rise>
           <div className={s.lists}>
-            {lists.map(([label, entries], column) => (
-              <Rise key={label} at={1 + column * 0.15}>
-                <h3>{label}</h3>
-                <ol>
-                  {entries.slice(0, 5).map(({ id, name }) => (
-                    <li key={id}>{name}</li>
-                  ))}
-                </ol>
-              </Rise>
-            ))}
+            {lists
+              .filter(([, entries]) => entries.length > 0)
+              .map(([label, entries], column) => (
+                <Rise key={label} at={1 + column * 0.15}>
+                  <h3>{label}</h3>
+                  <ol>
+                    {entries.slice(0, 5).map(({ id, name }) => (
+                      <li key={id}>{name}</li>
+                    ))}
+                  </ol>
+                </Rise>
+              ))}
           </div>
           <Rise at={1.4} className={s.facts}>
             <p>

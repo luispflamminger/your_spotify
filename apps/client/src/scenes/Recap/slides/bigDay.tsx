@@ -1,13 +1,26 @@
 import { motion } from "motion/react";
 
-import { formatCount, formatListening } from "../../../ui";
-import { formatDay, formatDuration, formatTime, inPeriod } from "../format";
+import {
+  formatCount,
+  formatDecimal,
+  formatListening,
+  formatPlural,
+} from "../../../ui";
+import {
+  formatDay,
+  formatDuration,
+  formatShortHour,
+  formatTime,
+  inPeriod,
+} from "../format";
 import { Cover, EASE, Rise, useStill, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
 
 import s from "./bigDay.module.css";
 import l from "./layout.module.css";
 
+/** So much music fills a day. */
+const LONG_DAY_MS = 6 * 3_600_000;
 const TILTS = [-2.5, 1.8, -1.2, 2.6, -2, 1.4, -1.6, 2.2, -0.8];
 
 export const bigDay: SlideDefinition<"bigDay"> = {
@@ -23,7 +36,7 @@ export const bigDay: SlideDefinition<"bigDay"> = {
       ["A usual day (median)", formatListening(slide.medianMs)],
       [
         `Most of it: ${slide.artist.name}`,
-        `${formatCount(slide.artist.plays)} plays`,
+        formatPlural(slide.artist.plays, "play"),
       ],
     ],
   }),
@@ -48,15 +61,19 @@ export const bigDay: SlideDefinition<"bigDay"> = {
             <Words
               as="h2"
               at={0.4}
-              text="The day that never got quiet"
+              text={
+                slide.ms >= LONG_DAY_MS
+                  ? "The day that never got quiet"
+                  : "The day with the most music"
+              }
               fit={{ width: 48, height: 42, max: 11 }}
             />
           </div>
           <Rise at={1} className={l.text}>
             <strong>{formatDuration(slide.ms)}</strong> of music and{" "}
-            {formatCount(slide.plays)} plays,{" "}
+            {formatPlural(slide.plays, "play")},{" "}
             {factor < 10
-              ? `${factor.toFixed(1)} times a usual day`
+              ? `${formatDecimal(factor)} times a usual day`
               : "far more than on any usual day"}
             . Most of it was {slide.artist.name}.
           </Rise>
@@ -98,8 +115,8 @@ export const bigDay: SlideDefinition<"bigDay"> = {
             ))}
           </div>
           <div className={s.scale} aria-hidden>
-            {["00", "06", "12", "18", "24"].map((hour) => (
-              <span key={hour}>{hour}</span>
+            {[0, 6, 12, 18, 24].map((hour) => (
+              <span key={hour}>{formatShortHour(hour)}</span>
             ))}
           </div>
         </div>

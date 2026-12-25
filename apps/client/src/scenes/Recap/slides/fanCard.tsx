@@ -29,7 +29,11 @@ export const fanCard: SlideDefinition<"fanCard"> = {
       ["Plays", formatCount(slide.plays)],
       ["Listening time", formatListening(slide.ms)],
       ["Part of all plays", formatShare(slide.share)],
-      ["First heard", formatDate(slide.firstHeardAt, timezone, "full")],
+      ...(slide.firstHeardAt
+        ? ([
+            ["First heard", formatDate(slide.firstHeardAt, timezone, "full")],
+          ] as [string, string][])
+        : []),
       ["Different songs", formatCount(slide.songs)],
       ["Different days", formatCount(slide.days)],
       ["Days in a row", formatCount(slide.streak)],
@@ -71,8 +75,9 @@ export const fanCard: SlideDefinition<"fanCard"> = {
           />
           <Rise at={0.6} className={l.text}>
             {artist.name} played on {formatPlural(slide.days, "day")}{" "}
-            {inPeriod(recap.period)}. It began on{" "}
-            {formatDate(slide.firstHeardAt, recap.timezone, "full")}.
+            {inPeriod(recap.period)}.
+            {slide.firstHeardAt &&
+              ` It began on ${formatDate(slide.firstHeardAt, recap.timezone, "full")}.`}
           </Rise>
         </div>
         <motion.div
@@ -107,14 +112,16 @@ export const fanCard: SlideDefinition<"fanCard"> = {
             <dl>
               {(
                 [
-                  ["plays", slide.plays],
-                  ["songs", slide.songs],
-                  ["in a row", slide.streak],
-                ] as const
+                  [slide.plays === 1 ? "play" : "plays", slide.plays],
+                  [slide.songs === 1 ? "song" : "songs", slide.songs],
+                  slide.streak > 1
+                    ? ["days in a row", slide.streak]
+                    : [slide.days === 1 ? "day" : "days", slide.days],
+                ] satisfies [string, number][]
               ).map(([label, value]) => (
                 <div key={label}>
                   <dd>{formatCount(value)}</dd>
-                  <dt>{label === "in a row" ? "days in a row" : label}</dt>
+                  <dt>{label}</dt>
                 </div>
               ))}
             </dl>
