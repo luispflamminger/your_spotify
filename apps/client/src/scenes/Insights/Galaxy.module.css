@@ -217,6 +217,7 @@
   }
 }
 
-.progress {
+/* It is empty when all artists were looked up. */
+.progress:not(:empty) {
   margin-bottom: var(--space-5);
 }
