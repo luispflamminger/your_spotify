@@ -321,6 +321,11 @@ export function getContext(
 }
 
 /** After a change that the next request must see. */
+export function forgetAllContexts() {
+  [...cache.keys()].forEach(forgetContext);
+}
+
+/** The same for one user. */
 export function forgetContext(userId: string) {
   clearTimeout(cache.get(userId)?.forget);
   cache.delete(userId);

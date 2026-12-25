@@ -1,3 +1,5 @@
+import { Types } from "mongoose";
+
 import {
   ArtistGenresModel,
   ArtistModel,
@@ -12,7 +14,7 @@ import {
   SimilarityEdge,
   SourceTag,
 } from "../../database/schemas/genres";
-import { HAS_NAME } from "../../spotify/unknownNames";
+import { HAS_NAME, UNKNOWN_NAME } from "../../spotify/unknownNames";
 import {
   getDeezerAlbumGenres,
   getDeezerRelatedArtists,
@@ -35,6 +37,7 @@ import {
 import { logger } from "../../tools/logger";
 import { chunk, uniq, uniqBy } from "../../tools/misc";
 import { isSameName, isSameTitle } from "./matching";
+import { updateGenres } from "./update";
 
 /** The requests that the enrichment makes. Tests replace them. */
 export const sources = {
@@ -97,29 +100,55 @@ interface Findings extends Candidate {
 }
 
 /**
+ * The played artists of all users in turns: first the favourite of each user,
+ * then the second one of each. Else a new user would wait until the long
+ * history of another user is done.
+ */
+async function getPlayedArtists() {
+  const plays = await InfosModel.aggregate<{
+    _id: { owner: Types.ObjectId; artistId: string };
+  }>([
+    {
+      $group: {
+        _id: { owner: "$owner", artistId: "$primaryArtistId" },
+        plays: { $sum: 1 },
+      },
+    },
+    { $sort: { plays: -1, "_id.artistId": 1 } },
+  ]);
+  const ranks = new Map<string, number>();
+  return plays
+    .map(({ _id: { owner, artistId } }) => {
+      const rank = ranks.get(owner.toString()) ?? 0;
+      ranks.set(owner.toString(), rank + 1);
+      return { artistId, rank };
+    })
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ artistId }) => artistId);
+}
+
+/**
  * The artists to check now: unknown ones and those whose data is old. The
  * most played artists come first, then artists of the library and guests.
  */
 export async function getArtistsToCheck(now = new Date()) {
-  const [plays, guests, likedIds, playlists, done] = await Promise.all([
-    InfosModel.aggregate<{ _id: string }>([
-      { $group: { _id: "$primaryArtistId", plays: { $sum: 1 } } },
-      { $sort: { plays: -1, _id: 1 } },
-    ]),
-    InfosModel.distinct("artistIds"),
-    LibraryItemModel.distinct("id", { kind: "track", removedAt: null }),
-    LibraryPlaylistModel.distinct("items.id", { removedAt: null }),
-    ArtistGenresModel.distinct("artistId", { nextCheckAt: { $gt: now } }),
-  ]);
+  const [played, guests, likedIds, playlists, done, unnamed] =
+    await Promise.all([
+      getPlayedArtists(),
+      InfosModel.distinct("artistIds"),
+      LibraryItemModel.distinct("id", { kind: "track", removedAt: null }),
+      LibraryPlaylistModel.distinct("items.id", { removedAt: null }),
+      ArtistGenresModel.distinct("artistId", { nextCheckAt: { $gt: now } }),
+      // Nobody can look them up. They get their turn when they have a name.
+      ArtistModel.distinct("id", { name: UNKNOWN_NAME }),
+    ]);
   const libraryArtists = await TrackModel.distinct("artists", {
     id: { $in: [...likedIds, ...playlists] },
   });
-  const skip = new Set(done);
-  return uniq([
-    ...plays.map((entry) => entry._id),
-    ...libraryArtists,
-    ...guests,
-  ]).filter((id) => id && !skip.has(id));
+  const skip = new Set([...done, ...unnamed]);
+  return uniq([...played, ...libraryArtists, ...guests]).filter(
+    (id) => id && !skip.has(id),
+  );
 }
 
 async function loadCandidates(artistIds: string[]): Promise<Candidate[]> {
@@ -465,40 +494,50 @@ export async function checkArtists(
   }
 
   await Promise.all(artists.map((artist) => save(artist, now)));
-
-  // Artists without a name in the catalogue get their turn later.
-  const known = new Set(artists.map((artist) => artist.artistId));
-  const unknown = artistIds.filter((id) => !known.has(id));
-  if (unknown.length > 0) {
-    logger.debug(`Genres: ${unknown.length} artists have no name yet`);
-  }
   return artists.length;
 }
 
+const handlers = new Set<() => void>();
+
+/** Calls `handler` each time after new artists got their genres. */
+export const onGenresUpdated = (handler: () => void) => {
+  handlers.add(handler);
+};
+
 /**
- * Checks artists until all are done or the time is over. Each batch is
- * stored, so the next run goes on after a restart.
+ * Checks artists until all are done or the time is over, and updates the
+ * genres now and then. Each batch is stored, so the next run goes on after a
+ * restart.
  */
-export async function enrichArtists({
+export async function collectGenres({
   maxMs,
-  maxArtists = Infinity,
   api = sources,
-  onBatch,
 }: {
   maxMs: number;
-  maxArtists?: number;
   api?: Sources;
-  onBatch?: (checked: number, total: number) => Promise<void> | void;
 }) {
   const end = Date.now() + maxMs;
-  const queue = (await getArtistsToCheck()).slice(0, maxArtists);
   let checked = 0;
-  for (const batch of chunk(queue, BATCH_SIZE)) {
-    if (Date.now() >= end) {
-      break;
+  // The first genres come after a minute or two. The later updates are rarer,
+  // because each one computes all artists again.
+  for (let round = BATCH_SIZE; ; round *= 2) {
+    // Read it again each time: a new user can have joined.
+    const queue = await getArtistsToCheck();
+    let done = 0;
+    for (const batch of chunk(queue.slice(0, round), BATCH_SIZE)) {
+      if (Date.now() >= end) {
+        break;
+      }
+      done += await checkArtists(batch, api);
     }
-    checked += await checkArtists(batch, api);
-    await onBatch?.(checked, queue.length);
+    checked += done;
+    const { artists, withGenres } = await updateGenres();
+    if (done > 0) {
+      handlers.forEach((handler) => handler());
+    }
+    const left = queue.length - done;
+    if (left === 0 || done === 0 || Date.now() >= end) {
+      return { checked, left, artists, withGenres };
+    }
   }
-  return { checked, left: queue.length - checked };
 }

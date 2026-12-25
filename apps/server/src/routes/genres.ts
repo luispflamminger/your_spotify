@@ -5,6 +5,7 @@ import {
   getArtistGenres,
   getGenreMap,
   getGenreProfile,
+  getGenresProgress,
   getSimilarArtists,
 } from "../features/genres";
 import { logged, validate } from "../tools/middleware";
@@ -44,6 +45,11 @@ router.get("/profile", logged, async (req, res) => {
   const { user } = req as LoggedRequest;
   const range = validate(req.query, rangeSchema);
   res.status(200).send(await getGenreProfile(user._id.toString(), range));
+});
+
+router.get("/progress", logged, async (req, res) => {
+  const { user } = req as LoggedRequest;
+  res.status(200).send(await getGenresProgress(user._id.toString()));
 });
 
 router.get("/map", logged, async (req, res) => {

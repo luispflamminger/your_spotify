@@ -98,6 +98,7 @@ export async function runImporter<T extends ImporterStateType>(
     // Use the imported plays now, not at the next interval.
     requestJob(METADATA_JOB);
     requestJob("radar.artists");
+    requestJob("genres.collect");
   }
 }
 

@@ -1,9 +1,11 @@
 import { registerJob } from "../../jobs/scheduler";
 import { logger } from "../../tools/logger";
 import { getConnectedUsers } from "../../tools/oauth/connection";
+import { onGenresUpdated } from "../genres";
 import { onNewLikedTracks } from "../library";
 import { getLibraryStatus } from "../library/status";
 import { sortNewLikes, updateSorting } from "./autosort";
+import { forgetAllContexts } from "./context";
 import { refreshDuePlaylists } from "./smartPlaylists";
 import "./undo";
 
@@ -42,6 +44,7 @@ export function registerPlaylistsJobs() {
     everyMs: DAY_MS,
     run: updateAllPlaylists,
   });
+  onGenresUpdated(forgetAllContexts);
   onNewLikedTracks((userId, tracks) =>
     sortNewLikes(
       userId,

@@ -16,9 +16,11 @@ export async function refreshLibrary(
   const { ready: wasReady } = await getLibraryStatus(userId);
   const result = await syncLibrary(userId, options);
   if (!wasReady && (await getLibraryStatus(userId)).ready) {
-    // These jobs run only once a day, but could not use the library until now.
+    // These jobs could not use the library until now. The first two run only
+    // once a day.
     requestJob("playlists-update");
     requestJob("radar.artists");
+    requestJob("genres.collect");
   }
   const changes = await runAutomaticRules(userId);
   return { ...result, changes };
