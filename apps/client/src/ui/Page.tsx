@@ -1,17 +1,20 @@
 import clsx from "clsx";
-import { CSSProperties, ReactNode } from "react";
+import { CSSProperties, ReactNode, useEffect } from "react";
 
 import { useArtworkColors } from "./artworkColors";
 
 import s from "./Page.module.css";
 
+const APP_NAME = "Your Spotify";
+
 interface PageProps {
-  title: ReactNode;
+  /** Also the name of the browser tab. */
+  title: string;
   /** One sentence. Leave out what the title already says. */
   description?: ReactNode;
   /** Buttons or an interval selector, on the right of the title. */
   actions?: ReactNode;
-  /** Shown before the title, for example a large artwork. */
+  /** A large artwork before the title. Use <Artwork size="fill">. */
   lead?: ReactNode;
   /** Cover URL whose colours light the top of the page. */
   artwork?: string;
@@ -30,6 +33,14 @@ export function Page({
   children,
 }: PageProps) {
   const [first, second = first] = useArtworkColors(artwork);
+
+  useEffect(() => {
+    document.title = `${title} · ${APP_NAME}`;
+    return () => {
+      document.title = APP_NAME;
+    };
+  }, [title]);
+
   return (
     <div
       className={s.root}
@@ -44,7 +55,7 @@ export function Page({
       }>
       <div className={s.glow} aria-hidden />
       <header className={clsx(s.header, { [s.withlead!]: lead })}>
-        {lead}
+        {lead && <div className={s.lead}>{lead}</div>}
         <div className={s.texts}>
           <h1 className={s.title}>{title}</h1>
           {description && <p className={s.description}>{description}</p>}

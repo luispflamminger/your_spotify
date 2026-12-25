@@ -1,0 +1,182 @@
+.select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: var(--radius-full);
+  background: var(--surface-active);
+}
+
+.select svg {
+  position: absolute;
+  width: 18px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.select > svg:first-child {
+  left: 14px;
+}
+
+.select > svg:last-child {
+  right: 10px;
+}
+
+.select select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 34px 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: inherit;
+  appearance: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.withicon select {
+  padding-left: 40px;
+}
+
+.select select:hover {
+  border-color: var(--line-strong);
+}
+
+.select option,
+.select optgroup {
+  background: var(--surface-raised);
+  color: var(--ink);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field label {
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+
+.field small {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.box:focus-within {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+
+.box svg {
+  width: 20px;
+  color: var(--ink-3);
+}
+
+.box input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+}
+
+.box input::placeholder {
+  color: var(--ink-3);
+}
+
+.progress > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+  font-weight: 550;
+}
+
+.progressdetail {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--surface-active);
+}
+
+.progress progress::-webkit-progress-bar {
+  background: var(--surface-active);
+}
+
+.progress progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--radius-full);
+  transition: inline-size var(--medium) var(--ease-out);
+}
+
+.progress progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.progress progress:indeterminate {
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      var(--accent) 50%,
+      transparent 70%
+    )
+    var(--surface-active);
+  background-size: 300% 100%;
+  animation: move 1.6s linear infinite;
+}
+
+.progress progress:indeterminate::-webkit-progress-bar {
+  background: none;
+}
+
+.progress progress:indeterminate::-moz-progress-bar {
+  background: none;
+}
+
+@keyframes move {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .select select {
+    min-height: 44px;
+  }
+}
