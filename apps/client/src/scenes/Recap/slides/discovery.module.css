@@ -19,7 +19,7 @@
 
 .badges {
   display: grid;
-  grid-template-columns: repeat(2, calc(46 * var(--u)));
+  grid-template-columns: repeat(2, calc(42 * var(--u)));
   align-content: center;
   justify-content: center;
   gap: calc(2 * var(--u)) calc(1.5 * var(--u));
@@ -66,7 +66,7 @@
 .badge:last-child:nth-child(odd) {
   grid-column: 1 / -1;
   justify-self: center;
-  width: calc(46 * var(--u));
+  width: calc(42 * var(--u));
 }
 
 /* Short screens and exported pictures. */

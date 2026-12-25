@@ -64,6 +64,90 @@ const user = (id, username, settings = {}) => ({
 });
 
 /** Returns the ids that the addresses of the pages need. */
+/** Two concerts of artists that the user plays, and a festival. */
+async function seedRadar(db, owner) {
+  const nameKey = (name) => name.toLowerCase().replace(/[^a-z]/g, "");
+  const act = (name, role = "main") => ({
+    jamBaseId: `jambase:${nameKey(name)}`,
+    name,
+    key: nameKey(name),
+    role,
+  });
+  const today = new Date();
+  const place = { latitude: 39.96, longitude: -83 };
+  await db
+    .collection("featuresettings")
+    .insertOne({
+      owner,
+      feature: "radar",
+      value: {
+        place: {
+          city: "Columbus",
+          country: "US",
+          timeZone: "America/New_York",
+          ...place,
+        },
+      },
+    });
+  await db
+    .collection("radarartists")
+    .insertMany(
+      ARTISTS.map((name, index) => ({
+        owner,
+        artistId: `artist-${index}`,
+        artistIds: [`artist-${index}`],
+        name,
+        key: nameKey(name),
+        score: 60 - 12 * index,
+        listenedMs: (50 - 10 * index) * HOUR,
+        likedSongs: index,
+        savedAlbums: 0,
+        followed: false,
+      })),
+    );
+  const concert = (index, acts, changes = {}) => {
+    const day = new Date(today.getTime() + (9 + 20 * index) * 24 * HOUR)
+      .toISOString()
+      .slice(0, 10);
+    return {
+      key: `jambase:${index}`,
+      url: `https://www.jambase.com/show/${index}`,
+      title: acts[0].name,
+      day,
+      lastDay: day,
+      time: "19:30",
+      timeZone: "America/New_York",
+      festival: false,
+      venue: "Invented Hall",
+      city: "Columbus",
+      ...place,
+      artists: acts,
+      status: "scheduled",
+      tickets: { seller: "Box Office", url: "https://tickets.example.org" },
+      changes: [],
+      firstSeenAt: today,
+      seenAt: today,
+      updatedAt: today,
+      ...changes,
+    };
+  };
+  await db
+    .collection("radarconcerts")
+    .insertMany([
+      concert(0, [act(ARTISTS[0]), act("Somebody Else", "support")], {
+        changes: [
+          { at: today, field: "date", from: "2026-01-01", to: "2026-02-01" },
+        ],
+      }),
+      concert(1, [act(ARTISTS[3])], { status: "cancelled" }),
+      concert(2, [act("Someone"), act(ARTISTS[1]), act(ARTISTS[4])], {
+        title: "The Invented Festival of a Very Long Name",
+        festival: true,
+        time: undefined,
+      }),
+    ]);
+}
+
 export async function seed(endpoint) {
   const client = await MongoClient.connect(endpoint);
   const db = client.db();
@@ -185,6 +269,7 @@ export async function seed(endpoint) {
       link: "/artist/artist-1",
       createdAt: firstSeenAt,
     });
+  await seedRadar(db, owner);
   await client.close();
   return {
     artist: "artist-0",

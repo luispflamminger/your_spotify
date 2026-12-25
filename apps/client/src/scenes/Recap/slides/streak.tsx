@@ -72,7 +72,7 @@ export const streak: SlideDefinition<"streak"> = {
             <span
               style={{
                 fontSize: units(
-                  fitText(number, { width: 50, height: 40, max: 40 }),
+                  fitText(number, { width: 42, height: 40, max: 40 }),
                 ),
               }}>
               <Count value={days} format={formatCount} seconds={3} at={0.3} />
@@ -85,8 +85,12 @@ export const streak: SlideDefinition<"streak"> = {
             </strong>
           </div>
           <Rise at={1} className={l.text}>
-            From {formatDay(slide.from)} to {formatDay(slide.to, "full")}, there
-            was music every single day.
+            From{" "}
+            {formatDay(
+              slide.from,
+              slide.from.slice(0, 4) === slide.to.slice(0, 4) ? "date" : "full",
+            )}{" "}
+            to {formatDay(slide.to, "full")}, there was music every single day.
             {slide.totalDays > days &&
               ` In fact, the whole streak had ${formatCount(slide.totalDays)} days.`}
           </Rise>

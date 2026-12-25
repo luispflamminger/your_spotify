@@ -93,7 +93,11 @@ const preview = spawn(
     ...["--db", DATABASE, "--user", OWNER_ID, "--port", String(PORT)],
     ...["--mongo", MONGO, "--spotify", `http://127.0.0.1:${PORT + 2}`],
   ],
-  { stdio: ["ignore", "ignore", "inherit"] },
+  {
+    stdio: ["ignore", "ignore", "inherit"],
+    // No job runs, so nothing uses the key.
+    env: { ...process.env, JAMBASE_API_KEY: "invented" },
+  },
 );
 
 async function waitForServer() {
@@ -167,7 +171,51 @@ async function openTab(browser, options, name) {
       fail("shows an error message");
     }
   };
-  return { context, page, visit };
+  /** Goes through all slides of a recap. No text may touch the edges. */
+  const watchRecap = async (path) => {
+    await visit(path);
+    const seen = new Set();
+    for (;;) {
+      const slide = new URL(page.url()).searchParams.get("slide") ?? "";
+      if (seen.has(slide)) {
+        break;
+      }
+      seen.add(slide);
+      const cut = await page.evaluate(() => {
+        const hasText = (element) =>
+          [...element.childNodes].some(
+            (node) => node.nodeType === Node.TEXT_NODE && node.data.trim(),
+          );
+        const margin = 6;
+        return [...document.querySelectorAll("[role=dialog] section *")]
+          .filter(
+            (element) =>
+              hasText(element) && !element.closest("[aria-hidden=true]"),
+          )
+          .filter((element) => {
+            const { left, right, width } = element.getBoundingClientRect();
+            // Hidden text for screen readers has a width of 1 pixel.
+            return (
+              width > 1 && (left < margin || right > window.innerWidth - margin)
+            );
+          })
+          .map((element) => element.textContent.slice(0, 40));
+      });
+      if (cut.length > 0) {
+        fail(`slide "${slide}" cuts off: ${cut.join(" | ")}`);
+      }
+      await page.keyboard.press("ArrowRight");
+      // The slide before fades out.
+      await page.waitForTimeout(100);
+      await page.waitForFunction(
+        () => document.querySelectorAll("[role=dialog] section").length === 1,
+      );
+    }
+    if (seen.size < 5) {
+      fail(`${path} has only ${seen.size} slides`);
+    }
+  };
+  return { context, page, visit, watchRecap };
 }
 
 async function check(browser, options, name) {
@@ -176,6 +224,7 @@ async function check(browser, options, name) {
   for (const path of OWNER_PAGES) {
     await owner.visit(path);
   }
+  await owner.watchRecap("/recap/all");
   // One way through the popups: from the charts to a new playlist.
   await owner.visit("/top/songs");
   await owner.page
