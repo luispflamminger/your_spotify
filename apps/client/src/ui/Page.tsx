@@ -1,0 +1,90 @@
+import clsx from "clsx";
+import { CSSProperties, ReactNode } from "react";
+
+import { useArtworkColors } from "./artworkColors";
+
+import s from "./Page.module.css";
+
+interface PageProps {
+  title: ReactNode;
+  /** One sentence. Leave out what the title already says. */
+  description?: ReactNode;
+  /** Buttons or an interval selector, on the right of the title. */
+  actions?: ReactNode;
+  /** Shown before the title, for example a large artwork. */
+  lead?: ReactNode;
+  /** Cover URL whose colours light the top of the page. */
+  artwork?: string;
+  /** Tabs or filters below the title. They stay visible while scrolling. */
+  toolbar?: ReactNode;
+  children: ReactNode;
+}
+
+export function Page({
+  title,
+  description,
+  actions,
+  lead,
+  artwork,
+  toolbar,
+  children,
+}: PageProps) {
+  const [first, second = first] = useArtworkColors(artwork);
+  return (
+    <div
+      className={s.root}
+      style={
+        first
+          ? ({
+              "--glow": first,
+              "--glow-2": second,
+              "--glow-strength": 1,
+            } as CSSProperties)
+          : undefined
+      }>
+      <div className={s.glow} aria-hidden />
+      <header className={clsx(s.header, { [s.withlead!]: lead })}>
+        {lead}
+        <div className={s.texts}>
+          <h1 className={s.title}>{title}</h1>
+          {description && <p className={s.description}>{description}</p>}
+        </div>
+        {actions && <div className={s.actions}>{actions}</div>}
+      </header>
+      {toolbar && <div className={s.toolbar}>{toolbar}</div>}
+      <div className={s.content}>{children}</div>
+    </div>
+  );
+}
+
+interface SectionProps {
+  title?: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}
+
+/** A part of a page with its own heading and no box around it. */
+export function Section({
+  title,
+  description,
+  actions,
+  className,
+  children,
+}: SectionProps) {
+  return (
+    <section className={clsx(s.section, className)}>
+      {(title || actions) && (
+        <div className={s.sectionheader}>
+          <div>
+            {title && <h2>{title}</h2>}
+            {description && <p className={s.description}>{description}</p>}
+          </div>
+          {actions}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}

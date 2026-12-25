@@ -12,7 +12,7 @@
 
     Restricting connect-src is done at start of the client server.
     -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.spotifycdn.com https://*.scdn.co; connect-src 'self' http://127.0.0.1:8080/;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.spotifycdn.com https://*.scdn.co; connect-src 'self' http://127.0.0.1:8080/;" />
 
   <link rel="icon" href="<%= assetPrefix %>/favicon.ico" />
   <link rel="apple-touch-icon" href="<%= assetPrefix %>/logo192.png" />
@@ -20,8 +20,8 @@
   <script src="<%= assetPrefix %>/variables.js"></script>
 
   <title>Your Spotify</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#12100f" />
 
   <meta name="title" content="Your Spotify">
   <meta name="description" content="Keep track of your Spotify listening habits with Your Spotify.">

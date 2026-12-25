@@ -1,0 +1,38 @@
+.root {
+  display: block;
+  flex: none;
+  object-fit: cover;
+  border-radius: min(8%, 12px);
+  background: var(--surface-active);
+}
+
+.round {
+  border-radius: 50%;
+}
+
+.fill {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.fallback {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: rgb(255 255 255 / 85%);
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.fallback:not(:empty) {
+  font-size: 20px;
+}
+
+@supports (font-size: 1cqw) {
+  .fallback::first-letter {
+    font-size: 44cqw;
+  }
+}

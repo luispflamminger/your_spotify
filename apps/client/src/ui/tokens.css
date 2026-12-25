@@ -1,0 +1,165 @@
+/*
+ * Design tokens. See docs/DESIGN.md. Components use only these variables,
+ * never raw colours. The class on <body> selects the theme (see App.tsx).
+ */
+:root {
+  --font: "Geist Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", var(--font);
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+  --text-2xl: clamp(2rem, 1.4rem + 2.6vw, 3.25rem);
+  --text-hero: clamp(2.75rem, 1.5rem + 6vw, 6rem);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fast: 140ms;
+  --medium: 280ms;
+
+  --sider-width: 248px;
+  --content-width: 1280px;
+  --gutter: clamp(16px, 3vw, 40px);
+
+  /* Colours of the artwork in focus. Page sets them, see useArtworkColors. */
+  --glow: var(--accent);
+  --glow-strength: 0;
+}
+
+.dark-vars {
+  color-scheme: dark;
+
+  --bg: #12100f;
+  --surface: #1c1918;
+  --surface-raised: #272321;
+  --surface-hover: rgb(255 240 230 / 6%);
+  --surface-active: rgb(255 240 230 / 11%);
+  --line: rgb(255 240 230 / 10%);
+  --line-strong: rgb(255 240 230 / 20%);
+
+  --ink: #f7f1ec;
+  --ink-2: #b5aaa3;
+  --ink-3: #8f847d;
+
+  --accent: #ff7448;
+  --accent-ink: #25100a;
+  --accent-soft: rgb(255 116 72 / 15%);
+
+  --good: #4cc38a;
+  --warning: #e5a50a;
+  --danger: #ff6b6b;
+
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+  --heat-0: #262220;
+  --heat-1: #56301f;
+  --heat-2: #8f4527;
+  --heat-3: #cd5c31;
+  --heat-4: #ff9068;
+
+  --shadow-raised:
+    0 1px 0 rgb(255 240 230 / 6%) inset, 0 16px 40px -12px rgb(0 0 0 / 60%);
+}
+
+.light-vars {
+  color-scheme: light;
+
+  --bg: #f6f2ee;
+  --surface: #fffdfb;
+  --surface-raised: #ffffff;
+  --surface-hover: rgb(60 30 15 / 5%);
+  --surface-active: rgb(60 30 15 / 9%);
+  --line: rgb(60 30 15 / 11%);
+  --line-strong: rgb(60 30 15 / 22%);
+
+  --ink: #1f1814;
+  --ink-2: #65594f;
+  --ink-3: #7b6f66;
+
+  --accent: #c93f12;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(201 63 18 / 10%);
+
+  --good: #18794e;
+  --warning: #946000;
+  --danger: #c62a2f;
+
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --heat-0: #eee7e1;
+  --heat-1: #f8cdb9;
+  --heat-2: #f29a75;
+  --heat-3: #dd6235;
+  --heat-4: #a8330c;
+
+  --shadow-raised:
+    0 1px 2px rgb(60 30 15 / 6%), 0 16px 40px -16px rgb(60 30 15 / 22%);
+}
+
+/* Names that the older components use. */
+.dark-vars,
+.light-vars {
+  --primary: var(--ink);
+  --text-grey: var(--ink-2);
+  --text-on-light: var(--ink);
+  --text-on-dark: var(--ink);
+  --border-color: var(--line-strong);
+  --content-border: 1px solid var(--line);
+  --divider: var(--line);
+  --background: var(--surface);
+  --content-background: var(--bg);
+  --hover: var(--surface-hover);
+  --selected: var(--surface-active);
+  --secondary-dark: var(--surface-active);
+  --secondary-dark-hover: var(--surface-active);
+  --input-background-color: var(--surface-hover);
+  --input-background-color-hover: var(--surface-active);
+  --code-background: var(--surface-active);
+  --shortcut-background: var(--surface-active);
+  --shadow: none;
+  --hardshadow: var(--shadow-raised);
+}
+.dark-vars {
+  --primary-tuple: 247, 241, 236;
+}
+.light-vars {
+  --primary-tuple: 31, 24, 20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
