@@ -25,6 +25,7 @@ import {
   SkeletonRows,
   useQuery,
 } from "../../ui";
+import { RecapBanner } from "../Recap/RecapBanner";
 import { DayClock } from "./DayClock";
 import { ListeningHero } from "./ListeningHero";
 
@@ -84,6 +85,7 @@ export default function Home() {
       title={`${greeting(new Date().getHours())}, ${user.username}`}
       actions={<PageInterval />}
       artwork={albums.data?.[0]?.album.images[0]?.url}>
+      <RecapBanner />
       {nothingPlayed ? (
         <EmptyState title="Nothing played in this time range">
           Choose a longer range at the top. New plays appear here about ten

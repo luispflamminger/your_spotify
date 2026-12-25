@@ -1,5 +1,6 @@
 import {
   AlbumOutlined,
+  AutoAwesomeMosaicOutlined,
   BarChartOutlined,
   History as HistoryIcon,
   HomeOutlined,
@@ -30,7 +31,17 @@ export interface NavigationGroup {
 
 /** The sidebar, the phone menu and the command palette use this list. */
 export const navigation: NavigationGroup[] = [
-  { links: [{ to: "/", label: "Home", icon: <HomeOutlined />, tab: true }] },
+  {
+    links: [
+      { to: "/", label: "Home", icon: <HomeOutlined />, tab: true },
+      {
+        to: "/recap",
+        label: "Recap",
+        icon: <AutoAwesomeMosaicOutlined />,
+        tab: true,
+      },
+    ],
+  },
   {
     label: "Charts",
     links: [
