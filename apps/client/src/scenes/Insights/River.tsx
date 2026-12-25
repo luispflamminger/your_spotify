@@ -1,7 +1,7 @@
 import { area, curveMonotoneX } from "d3-shape";
 import { ReactNode, useRef } from "react";
 
-import { formatCount, formatListening } from "../../ui";
+import { formatListening } from "../../ui";
 import {
   ChartTip,
   DataList,
@@ -62,6 +62,7 @@ export function River({
   );
   const shown = visibleStreams(streams, window, maxStreams);
   const { layers, height: hours } = layOut(shown, bins);
+  const scale = niceHours(hours);
   const y = (value: number) => height / 2 - (value / hours) * (height - 24);
   const middle = (bin: number) => x((bins[bin]!.from + bins[bin]!.to) / 2);
 
@@ -182,8 +183,8 @@ export function River({
           </div>
           {below?.(x, width)}
           <p className={s.scale}>
-            <i style={{ height: ((height - 24) * niceHours(hours)) / hours }} />
-            This height is {formatCount(niceHours(hours))} h of music per month
+            <i style={{ height: ((height - 24) * scale) / hours }} />
+            This height is {formatListening(scale * HOUR_MS)} of music per month
           </p>
         </>
       )}
@@ -220,8 +221,11 @@ export function visibleStreams(
     .map((entry) => entry.stream);
 }
 
-const niceHours = (hours: number) =>
-  [50, 25, 20, 10, 5, 2, 1].find((step) => step <= hours / 6) ?? 1;
+const STEPS = [50, 25, 20, 10, 5, 2, 1, 1 / 2, 1 / 6, 1 / 12, 1 / 60];
+
+/** A round number of hours that is a small part of the height. */
+export const niceHours = (hours: number) =>
+  STEPS.find((step) => step <= hours / 6) ?? STEPS.at(-1)!;
 
 function yearTicks(firstMonth: string, [from, to]: TimeWindow) {
   const [year, month] = firstMonth.split("-").map(Number) as [number, number];

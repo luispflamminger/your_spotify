@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Entities, Era, LifeReport } from "../../services/apis/insights";
+import { directionOf } from "../../services/bidi";
 import {
   Artwork,
   Button,
@@ -85,6 +86,8 @@ function LifeStory({
   );
 
   const { eras } = report;
+  // Without favourites, the streams would be thin lines with long gaps.
+  const hasRiver = mode === "genres" || eras.some(hasLead);
   // Near the start of the data, nobody knows when an artist was new.
   const firstPlays = report.firstPlays.filter(({ fromStart }) => !fromStart);
   const longest = eras.reduce((best, era) =>
@@ -154,93 +157,101 @@ function LifeStory({
               ]}
             />
           )}
-          <span className={s.zoom}>
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Remove />}
-              aria-label="Show more time"
-              disabled={window[1] - window[0] >= monthCount}
-              onClick={() => setWindow(zoomBy(window, 0.5, monthCount))}
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Add />}
-              aria-label="Show less time"
-              onClick={() => setWindow(zoomBy(window, 2, monthCount))}
-            />
-            {window[1] - window[0] < monthCount && (
-              <Button size="sm" onClick={() => selectEra(undefined)}>
-                All years
-              </Button>
-            )}
-          </span>
-        </div>
-        <River
-          label="Listening time of the most played artists"
-          streams={streams}
-          maxStreams={maxStreams}
-          firstMonth={report.firstMonth}
-          monthCount={monthCount}
-          window={window}
-          onWindow={setWindow}
-          selected={era}
-          focused={focused}
-          above={(x, width) => (
-            <FirstPlayMarks
-              report={report}
-              artists={artists}
-              x={x}
-              width={width}
-              onFocus={mode === "artists" ? setFocused : undefined}
-            />
-          )}
-          below={(x, width) => (
-            <div className={s.eras} role="group" aria-label="Eras">
-              {eras.map((entry, index) => {
-                const left = Math.max(0, x(entry.from));
-                const right = Math.min(width, x(entry.to + 1));
-                return (
-                  right > left && (
-                    <button
-                      key={entry.from}
-                      type="button"
-                      aria-pressed={index === eraIndex}
-                      data-shown={entry === (era ?? longest)}
-                      aria-label={`${eraName(entry, artists)}, ${datesOf(entry)}`}
-                      title={`${eraName(entry, artists)}, ${datesOf(entry)}`}
-                      style={{ left, width: right - left - 2 }}
-                      onClick={() =>
-                        selectEra(index === eraIndex ? undefined : index)
-                      }>
-                      {right - left > 76
-                        ? eraName(entry, artists)
-                        : right - left > 14 && index + 1}
-                    </button>
-                  )
-                );
-              })}
-            </div>
-          )}
-        />
-        <ul className={s.legend} aria-label="Colours">
-          {legend.map((stream) => (
-            <li
-              key={stream.id}
-              onPointerEnter={(event) =>
-                event.pointerType === "mouse" && setFocused(stream.id)
-              }
-              onPointerLeave={() => setFocused(undefined)}>
-              <i style={{ background: stream.color }} />
-              {mode === "artists" ? (
-                <Link to={`/artist/${stream.id}`}>{stream.name}</Link>
-              ) : (
-                stream.name
+          {hasRiver && (
+            <span className={s.zoom}>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Remove />}
+                aria-label="Show more time"
+                disabled={window[1] - window[0] >= monthCount}
+                onClick={() => setWindow(zoomBy(window, 0.5, monthCount))}
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Add />}
+                aria-label="Show less time"
+                onClick={() => setWindow(zoomBy(window, 2, monthCount))}
+              />
+              {window[1] - window[0] < monthCount && (
+                <Button size="sm" onClick={() => selectEra(undefined)}>
+                  All years
+                </Button>
               )}
-            </li>
-          ))}
-        </ul>
+            </span>
+          )}
+        </div>
+        {hasRiver && (
+          <>
+            <River
+              label="Listening time of the most played artists"
+              streams={streams}
+              maxStreams={maxStreams}
+              firstMonth={report.firstMonth}
+              monthCount={monthCount}
+              window={window}
+              onWindow={setWindow}
+              selected={era}
+              focused={focused}
+              above={(x, width) => (
+                <FirstPlayMarks
+                  report={report}
+                  artists={artists}
+                  x={x}
+                  width={width}
+                  onFocus={mode === "artists" ? setFocused : undefined}
+                />
+              )}
+              below={(x, width) => (
+                <div className={s.eras} role="group" aria-label="Eras">
+                  {eras.map((entry, index) => {
+                    const left = Math.max(0, x(entry.from));
+                    const right = Math.min(width, x(entry.to + 1));
+                    return (
+                      right > left && (
+                        <button
+                          key={entry.from}
+                          type="button"
+                          aria-pressed={index === eraIndex}
+                          data-shown={entry === (era ?? longest)}
+                          aria-label={`${eraName(entry, artists)}, ${datesOf(entry)}`}
+                          title={`${eraName(entry, artists)}, ${datesOf(entry)}`}
+                          style={{ left, width: right - left - 2 }}
+                          onClick={() =>
+                            selectEra(index === eraIndex ? undefined : index)
+                          }>
+                          <span dir={directionOf(eraName(entry, artists))}>
+                            {right - left > 76
+                              ? eraName(entry, artists)
+                              : right - left > 14 && index + 1}
+                          </span>
+                        </button>
+                      )
+                    );
+                  })}
+                </div>
+              )}
+            />
+            <ul className={s.legend} aria-label="Colours">
+              {legend.map((stream) => (
+                <li
+                  key={stream.id}
+                  onPointerEnter={(event) =>
+                    event.pointerType === "mouse" && setFocused(stream.id)
+                  }
+                  onPointerLeave={() => setFocused(undefined)}>
+                  <i style={{ background: stream.color }} />
+                  {mode === "artists" ? (
+                    <Link to={`/artist/${stream.id}`}>{stream.name}</Link>
+                  ) : (
+                    stream.name
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
 
       <EraDetail
@@ -307,7 +318,8 @@ function artistStreams(
   const colors = assignColors(streams);
   return streams.flatMap(({ id, months }) => {
     const name = artists[id]?.name;
-    return name ? [{ id, name, months, color: colors.get(id)! }] : [];
+    const color = colors.get(id);
+    return name && color ? [{ id, name, months, color }] : [];
   });
 }
 
@@ -461,25 +473,29 @@ function EraDetail({
         </div>
       </header>
       <div className={s.eralists}>
-        <div>
-          <h3>
-            {count > 1 ? "Played much more than at other times" : "Played most"}
-          </h3>
-          <EntityList ordered>
-            {known.map(({ id, ms, share }) => (
-              <EntityRow
-                key={id}
-                name={artists[id]!.name}
-                images={artists[id]!.images}
-                round
-                to={`/artist/${id}`}
-                detail={`${formatShare(share)} of the time`}
-                bar={share / Math.max(...known.map((entry) => entry.share))}
-                trailing={formatListening(ms)}
-              />
-            ))}
-          </EntityList>
-        </div>
+        {hasLead(era) && (
+          <div>
+            <h3>
+              {count > 1
+                ? "Played much more than at other times"
+                : "Played most"}
+            </h3>
+            <EntityList ordered>
+              {known.map(({ id, ms, share }) => (
+                <EntityRow
+                  key={id}
+                  name={artists[id]!.name}
+                  images={artists[id]!.images}
+                  round
+                  to={`/artist/${id}`}
+                  detail={`${formatShare(share)} of the time`}
+                  bar={share / Math.max(...known.map((entry) => entry.share))}
+                  trailing={formatListening(ms)}
+                />
+              ))}
+            </EntityList>
+          </div>
+        )}
         <div>
           <h3>{count > 1 ? "Songs of this era" : "Songs"}</h3>
           <SongRows

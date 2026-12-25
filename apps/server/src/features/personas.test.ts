@@ -322,6 +322,7 @@ const EXPECTED: Record<PersonaName, (results: Results) => void> = {
   parent: () => {},
   explorer: ({ reports, recaps }) => {
     // Nothing is repeated, so there are no favourites.
+    expect(reports.life.firstPlays).toEqual([]);
     for (const { slides } of Object.values(recaps)) {
       const kinds = slides.map(({ kind }) => kind);
       expect(kinds).not.toContain("chapters");

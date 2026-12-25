@@ -6,6 +6,8 @@ import { formatClock, formatDays, nameOfMonth, nameOfWeekday } from "./dates";
 import { findNarrowest } from "./Discovery";
 import { describe } from "./Records";
 import { describeSeasons, findPeak, getShift } from "./rhythmText";
+import { niceHours } from "./River";
+import { assignColors } from "./streams";
 
 afterEach(() => setLocale("en-US"));
 
@@ -81,10 +83,36 @@ test("an artist with one play is not in front of the others", () => {
 
 test("days and clocks follow the language", () => {
   setLocale("de-DE");
-  expect(formatDays("2026-03-05", "2026-04-02")).toBe(
-    "5. März – 2. Apr. 2026",
-  );
+  expect(formatDays("2026-03-05", "2026-04-02")).toBe("5. März – 2. Apr. 2026");
   expect(nameOfWeekday(0)).toBe("Montag");
   expect(nameOfMonth(4, "short")).toBe("Mai");
   expect(formatClock(17 * 60 + 5)).toBe("17:05");
+});
+
+test("the scale of the streams is a small part of them", () => {
+  // The highest month has so many hours.
+  for (const hours of [0.2, 0.9, 3, 40, 400]) {
+    expect(niceHours(hours)).toBeLessThanOrEqual(hours / 6);
+  }
+  expect(niceHours(1.2)).toBeCloseTo(1 / 6);
+});
+
+test("two artists of the same time never have the same colour", () => {
+  const streams = (size: number, months: (index: number) => number[]) =>
+    Array.from({ length: size }, (_, index) => ({
+      id: `artist-${index}`,
+      months: months(index),
+    }));
+  // Twelve artists, all of them played in each month.
+  const together = assignColors(streams(12, (i) => [30 - i, 30 - i, 30 - i]));
+  expect(together.size).toBe(8);
+  expect(new Set(together.values()).size).toBe(8);
+
+  // One after the other, colours come back.
+  const apart = assignColors(
+    streams(12, (i) =>
+      Array.from({ length: 36 }, (_, month) => (month === i * 3 ? 50 : 0)),
+    ),
+  );
+  expect(apart.size).toBe(12);
 });
