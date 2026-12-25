@@ -26,6 +26,9 @@ upstream project, and adds the features below.
 - Scheduled work is a job, see `src/jobs/scheduler.ts`. Each feature exports
   `register<Feature>Jobs()`, which `src/jobs/index.ts` calls. A job must
   survive a restart at any point and skip users without the needed scopes.
+- A page that waits for a job says how far it is, with `describeProgress`
+  (`src/jobs/progress.ts`) and `JobProgress` in the client, and loads again
+  by itself. A job with a long list stores and shows the first results early.
 - Settings of a feature use `defineFeatureSettings` (`src/features/settings.ts`).
 - All Spotify requests go through `SpotifyAPI`. The lookups by ID
   (`/tracks`, `/albums`, `/artists`) share a quota of only about 440 items
@@ -49,6 +52,18 @@ for the artist and the album. Until Spotify's lookup quota allows the real
 data, these get local IDs that start with `local-`. Code must treat IDs as
 opaque strings. Links to Spotify for a local ID use the search page, and local
 IDs must never be sent to Spotify.
+
+Spotify has no name any more for some removed music. Every stored song, album
+and artist has a name all the same, see `src/spotify/unknownNames.ts`: do not
+compare or look up those names.
+
+## Connection to Spotify
+
+Spotify ends the authorization six months after the sign-in, and a refresh
+does not extend it. `src/tools/oauth/connection.ts` is the only place that
+reads or stores tokens: jobs take their users from `getConnectedUsers()`, and
+routes that need Spotify use the `connected` middleware. All other code gets a
+`SpotifyConnectionError`, which nobody retries.
 
 ## Radar
 
