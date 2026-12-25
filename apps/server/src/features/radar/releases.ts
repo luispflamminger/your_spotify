@@ -294,6 +294,25 @@ async function toReleaseViews(
     );
 }
 
+const MAX_RELEASES_PER_DAY = 4;
+
+/**
+ * When an artist changes the label, all old releases come again on one day,
+ * with the date of that day.
+ */
+const withoutOldCatalogues = (releases: RadarRelease[]) =>
+  [
+    ...Map.groupBy(
+      releases,
+      ({ artists, releaseDate }) => `${artists[0]!.deezerId}|${releaseDate}`,
+    ).values(),
+  ].flatMap((sameDay) =>
+    new Set(sameDay.map(({ title }) => releaseKey(title))).size >
+    MAX_RELEASES_PER_DAY
+      ? []
+      : sameDay,
+  );
+
 async function findReleases(deezerIds: string[], since: string, today: string) {
   const [releases, mixedPages] = await Promise.all([
     RadarReleaseModel.find({
@@ -306,7 +325,7 @@ async function findReleases(deezerIds: string[], since: string, today: string) {
     }).lean<RadarRelease[]>(),
     getMixedPages(deezerIds, today),
   ]);
-  return releases.filter(
+  return withoutOldCatalogues(releases).filter(
     ({ spotify, artists }) => spotify || !mixedPages.has(artists[0]!.deezerId),
   );
 }

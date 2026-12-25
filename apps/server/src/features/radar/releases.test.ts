@@ -148,6 +148,16 @@ describe("the list of releases", () => {
     expect(await getReleases()).toMatchObject([{ title: "No 3" }]);
   });
 
+  test("leaves out an old catalogue that comes again on one day", async () => {
+    albums = [
+      ...Array.from({ length: 6 }, (_, i) => release(i + 1, `Old ${i}`, 10)),
+      release(9, "Glass Rivers", 2),
+    ];
+    await collect();
+    const releases = await getReleases();
+    expect(releases.map(({ title }) => title)).toEqual(["Glass Rivers"]);
+  });
+
   test("remembers what the user has seen", async () => {
     albums = [release(1, "Glass Rivers", 3)];
     await collect();
