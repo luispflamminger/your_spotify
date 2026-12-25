@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-import { ArtistModel } from "../../../database/Models";
-import { ArtistName, mediumImage } from "../queries";
+import { ArtistName, getArtistImages } from "../queries";
 import { simplify } from "../recordings";
 import { joinNames } from "../text";
 import { LibraryView } from "../view";
@@ -57,13 +56,7 @@ async function collectArtists<T>(
 async function toSuggestions(
   found: { artist: ArtistName; reason: string }[],
 ): Promise<Suggestion[]> {
-  const stored = await ArtistModel.find(
-    { id: { $in: found.map(({ artist }) => artist.id) } },
-    { _id: 0, id: 1, images: 1 },
-  ).lean();
-  const images = new Map(
-    stored.map(({ id, images: list }) => [id, mediumImage(list)]),
-  );
+  const images = await getArtistImages(found.map(({ artist }) => artist.id));
   return found.map(({ artist: { id, name }, reason }) => ({
     key: id,
     entry: { kind: "artist", id, name, image: images.get(id) },

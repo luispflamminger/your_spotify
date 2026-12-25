@@ -1,7 +1,12 @@
 import { isLocalId } from "../../spotify/localIds";
 import { uniqBy } from "../../tools/misc";
 import { albumKey, getAlbumCoverage } from "./albumCoverage";
-import { changeLibrary, ChangeResult, dismissSuggestions } from "./changes";
+import {
+  changeLibrary,
+  ChangeResult,
+  dismissSuggestions,
+  restoreSuggestions,
+} from "./changes";
 import { AlbumInfo, getAlbumInfos } from "./queries";
 import { plural } from "./text";
 import { createLibraryView, LibraryView } from "./view";
@@ -236,3 +241,7 @@ export async function saveAlbums(
 
 export const dismissAlbums = (userId: string, ids: string[]) =>
   dismissSuggestions(userId, ALBUMS_FOR_YOU, ids);
+
+/** The IDs are also those of the albums, see `findAlbumsForYou`. */
+export const restoreAlbums = (userId: string, ids: string[]) =>
+  restoreSuggestions(userId, ALBUMS_FOR_YOU, ids, ids);

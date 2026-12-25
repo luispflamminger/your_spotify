@@ -3,7 +3,12 @@ import { beforeEach, expect, test } from "vitest";
 import { createLibraryUser, daysAgo, play } from "../../../test/library";
 import { spotify } from "../../../test/setup";
 import { getActivities, undoActivity } from "../activity";
-import { dismissAlbums, getAlbumsPage, saveAlbums } from "./albums";
+import {
+  dismissAlbums,
+  getAlbumsPage,
+  restoreAlbums,
+  saveAlbums,
+} from "./albums";
 import { getLibraryOverview, getPlaylistsHealth } from "./statistics";
 import { syncLibrary } from "./sync";
 
@@ -77,16 +82,20 @@ test("a saved or dismissed album leaves the page", async () => {
   }
   await sync();
   const [first, second] = await forYou();
-  await saveAlbums(userId, [first!.id]);
+  const { activityId } = await saveAlbums(userId, [first!.id]);
   await dismissAlbums(userId, [second!.id]);
   expect(spotify.savedAlbums).toMatchObject([{ id: first!.id }]);
   expect(await forYou()).toEqual([]);
 
   const { items } = await getActivities(userId, { limit: 1 });
   expect(items[0]!.title).toBe("Saved 1 album");
-  await undoActivity(userId, items[0]!._id.toString());
+  expect(activityId).toBe(items[0]!._id.toString());
+  await undoActivity(userId, activityId!);
   expect(spotify.savedAlbums).toEqual([]);
   expect(await forYou()).toEqual([]);
+
+  await restoreAlbums(userId, [first!.id, second!.id]);
+  expect(await forYou()).toHaveLength(2);
 });
 
 test("shows saved albums that are partly heard", async () => {

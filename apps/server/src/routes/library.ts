@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   dismissAlbums,
   getAlbumsPage,
+  restoreAlbums,
   saveAlbums,
 } from "../features/library/albums";
 import {
@@ -11,7 +12,7 @@ import {
   dismissRuleSuggestions,
   getCareOverview,
   getSuggestions,
-  restoreSuggestions,
+  restoreRuleSuggestions,
   RULE_MODES,
   updateRule,
 } from "../features/library/care";
@@ -65,6 +66,12 @@ router.post("/albums/save", logged, async (req, res) => {
 router.post("/albums/dismiss", logged, async (req, res) => {
   const { ids } = validate(req.body, idsSchema);
   await dismissAlbums(userIdOf(req), ids);
+  res.status(204).end();
+});
+
+router.post("/albums/restore", logged, async (req, res) => {
+  const { ids } = validate(req.body, idsSchema);
+  await restoreAlbums(userIdOf(req), ids);
   res.status(204).end();
 });
 
@@ -135,6 +142,6 @@ const restoreSchema = keysSchema.partial();
 router.post("/care/:rule/restore", logged, async (req, res) => {
   const { rule } = validate(req.params, ruleSchema);
   const { keys } = validate(req.body ?? {}, restoreSchema);
-  await restoreSuggestions(userIdOf(req), rule, keys);
+  await restoreRuleSuggestions(userIdOf(req), rule, keys);
   res.status(204).end();
 });

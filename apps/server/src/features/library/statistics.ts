@@ -1,5 +1,6 @@
 import { PlayCount } from "./playHistory";
 import {
+  getArtistImages,
   getLikedTracksWithoutPlaylist,
   LikedTrack,
   PlaylistWithItems,
@@ -83,7 +84,7 @@ async function getShareInLibrary(view: LibraryView) {
   return { allTime: shareOf(plays), lastYear: shareOf(playsOfYear) };
 }
 
-function getMostLikedArtists(liked: LikedTrack[]) {
+async function getMostLikedArtists(liked: LikedTrack[]) {
   const counts = new Map<string, { id: string; name: string; count: number }>();
   for (const { artists } of liked) {
     const [artist] = artists;
@@ -93,9 +94,11 @@ function getMostLikedArtists(liked: LikedTrack[]) {
       counts.set(artist.id, entry);
     }
   }
-  return [...counts.values()]
+  const artists = [...counts.values()]
     .sort((a, b) => b.count - a.count)
     .slice(0, LIST_LENGTH);
+  const images = await getArtistImages(artists.map(({ id }) => id));
+  return artists.map((artist) => ({ ...artist, image: images.get(artist.id) }));
 }
 
 export async function getLibraryOverview(userId: string) {
@@ -143,7 +146,7 @@ export async function getLibraryOverview(userId: string) {
     oldestLikes: oldestFirst
       .slice(0, LIST_LENGTH)
       .map((track) => toListEntry(track, plays)),
-    mostLikedArtists: getMostLikedArtists(liked),
+    mostLikedArtists: await getMostLikedArtists(liked),
   };
 }
 
