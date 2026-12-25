@@ -322,6 +322,7 @@ async function check(browser, options, name) {
   await owner.page.goto(`${BASE}/api/oauth/spotify`);
   for (const path of OWNER_PAGES) {
     await owner.visit(path);
+    await findProblems(owner, path);
   }
   await watchRecap(owner, "all");
   // One way through the popups: from the charts to a new playlist.

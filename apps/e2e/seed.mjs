@@ -234,6 +234,37 @@ async function seedPersona(db, name, index, key) {
   return { name, timezone, locale, token: createToken(id, key) };
 }
 
+/** Genres of the artists, except for the last one, which nobody looked up. */
+async function seedGenres(db) {
+  const others = [
+    "indie pop",
+    "techno",
+    "bebop",
+    "salsa",
+    "doom metal",
+    "folk",
+  ];
+  const now = new Date();
+  await db
+    .collection("artistgenres")
+    .insertMany(
+      ARTISTS.slice(0, -1).map((name, index) => ({
+        artistId: `artist-${index}`,
+        name,
+        tags: {},
+        genres: ["hip hop", ...others.slice(index, index + 3)].map((genre) => ({
+          genre,
+          weight: 0.25,
+          source: "musicbrainz",
+          confidence: 0.8,
+        })),
+        checkedAt: now,
+        nextCheckAt: new Date(now.getTime() + 100 * 24 * HOUR),
+        misses: 0,
+      })),
+    );
+}
+
 /**
  * Returns the ids that the addresses of the pages need.
  *
@@ -337,6 +368,7 @@ export async function seed(endpoint, personas = []) {
       createdAt: firstSeenAt,
     });
   await seedRadar(db, owner);
+  await seedGenres(db);
   const signedIn = await Promise.all(
     personas.map((name, index) => seedPersona(db, name, index, key)),
   );

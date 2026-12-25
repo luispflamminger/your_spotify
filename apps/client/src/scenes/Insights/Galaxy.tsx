@@ -85,7 +85,11 @@ export default function Galaxy() {
   );
   return (
     <div style={{ opacity: loading ? 0.6 : 1 }}>
-      {progress && <JobProgress progress={progress} unit="artists looked up" />}
+      {progress && (
+        <div className={s.progress}>
+          <JobProgress progress={progress} unit="artists looked up" />
+        </div>
+      )}
       <Finding>
         {data.nodes.length > 0 ? (
           <GalaxyFinding map={data} />
