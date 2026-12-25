@@ -4,6 +4,7 @@ import { ActivitySchema } from "./schemas/activity";
 import { AlbumSchema } from "./schemas/album";
 import { ArtistSchema } from "./schemas/artist";
 import { FeatureSettingsSchema } from "./schemas/featureSettings";
+import { ArtistGenresSchema, ArtistSimilaritySchema } from "./schemas/genres";
 import { GlobalPreferencesSchema } from "./schemas/globalPreference";
 import { ImporterStateSchema } from "./schemas/import";
 import { InfosSchema } from "./schemas/info";
@@ -54,3 +55,8 @@ export const LibraryBacklogModel = model(
   LibraryBacklogSchema,
 );
 export const PrivateDataModel = model("PrivateData", PrivateDataSchema);
+export const ArtistGenresModel = model("ArtistGenres", ArtistGenresSchema);
+export const ArtistSimilarityModel = model(
+  "ArtistSimilarity",
+  ArtistSimilaritySchema,
+);
