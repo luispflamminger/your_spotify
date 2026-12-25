@@ -32,7 +32,6 @@
     "react-router-dom": "^7.18.0"
   },
   "devDependencies": {
-    "@babel/preset-react": "^8.0.1",
     "@rsbuild/core": "catalog:",
     "@rsbuild/plugin-babel": "^2.0.0",
     "@rsbuild/plugin-react": "^2.1.0",
