@@ -65,6 +65,8 @@ interface Page<T> {
 // Maximum number of URIs per request of the /me/library endpoints.
 export const MAX_LIBRARY_URIS = 40;
 const MAX_PLAYLIST_ITEMS = 100;
+const SEARCH_LIMIT = 10;
+const MAX_ALBUM_SEARCH = 60;
 
 export class SpotifyAPI {
   constructor(private readonly userId: string) {}
@@ -349,5 +351,67 @@ export class SpotifyAPI {
       }
       throw e;
     }
+  }
+
+  /** Albums, EPs and singles by title and artist. */
+  public async searchAlbums(
+    title: string,
+    artist: string,
+    config?: SpotifyRequestConfig,
+  ) {
+    const client = await this.checkToken();
+    const { data } = await client.get<{
+      albums: { items: (SpotifyAlbum | null)[] };
+    }>("/search", {
+      ...config,
+      params: {
+        q: `album:${title.slice(0, 100)} artist:${artist.slice(0, 100)}`,
+        type: "album",
+        limit: "10",
+      },
+    });
+    return data.albums.items.filter((album) => album !== null);
+  }
+
+  /**
+   * The IDs of the tracks on an album, in order. Uses the search, because the
+   * lookup of an album counts towards the small daily quota.
+   */
+  public async searchAlbumTracks(
+    album: { id: string; name: string; artist: string; totalTracks: number },
+    config?: SpotifyRequestConfig,
+  ) {
+    const tracks = new Map<string, SpotifyTrack>();
+    for (let offset = 0; offset < MAX_ALBUM_SEARCH; offset += SEARCH_LIMIT) {
+      const client = await this.checkToken();
+      const { data } = await client.get<{
+        tracks: { items: (SpotifyTrack | null)[] };
+      }>("/search", {
+        ...config,
+        params: {
+          q: `album:${album.name.slice(0, 100)} artist:${album.artist.slice(0, 100)}`,
+          type: "track",
+          limit: String(SEARCH_LIMIT),
+          offset: String(offset),
+        },
+      });
+      for (const track of data.tracks.items) {
+        if (track?.album.id === album.id) {
+          tracks.set(track.id, track);
+        }
+      }
+      if (
+        tracks.size >= album.totalTracks ||
+        data.tracks.items.length < SEARCH_LIMIT
+      ) {
+        break;
+      }
+    }
+    return [...tracks.values()]
+      .sort(
+        (a, b) =>
+          a.disc_number - b.disc_number || a.track_number - b.track_number,
+      )
+      .map(({ id }) => id);
   }
 }

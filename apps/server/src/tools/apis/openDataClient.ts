@@ -5,7 +5,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const FIRST_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 60_000;
 // Public databases ask automated clients to name themselves.
-const USER_AGENT = "your-spotify-dashboard/1.0";
+export const USER_AGENT = "your-spotify-dashboard/1.0";
 
 export class OpenDataError extends Error {
   constructor(

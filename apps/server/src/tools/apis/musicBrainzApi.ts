@@ -64,3 +64,14 @@ export async function searchMusicBrainzRecordings(
   );
   return result?.recordings ?? [];
 }
+
+/** Runs a search. The caller checks the format of the entries. */
+export async function searchMusicBrainz(
+  entity: "event" | "place" | "area",
+  query: string,
+): Promise<unknown[]> {
+  const result = await client.get<Record<string, unknown[]>>(`/${entity}`, {
+    params: { query, limit: "100", fmt: "json" },
+  });
+  return result?.[`${entity}s`] ?? [];
+}
