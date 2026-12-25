@@ -11,6 +11,7 @@ import {
 import { useRegisterShortcut } from "../../services/shortcuts";
 import { Dialog } from "../../ui";
 import { CommandPalette } from "../CommandPalette/CommandPalette";
+import { ConnectionBanner } from "../ReconnectBanner";
 import { Logo } from "./Logo";
 import { NavLinks } from "./NavLinks";
 import { SiderFooter } from "./SiderFooter";
@@ -65,6 +66,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
       <main id="content" className={s.content}>
         {publicToken && <p className={s.guest}>You see this page as a guest</p>}
+        <ConnectionBanner />
         {children}
       </main>
 

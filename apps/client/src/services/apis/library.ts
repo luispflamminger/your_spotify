@@ -145,7 +145,12 @@ export interface ChangeResult {
   changed: LibraryEntry[];
   unchanged: LibraryEntry[];
   failed: LibraryEntry[];
-  error?: "permission" | "rate-limit" | "read-only" | "unavailable";
+  error?:
+    | "permission"
+    | "connection"
+    | "rate-limit"
+    | "read-only"
+    | "unavailable";
   /** The entry in the activity feed, which can undo the change. */
   activityId?: string;
 }

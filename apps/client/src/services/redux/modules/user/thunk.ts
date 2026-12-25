@@ -16,7 +16,7 @@ export const checkLogged = myAsyncThunk<User | null, void>(
         } else {
           DateFormatter.setCurrentUsedDateFormat(data.user.settings.dateFormat);
         }
-        return data.user;
+        return { ...data.user, connection: data.connection };
       } else {
         return null;
       }

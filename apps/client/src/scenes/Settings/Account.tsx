@@ -3,9 +3,11 @@ import { FormEvent, useState } from "react";
 import { CopyToClipboard } from "react-copy-to-clipboard";
 import { useSelector } from "react-redux";
 
+import { describeEnd } from "../../components/ReconnectBanner";
 import { api } from "../../services/apis/api";
 import { alertMessage } from "../../services/redux/modules/message/reducer";
 import {
+  selectConnection,
   selectDarkMode,
   selectUser,
 } from "../../services/redux/modules/user/selector";
@@ -99,6 +101,7 @@ export function Appearance() {
 
 function SpotifyAccount() {
   const { data, error } = useQuery("spotify-account", api.sme);
+  const connection = useSelector(selectConnection);
   return (
     <Section title="Spotify account">
       <SettingList>
@@ -112,9 +115,13 @@ function SpotifyAccount() {
         <SettingRow
           label="Connection"
           description={
-            error
-              ? "Spotify did not answer. If new plays are missing, connect again."
-              : "Connect again when new plays are missing, or when the app asks for more permissions."
+            connection?.state === "lost"
+              ? "It has ended. New plays are not recorded until you connect again."
+              : [
+                  ...(error ? ["Spotify did not answer now."] : []),
+                  ...(connection ? [describeEnd(connection)] : []),
+                  "Connect again also when new plays are missing, or when the app asks for more permissions.",
+                ].join(" ")
           }>
           <AnchorButton href={getSpotifyLogUrl()}>Connect again</AnchorButton>
         </SettingRow>
