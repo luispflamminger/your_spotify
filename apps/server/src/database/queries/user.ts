@@ -10,6 +10,9 @@ import {
   LibraryItemModel,
   LibraryPlaylistModel,
   LibraryStateModel,
+  RadarArtistModel,
+  RadarMarkModel,
+  RadarProfileModel,
   SkipModel,
   TrackModel,
   UserModel,
@@ -288,6 +291,14 @@ export const deleteAllLibraryData = (owner: string) =>
       LibraryBacklogModel,
     ].map((model: Model<any>) =>
       model.deleteMany({ owner: new Types.ObjectId(owner) }),
+    ),
+  );
+
+export const deleteAllRadarData = (owner: string) =>
+  Promise.all(
+    [RadarArtistModel, RadarMarkModel, RadarProfileModel].map(
+      (model: Model<any>) =>
+        model.deleteMany({ owner: new Types.ObjectId(owner) }),
     ),
   );
 
