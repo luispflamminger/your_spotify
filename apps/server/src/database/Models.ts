@@ -4,10 +4,18 @@ import { ActivitySchema } from "./schemas/activity";
 import { AlbumSchema } from "./schemas/album";
 import { ArtistSchema } from "./schemas/artist";
 import { FeatureSettingsSchema } from "./schemas/featureSettings";
+import { ArtistGenresSchema, ArtistSimilaritySchema } from "./schemas/genres";
 import { GlobalPreferencesSchema } from "./schemas/globalPreference";
 import { ImporterStateSchema } from "./schemas/import";
 import { InfosSchema } from "./schemas/info";
 import { JobStateSchema } from "./schemas/jobState";
+import {
+  LibraryBacklogSchema,
+  LibraryDismissalSchema,
+  LibraryItemSchema,
+  LibraryPlaylistSchema,
+  LibraryStateSchema,
+} from "./schemas/library";
 import { MigrationSchema } from "./schemas/migration";
 import { PrivateDataSchema } from "./schemas/privateData";
 import { SkipSchema } from "./schemas/skip";
@@ -32,4 +40,23 @@ export const FeatureSettingsModel = model(
   "FeatureSettings",
   FeatureSettingsSchema,
 );
+export const LibraryItemModel = model("LibraryItem", LibraryItemSchema);
+export const LibraryPlaylistModel = model(
+  "LibraryPlaylist",
+  LibraryPlaylistSchema,
+);
+export const LibraryStateModel = model("LibraryState", LibraryStateSchema);
+export const LibraryDismissalModel = model(
+  "LibraryDismissal",
+  LibraryDismissalSchema,
+);
+export const LibraryBacklogModel = model(
+  "LibraryBacklog",
+  LibraryBacklogSchema,
+);
 export const PrivateDataModel = model("PrivateData", PrivateDataSchema);
+export const ArtistGenresModel = model("ArtistGenres", ArtistGenresSchema);
+export const ArtistSimilarityModel = model(
+  "ArtistSimilarity",
+  ArtistSimilaritySchema,
+);

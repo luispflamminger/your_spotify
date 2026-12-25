@@ -28,6 +28,7 @@ interface Failure {
   body: unknown;
   headers: Record<string, string>;
   times: number;
+  after: number;
 }
 
 export interface LoggedCall {
@@ -176,18 +177,24 @@ export class FakeSpotify {
     return playlist;
   }
 
-  /** Makes the next matching requests fail. */
+  /**
+   * Makes the next matching requests fail. Lets `after` of them pass first,
+   * for example to fail on the second page of a list.
+   */
   failNext(
     method: string,
     path: RegExp,
     status: number,
-    options: Partial<Pick<Failure, "body" | "headers" | "times">> = {},
+    options: Partial<
+      Pick<Failure, "body" | "headers" | "times" | "after">
+    > = {},
   ) {
     this.failures.push({
       method,
       path,
       status,
       times: options.times ?? 1,
+      after: options.after ?? 0,
       headers: options.headers ?? {},
       body: options.body ?? { error: { status, message: "Injected failure" } },
     });
@@ -319,6 +326,17 @@ export class FakeSpotify {
     };
   }
 
+  /** Lists of saved albums give the first tracks of each album too. */
+  private albumWithTracks(id: string) {
+    const items = [...this.tracks.values()]
+      .filter((track) => track.album.id === id)
+      .map(({ album: _, external_ids: __, ...track }) => track);
+    return {
+      ...this.albums.get(id),
+      tracks: { items: items.slice(0, PAGE_LIMIT), total: items.length },
+    };
+  }
+
   private playlistMeta({ meta, items }: FakePlaylist) {
     return { ...meta, items: { total: items.length } };
   }
@@ -387,7 +405,9 @@ export class FakeSpotify {
     const failure = this.failures.find(
       (entry) => entry.method === method && entry.path.test(path),
     );
-    if (failure) {
+    if (failure && failure.after > 0) {
+      failure.after -= 1;
+    } else if (failure) {
       failure.times -= 1;
       this.failures = this.failures.filter((entry) => entry.times > 0);
       return failure;
@@ -420,7 +440,7 @@ export class FakeSpotify {
             url,
             this.savedAlbums.map(({ added_at, id }) => ({
               added_at,
-              album: this.albums.get(id),
+              album: this.albumWithTracks(id),
             })),
           ),
         );
