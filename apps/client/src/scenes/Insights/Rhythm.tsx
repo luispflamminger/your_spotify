@@ -39,6 +39,27 @@ const addWeeks = (years: RhythmYear[]) =>
 
 const indexOfMax = (values: number[]) => values.indexOf(Math.max(...values));
 
+/**
+ * Compares an hour of the week with the average one. Its share of the whole
+ * week would say little: that is less than 1% for most of the 168 hours.
+ */
+export function describeHour(minutes: number, average: number) {
+  if (minutes === 0) {
+    return "no music";
+  }
+  const factor = minutes / average;
+  const comparison =
+    factor < 0.1
+      ? "far below your average hour"
+      : factor >= 0.95 && factor < 1.05
+        ? "like your average hour"
+        : `${formatFactor(factor)} times your average hour`;
+  return `${formatListening(minutes * MINUTE_MS)}, ${comparison}`;
+}
+
+const formatFactor = (factor: number) =>
+  factor >= 10 ? formatCount(Math.round(factor)) : factor.toFixed(1);
+
 function RhythmStory({ report }: { report: RhythmReport }) {
   const { years, streaks, seasons } = report;
   const [year, setYear] = useState<number>();
@@ -117,7 +138,7 @@ function RhythmStory({ report }: { report: RhythmReport }) {
                     return {
                       key: `${weekday}-${hour}`,
                       value: minutes,
-                      title: `${day} ${hour}:00: ${formatListening(minutes * MINUTE_MS)}, ${formatShare(minutes / (total || 1))}`,
+                      title: `${day} ${hour}:00: ${describeHour(minutes, total / week.length)}`,
                     };
                   }),
                 )}
