@@ -189,15 +189,18 @@ async function findMbidsByDeezer(artists: RadarArtist[]) {
 }
 
 /**
- * Looks up the IDs of watched artists, until `maxMs` is over. The next call
- * goes on with the rest. Returns how many are left.
+ * Looks up the IDs of watched artists, at most `maxArtists` and until `maxMs`
+ * is over. The next call goes on with the rest. Returns how many are done and
+ * how many are left.
  */
 export async function identifyArtists({
   now = new Date(),
   maxMs,
+  maxArtists = Infinity,
 }: {
   now?: Date;
   maxMs: number;
+  maxArtists?: number;
 }) {
   const end = Date.now() + maxMs;
   const watched = await getAllWatchedArtists();
@@ -207,7 +210,7 @@ export async function identifyArtists({
       entry,
     ]),
   );
-  const open = watched.filter(({ artistId }) => {
+  const due = watched.filter(({ artistId }) => {
     const { checkedAt, retryAt, deezerId } = identities.get(artistId) ?? {};
     if (retryAt && retryAt > now) {
       return false;
@@ -215,8 +218,9 @@ export async function identifyArtists({
     const wait = deezerId ? RECHECK_FOUND_MS : RECHECK_MISSED_MS;
     return !checkedAt || now.getTime() - checkedAt.getTime() >= wait;
   });
+  const open = due.slice(0, maxArtists);
   if (open.length === 0) {
-    return 0;
+    return { identified: 0, left: 0 };
   }
   const tryMusicBrainz = (find: () => Promise<void>) =>
     find().catch((e) =>
@@ -244,5 +248,5 @@ export async function identifyArtists({
     }
   }
   await tryMusicBrainz(() => findMbidsByDeezer(done));
-  return open.length - done.length - failed;
+  return { identified: done.length, left: due.length - done.length - failed };
 }

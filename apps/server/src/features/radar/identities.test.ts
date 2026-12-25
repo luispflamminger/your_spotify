@@ -27,7 +27,8 @@ beforeEach(async () => {
 afterEach(resetJobs);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const identify = (now: Date) => identifyArtists({ now, maxMs: 10_000 });
+const identify = (now: Date) =>
+  identifyArtists({ now, maxMs: 10_000 }).then(({ left }) => left);
 const getAsked = () => search.mock.calls.map(([name]) => name);
 
 test("one rejected artist stops neither the others nor the releases", async () => {
