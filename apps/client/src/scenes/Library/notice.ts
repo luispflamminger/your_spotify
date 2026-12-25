@@ -10,6 +10,7 @@ export interface Notice {
 
 const ERRORS = {
   permission: "Spotify did not allow it. Reconnect Spotify and try again.",
+  connection: "The connection to Spotify has ended. Connect again first.",
   "rate-limit": "Spotify is busy right now. Try again in a few minutes.",
   "read-only": "This server is set to never change Spotify.",
   unavailable: "Spotify did not answer as expected. Try again later.",

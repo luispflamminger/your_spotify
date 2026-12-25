@@ -16,6 +16,7 @@ export {
 export type { Concert } from "./concerts";
 export { refreshConcerts, registerRadarJobs } from "./jobs";
 export { testWebhook } from "./notifications";
+export { getReleasesProgress, isChoosingArtists } from "./progress";
 export {
   addReleaseToPlaylist,
   getEditablePlaylists,

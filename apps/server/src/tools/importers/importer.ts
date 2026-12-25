@@ -100,6 +100,7 @@ export async function runImporter<T extends ImporterStateType>(
     requestJob(DUPLICATES_JOB);
     requestJob(METADATA_JOB);
     requestJob("radar.artists");
+    requestJob("genres.collect");
   }
 }
 
@@ -123,14 +124,6 @@ async function startAndRunImport<T extends ImporterStateType>(
   const importerClass = importers[name];
   if (!importerClass) {
     logger.error(`${name} importer was not found`);
-    Metrics.importsTotal
-      .labels({ status: "failure", user: userId, type: name })
-      .inc();
-    onInitDone(false);
-    return false;
-  }
-  if (!user.accessToken || !user.refreshToken) {
-    logger.error(`User ${user.username} has no accessToken or no refreshToken`);
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();

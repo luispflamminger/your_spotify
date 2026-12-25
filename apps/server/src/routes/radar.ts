@@ -16,6 +16,8 @@ import {
   getNextConcerts,
   getPermissions,
   getReleasesPage,
+  getReleasesProgress,
+  isChoosingArtists,
   markEvent,
   markReleases,
   parseWebhookUrl,
@@ -41,7 +43,12 @@ const eventParams = z.object({ id: objectId });
 const artistParams = z.object({ id: z.string().min(1).max(200) });
 
 router.get("/concerts", logged, async (req, res) => {
-  res.status(200).send(await getConcertsPage(userIdOf(req)));
+  const userId = userIdOf(req);
+  const [page, choosingArtists] = await Promise.all([
+    getConcertsPage(userId),
+    isChoosingArtists(userId),
+  ]);
+  res.status(200).send({ ...page, choosingArtists });
 });
 
 const markSchema = z.object({ mark: z.enum(EVENT_MARKS).nullable() });
@@ -86,11 +93,13 @@ const releasesQuery = z.object({
 router.get("/releases", logged, async (req, res) => {
   const { days } = validate(req.query, releasesQuery);
   const userId = userIdOf(req);
-  const [page, permissions] = await Promise.all([
+  const [page, permissions, progress, choosingArtists] = await Promise.all([
     getReleasesPage(userId, { days }),
     getPermissions(userId),
+    getReleasesProgress(userId),
+    isChoosingArtists(userId),
   ]);
-  res.status(200).send({ ...page, ...permissions });
+  res.status(200).send({ ...page, ...permissions, progress, choosingArtists });
 });
 
 const seenSchema = z.object({
@@ -143,7 +152,12 @@ router.get("/teaser", logged, async (req, res) => {
 });
 
 router.get("/artists", logged, async (req, res) => {
-  res.status(200).send(await getArtistsPage(userIdOf(req)));
+  const userId = userIdOf(req);
+  const [page, choosingArtists] = await Promise.all([
+    getArtistsPage(userId),
+    isChoosingArtists(userId),
+  ]);
+  res.status(200).send({ ...page, choosingArtists });
 });
 
 const choiceSchema = z.object({ choice: z.enum(ARTIST_CHOICES).nullable() });

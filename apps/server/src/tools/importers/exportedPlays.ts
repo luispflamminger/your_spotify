@@ -3,6 +3,7 @@ import { readFile } from "fs/promises";
 import { z } from "zod";
 
 import { Infos, PlayPlatform } from "../../database/schemas/info";
+import { UNKNOWN_ALBUM } from "../../spotify/unknownNames";
 
 // One entry of the extended streaming history. The files of the years before
 // 2023 ("endsong") and the present ones ("Streaming_History_Audio") share
@@ -121,7 +122,7 @@ function toPlay(entry: ExportEntry): ExportedPlay | undefined {
     trackId,
     trackName,
     artistName,
-    albumName: entry.master_metadata_album_album_name || "Unknown album",
+    albumName: entry.master_metadata_album_album_name || UNKNOWN_ALBUM,
     playedAt,
     msPlayed: entry.ms_played,
     details,

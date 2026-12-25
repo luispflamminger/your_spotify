@@ -12,6 +12,7 @@ import { SpotifyAPI } from "./apis/spotifyApi";
 import { YourSpotifyError } from "./errors/error";
 import { logger } from "./logger";
 import { Metrics } from "./metrics";
+import { requireConnection } from "./oauth/connection";
 import {
   GlobalPreferencesRequest,
   LoggedRequest,
@@ -170,6 +171,17 @@ export const withHttpClient = async (
 
   const client = new SpotifyAPI(user._id.toString());
   (req as SpotifyRequest & LoggedRequest).client = client;
+  next();
+};
+
+/** Stops requests that need Spotify when the user must sign in again. */
+export const connected = async (
+  req: Request,
+  _: Response,
+  next: NextFunction,
+) => {
+  const { user } = req as LoggedRequest;
+  await requireConnection(user._id);
   next();
 };
 

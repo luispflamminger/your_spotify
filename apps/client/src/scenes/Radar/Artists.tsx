@@ -22,8 +22,10 @@ import {
   Segmented,
   SkeletonRows,
   TextField,
+  usePolling,
   useQuery,
 } from "../../ui";
+import { NoArtists } from "./NoArtists";
 import { RadarPage } from "./RadarPage";
 import { useMessage } from "./useMessage";
 
@@ -31,6 +33,7 @@ import s from "./settings.module.css";
 
 type View = "all" | ArtistChoice;
 const PAGE_SIZE = 50;
+const POLL_MS = 5000;
 
 interface ChoiceButtonsProps {
   artist: WatchedArtist;
@@ -70,6 +73,7 @@ export function Artists() {
     "radar-artists",
     radarApi.artists,
   );
+  usePolling(data?.artists.length === 0, refetch, POLL_MS);
   const [view, setView] = useState<View>("all");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -77,7 +81,8 @@ export function Artists() {
 
   const choose = async (artist: WatchedArtist, next: ArtistChoice | null) => {
     const change = (choice: ArtistChoice | undefined) =>
-      setData(({ artists }) => ({
+      setData(({ artists, ...page }) => ({
+        ...page,
         artists: artists.map((entry) =>
           entry.id === artist.id ? { ...entry, choice } : entry,
         ),
@@ -99,6 +104,14 @@ export function Artists() {
         ) : (
           <SkeletonRows count={8} />
         )}
+      </RadarPage>
+    );
+  }
+
+  if (data.artists.length === 0) {
+    return (
+      <RadarPage>
+        <NoArtists choosing={data.choosingArtists} />
       </RadarPage>
     );
   }
@@ -136,9 +149,7 @@ export function Artists() {
         </div>
         {found.length === 0 ? (
           <EmptyState icon={<PersonSearchOutlined />} title="No artists here">
-            {data.artists.length === 0
-              ? "Listen for some hours, or follow artists in Spotify. The list changes once a day."
-              : "No artist fits your search and filter."}
+            No artist fits your search and filter.
           </EmptyState>
         ) : (
           <EntityList>

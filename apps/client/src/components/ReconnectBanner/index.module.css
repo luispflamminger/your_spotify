@@ -25,3 +25,8 @@
   font-size: var(--text-sm);
   text-wrap: pretty;
 }
+
+/* Above the title of the page, with the same edges. */
+.everywhere {
+  padding: var(--space-3) var(--gutter);
+}

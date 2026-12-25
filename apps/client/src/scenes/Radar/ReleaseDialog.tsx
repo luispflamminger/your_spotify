@@ -30,6 +30,8 @@ import s from "./releases.module.css";
 const REASONS: Record<string, string> = {
   NOT_AT_SPOTIFY: "This release was not found at Spotify",
   MISSING_PERMISSION: "Sign in to Spotify again in the settings to allow this",
+  SPOTIFY_CONNECTION_LOST:
+    "The connection to Spotify has ended. Connect again first",
   READ_ONLY: "This server cannot change your Spotify account",
   BUSY: "Spotify does not answer now. Try again later",
   NO_PLAYLIST: "You cannot add songs to this playlist",

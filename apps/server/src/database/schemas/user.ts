@@ -10,6 +10,12 @@ export interface User {
   expiresIn: number;
   accessToken: string | null;
   refreshToken: string | null;
+  /** The last sign-in at Spotify. Unset if an older version stored it. */
+  authorizedAt?: Date;
+  /** Without `authorizedAt`: the sign-in was on this day or before it. */
+  authorizedBefore?: Date;
+  /** Spotify has ended the connection. A new sign-in removes this. */
+  connectionLostAt?: Date;
   /** Permissions of the last Spotify sign-in. Empty for old sign-ins. */
   scopes: string[];
   lastTimestamp: number;
@@ -42,6 +48,9 @@ export const UserSchema = new Schema<User>(
     expiresIn: { type: Number, default: 0 },
     accessToken: { type: String, default: null },
     refreshToken: { type: String, default: null },
+    authorizedAt: Date,
+    authorizedBefore: Date,
+    connectionLostAt: Date,
     scopes: { type: [String], default: [] },
     lastTimestamp: { type: Number, default: 0 },
     tracks: {

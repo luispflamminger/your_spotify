@@ -1,14 +1,14 @@
+import { isUnknownName } from "../../spotify/unknownNames";
 import { removeDiacritics } from "../../tools/misc";
-import { TrackInfo } from "./queries";
+import { ArtistName, TrackInfo } from "./queries";
 
 /**
  * The same recording has several track IDs at Spotify: on the single, on the
  * album, on the deluxe edition and on compilations.
  */
 
-type Recording = Pick<TrackInfo, "id" | "name" | "durationMs" | "isrc"> & {
-  artists: { name: string }[];
-};
+type NamedTrack = Pick<TrackInfo, "id" | "name" | "artists">;
+type Recording = NamedTrack & Pick<TrackInfo, "durationMs" | "isrc">;
 
 /** Longest difference between two masters of one recording. */
 const MAX_DURATION_DIFFERENCE_MS = 3000;
@@ -60,16 +60,22 @@ export const simplify = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** Equal for all releases of a song by the same main artist. */
-export const songKey = (track: Pick<Recording, "name" | "artists">) =>
-  `${simplify(track.artists[0]?.name ?? "")}|${normaliseTitle(track.name)}`;
+/** An artist without a name is only equal to itself. */
+export const artistKey = ({ id, name }: ArtistName) =>
+  isUnknownName(name) ? id : simplify(name);
+
+/**
+ * Equal for all releases of a song by the same main artist. Songs without a
+ * name are only equal to themselves.
+ */
+export const songKey = ({ id, name, artists: [artist] }: NamedTrack) =>
+  isUnknownName(name)
+    ? id
+    : `${artist ? artistKey(artist) : ""}|${normaliseTitle(name)}`;
 
 /** A version with a guest is another recording than the one without. */
 const artistsKey = ({ artists }: Recording) =>
-  artists
-    .map(({ name }) => simplify(name))
-    .sort()
-    .join("|");
+  artists.map(artistKey).sort().join("|");
 
 /** Finds the tracks that are the same recording. Groups have two or more. */
 export function groupSameRecordings<T extends Recording>(tracks: T[]) {

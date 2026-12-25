@@ -175,7 +175,11 @@ export const SmartPlaylistSchema = new Schema<SmartPlaylist>(
     spotifyId: String,
     managed: [String],
     pending: {
-      type: new Schema({ add: [String], remove: [String] }, { _id: false }),
+      type: new Schema(
+        { add: [String], remove: [String] },
+        // Nothing calls the `remove` method of this part of a document.
+        { _id: false, suppressReservedKeysWarning: true },
+      ),
     },
     excluded: [String],
     detachedAt: Date,

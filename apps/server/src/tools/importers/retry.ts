@@ -1,4 +1,5 @@
 import { HttpError, NetworkError } from "../apis/queueHttpClient";
+import { YourSpotifyError } from "../errors/error";
 import { logger } from "../logger";
 import { wait } from "../misc";
 
@@ -15,7 +16,8 @@ const MAX_SERVER_ERROR_WAIT_MS = 24 * 60 * 60 * 1000;
  * Sends a Spotify request of an import. An import can run for months, so it
  * must survive an outage: it waits without a limit while Spotify cannot be
  * reached, and up to one day while Spotify answers with server errors. Any
- * other error is thrown after 10 failures.
+ * other error is thrown after 10 failures, and the end of the connection to
+ * Spotify at once.
  */
 export async function retryImportRequest<T>(
   request: () => Promise<T>,
@@ -30,6 +32,10 @@ export async function retryImportRequest<T>(
     try {
       return await request();
     } catch (e) {
+      if (e instanceof YourSpotifyError) {
+        // An error of this app and not of the connection stays the same.
+        throw e;
+      }
       const isServerError = e instanceof HttpError && e.status >= 500;
       const isOutage =
         e instanceof NetworkError ||

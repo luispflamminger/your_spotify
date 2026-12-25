@@ -3,10 +3,12 @@ import {
   PlaceOutlined,
   VpnKeyOutlined,
 } from "@mui/icons-material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
+import { StepProgress } from "../../components/JobProgress";
 import { ConcertsPage, Place, radarApi } from "../../services/apis/radar";
-import { Button, EmptyState, LinkButton } from "../../ui";
+import { Button, EmptyState, LinkButton, usePolling } from "../../ui";
+import { NoArtists } from "./NoArtists";
 import { PlaceDialog } from "./PlaceDialog";
 import { useMessage } from "./useMessage";
 
@@ -43,21 +45,6 @@ function ChoosePlace({ onChosen }: { onChosen: () => void }) {
   );
 }
 
-/** The first search needs some seconds, or a minute for a very large city. */
-function Searching({ city, onCheck }: { city: string; onCheck: () => void }) {
-  useEffect(() => {
-    const timer = setInterval(onCheck, POLL_MS);
-    return () => clearInterval(timer);
-  }, [onCheck]);
-  return (
-    <EmptyState
-      icon={<EventOutlined />}
-      title={`Looking for concerts near ${city}`}>
-      This takes up to a minute the first time.
-    </EmptyState>
-  );
-}
-
 interface NoConcertsProps {
   page: ConcertsPage;
   refetch: () => void;
@@ -65,7 +52,14 @@ interface NoConcertsProps {
 
 /** Says why there are no concerts, and what to do about it. */
 export function NoConcerts({ page, refetch }: NoConcertsProps) {
-  const { source, place } = page;
+  const { source, place, choosingArtists } = page;
+  const searching =
+    !source.checkedAt && !source.failingSince && !source.limitReached;
+  usePolling(
+    source.enabled && place !== undefined && (choosingArtists || searching),
+    refetch,
+    POLL_MS,
+  );
   if (!source.enabled) {
     return (
       <EmptyState
@@ -83,8 +77,20 @@ export function NoConcerts({ page, refetch }: NoConcertsProps) {
   if (!place) {
     return <ChoosePlace onChosen={refetch} />;
   }
-  if (!source.checkedAt && !source.failingSince && !source.limitReached) {
-    return <Searching city={place.city} onCheck={refetch} />;
+  if (choosingArtists) {
+    return <NoArtists choosing />;
+  }
+  if (searching) {
+    return (
+      <EmptyState
+        icon={<EventOutlined />}
+        title={`Looking for concerts near ${place.city}`}
+        action={
+          <StepProgress label="Searching" detail="usually less than a minute" />
+        }>
+        Concerts appear here by themselves. Later, Radar looks once a day.
+      </EmptyState>
+    );
   }
   return (
     <EmptyState

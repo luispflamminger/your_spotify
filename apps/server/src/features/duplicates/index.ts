@@ -9,6 +9,7 @@ import {
 } from "../../database/Models";
 import { Infos } from "../../database/schemas/info";
 import { registerJob } from "../../jobs/scheduler";
+import { isUnknownName } from "../../spotify/unknownNames";
 import { longWriteDbLock } from "../../tools/lock";
 import { Candidate, findMainIds, normaliseName } from "./groups";
 
@@ -128,7 +129,7 @@ async function findSongs(played: Played[]) {
   const mains = new Set(played.map(({ max }) => max));
   const songs = played.flatMap(({ _id, plays }): Song[] => {
     const track = byId.get(_id);
-    return track?.name && track.artists[0]
+    return track && !isUnknownName(track.name) && track.artists[0]
       ? [
           {
             id: _id,
@@ -163,13 +164,15 @@ async function findAlbums(
   const byId = new Map(albums.map((album) => [album.id, album]));
   const songs = new Map<string, Set<string>>();
   for (const { album, name } of tracks) {
-    const names = songs.get(album) ?? new Set();
-    songs.set(album, names.add(normaliseName(name ?? "")));
+    if (!isUnknownName(name)) {
+      const names = songs.get(album) ?? new Set();
+      songs.set(album, names.add(normaliseName(name)));
+    }
   }
   const mains = new Set(played.map(({ max }) => max));
   const candidates = played.flatMap(({ _id, plays }): Album[] => {
     const album = byId.get(_id);
-    return album?.name && album.artists[0]
+    return album && !isUnknownName(album.name) && album.artists[0]
       ? [
           {
             id: _id,

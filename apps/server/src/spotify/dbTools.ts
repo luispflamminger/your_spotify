@@ -16,11 +16,7 @@ import {
 import { Album } from "../database/schemas/album";
 import { Artist } from "../database/schemas/artist";
 import { Infos } from "../database/schemas/info";
-import {
-  RecentlyPlayedTrack,
-  SpotifyTrack,
-  Track,
-} from "../database/schemas/track";
+import { RecentlyPlayedTrack, SpotifyTrack } from "../database/schemas/track";
 import { SpotifyAPI, SpotifyRequestConfig } from "../tools/apis/spotifyApi";
 import { getArtistFromOEmbed } from "../tools/apis/spotifyOEmbed";
 import { longWriteDbLock } from "../tools/lock";
@@ -29,31 +25,22 @@ import { Metrics } from "../tools/metrics";
 import { minOfArray, uniqBy } from "../tools/misc";
 import { compact } from "../tools/utils";
 import {
+  albumFromSpotify,
   artistFromSpotify,
-  isCatalogTrack,
-  storeCatalogTracks,
-  trackFromSpotify,
+  storePlayedTracks,
   upsertCatalogFromSpotifyTracks,
 } from "./catalog";
 
-export const getTracks = async (
+/** Gets tracks by ID from Spotify and stores them. The caller has the lock. */
+export async function addMissingTracks(
   userId: string,
   ids: string[],
   config?: SpotifyRequestConfig,
-) => {
+) {
   const client = new SpotifyAPI(userId);
-  const spotifyTracks = compact(await client.getTracks(ids, config));
-
-  const tracks = spotifyTracks.map<Track>((track) => {
-    logger.info(
-      `Storing non existing track ${track.name} by ${track.artists[0]?.name}`,
-    );
-    return trackFromSpotify(track);
-  });
-  Metrics.ingestedTracksTotal.inc({ user: userId }, tracks.length);
-
-  return tracks;
-};
+  const tracks = compact(await client.getTracks(ids, config));
+  countAdded(userId, await storePlayedTracks(tracks));
+}
 
 export const getAlbums = async (
   userId: string,
@@ -64,11 +51,8 @@ export const getAlbums = async (
   const spotifyAlbums = compact(await client.getAlbums(ids, config));
 
   const albums: Album[] = spotifyAlbums.map((alb) => {
-    logger.info(
-      `Storing non existing album ${alb.name} by ${alb.artists[0]?.name}`,
-    );
-
-    return { ...alb, artists: alb.artists.map((art) => art.id) };
+    logger.info(`Storing non existing album ${alb.name}`);
+    return albumFromSpotify(alb);
   });
   Metrics.ingestedAlbumsTotal.inc({ user: userId }, albums.length);
 
@@ -113,21 +97,13 @@ export const getArtists = async (
   return artists;
 };
 
-export async function storeTrackAlbumArtist({
-  tracks,
+export async function storeAlbumsAndArtists({
   albums,
   artists,
 }: {
-  tracks?: Track[];
   albums?: Album[];
   artists?: Artist[];
 }) {
-  if (tracks) {
-    await insertNew(
-      TrackModel,
-      uniqBy(tracks, (item) => item.id),
-    );
-  }
   if (albums) {
     await insertNew(
       AlbumModel,
@@ -157,10 +133,15 @@ export async function storeIterationOfLoop(
   items: RecentlyPlayedTrack[],
 ) {
   return longWriteDbLock.run(async () => {
-    const added = await storeCatalogTracks(
-      items.map((item) => item.track).filter(isCatalogTrack),
-    );
+    const added = await storePlayedTracks(items.map((item) => item.track));
     countAdded(userId, added);
+    // Take the album and the artists from there: Spotify leaves them out for
+    // some removed tracks.
+    const tracks = await TrackModel.find(
+      { id: { $in: items.map((item) => item.track.id) } },
+      { _id: 0, id: 1, album: 1, artists: 1 },
+    ).lean();
+    const trackById = new Map(tracks.map((track) => [track.id, track]));
 
     // Read it now: storing the tracks can add an artist to the blacklist.
     const user = await UserModel.findById(userId, {
@@ -169,7 +150,8 @@ export async function storeIterationOfLoop(
     const blacklist = new Set(user?.settings.blacklistedArtists);
     const infos: Omit<Infos, "owner">[] = [];
     for (const { track, played_at } of items) {
-      const [primaryArtist] = track.artists;
+      const { album, artists } = trackById.get(track.id)!;
+      const primaryArtistId = artists[0]!;
       const date = new Date(played_at);
       const stored = await getCloseTrackId(
         userId,
@@ -177,17 +159,17 @@ export async function storeIterationOfLoop(
         date,
         SAME_PLAY_SECONDS,
       );
-      if (!primaryArtist || stored.length > 0) {
+      if (stored.length > 0) {
         continue;
       }
       infos.push({
         played_at: date,
-        durationMs: track.duration_ms,
-        albumId: track.album.id,
-        primaryArtistId: primaryArtist.id,
-        artistIds: track.artists.map((artist) => artist.id),
+        durationMs: track.duration_ms ?? 0,
+        albumId: album,
+        primaryArtistId,
+        artistIds: artists,
         id: track.id,
-        ...(blacklist.has(primaryArtist.id) ? { blacklistedBy: "artist" } : {}),
+        ...(blacklist.has(primaryArtistId) ? { blacklistedBy: "artist" } : {}),
       });
     }
     await addPlays(userId, infos);

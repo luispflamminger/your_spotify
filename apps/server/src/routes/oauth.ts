@@ -2,12 +2,7 @@ import { Request, Response, Router } from "express";
 import { sign } from "jsonwebtoken";
 import { z } from "zod";
 
-import {
-  createUser,
-  getUserCount,
-  getUserFromField,
-  storeInUser,
-} from "../database";
+import { createUser, getUserCount, getUserFromField } from "../database";
 import { getPrivateData } from "../database/queries/privateData";
 import { getMissingScopes } from "../features/library/status";
 import { requestJob } from "../jobs/scheduler";
@@ -20,6 +15,7 @@ import {
   withGlobalPreferences,
   withHttpClient,
 } from "../tools/middleware";
+import { SpotifyConnectionError, storeSignIn } from "../tools/oauth/connection";
 import { spotifyProvider } from "../tools/oauth/Provider";
 import { GlobalPreferencesRequest, SpotifyRequest } from "../tools/types";
 
@@ -102,8 +98,11 @@ router.get("/spotify/callback", withGlobalPreferences, async (req, res) => {
     }
     const userId = user._id.toString();
     const missedScopes = (await getMissingScopes(userId)).length > 0;
-    await storeInUser("_id", user._id, infos);
-    if (missedScopes && (await getMissingScopes(userId)).length === 0) {
+    await storeSignIn(user._id, infos);
+    if (
+      (missedScopes || user.connectionLostAt) &&
+      (await getMissingScopes(userId)).length === 0
+    ) {
       requestJob("library-sync");
     }
     const privateData = await getPrivateData();
@@ -131,6 +130,9 @@ router.get("/spotify/me", logged, withHttpClient, async (req, res) => {
     const me = await client.me();
     res.status(200).send(me);
   } catch (e) {
+    if (e instanceof SpotifyConnectionError) {
+      throw e;
+    }
     logger.error(e);
     res.status(500).send({ code: "SPOTIFY_ERROR" });
   }

@@ -7,6 +7,12 @@ import {
 import { PlayPlatform } from "../../database/schemas/info";
 import { SpotifyImage } from "../../database/schemas/types";
 import { User } from "../../database/schemas/user";
+import {
+  isUnknownName,
+  UNKNOWN_ALBUM,
+  UNKNOWN_ARTIST,
+  UNKNOWN_SONG,
+} from "../../spotify/unknownNames";
 import { getWithDefault } from "../../tools/env";
 import { DAY_MS, Zone } from "./time";
 
@@ -148,14 +154,17 @@ async function readHistory(user: User): Promise<History> {
   ]);
 
   const tracks = new Map<string, TrackInfo>(
-    trackList.map(({ id, name, album }) => [id, { id, name, album }]),
+    trackList.map(({ id, name, album }) => [
+      id,
+      { id, name: name || UNKNOWN_SONG, album },
+    ]),
   );
   const albums = new Map<string, AlbumInfo>(
     albumList.map((album) => [
       album.id,
       {
         id: album.id,
-        name: album.name,
+        name: album.name || UNKNOWN_ALBUM,
         images: album.images ?? [],
         artist: album.artists?.[0],
         ...parseRelease(album.release_date, album.release_date_precision),
@@ -165,7 +174,7 @@ async function readHistory(user: User): Promise<History> {
   const artists = new Map<string, NamedInfo>(
     artistList.map(({ id, name, images }) => [
       id,
-      { id, name, images: images ?? [] },
+      { id, name: name || UNKNOWN_ARTIST, images: images ?? [] },
     ]),
   );
 
@@ -179,7 +188,9 @@ async function readHistory(user: User): Promise<History> {
     }
     let song = songs.get(id);
     if (!song) {
-      song = songKey(track.name, info.primaryArtistId);
+      song = isUnknownName(track.name)
+        ? track.id
+        : songKey(track.name, info.primaryArtistId);
       songs.set(id, song);
     }
     const at = info.played_at.getTime();

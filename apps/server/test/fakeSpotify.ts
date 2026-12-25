@@ -53,6 +53,12 @@ export class FakeSpotify {
   followed: string[] = [];
   playlists = new Map<string, FakePlaylist>();
   recentlyPlayed: { played_at: string; id: string }[] = [];
+  /** The next refresh token that a refresh or a sign-in gives. */
+  refreshToken: string | undefined = "fake-refresh-token";
+  /** Makes each refresh fail, for example with "invalid_grant". */
+  refreshError: { status: number; error: string } | undefined;
+  /** The grant types of all token requests, oldest first. */
+  tokenRequests: string[] = [];
   /** All requests except token requests, oldest first. */
   calls: LoggedCall[] = [];
 
@@ -72,6 +78,9 @@ export class FakeSpotify {
     this.recentlyPlayed = [];
     this.calls = [];
     this.failures = [];
+    this.refreshToken = "fake-refresh-token";
+    this.refreshError = undefined;
+    this.tokenRequests = [];
   }
 
   // ---- Test data ----
@@ -134,6 +143,33 @@ export class FakeSpotify {
     };
     this.tracks.set(id, track);
     return track;
+  }
+
+  /**
+   * Songs that Spotify has removed, as it returns them in the library, in
+   * playlists and in the recently played songs: with an ID, but without most
+   * of what a page shows.
+   */
+  removedTracks() {
+    const artist = this.artist("", { id: pad("arRemoved"), name: null });
+    const album = this.album("", [artist], {
+      id: pad("alRemoved"),
+      name: null,
+    });
+    const removed = (id: string, overrides: Record<string, any>) =>
+      this.track("", album, { id: pad(id), name: null, ...overrides });
+    return [
+      removed("trNoName", {}),
+      removed("trEmptyName", { name: "", artists: [] }),
+      removed("trNoArtists", { artists: [], album: { ...album, artists: [] } }),
+      removed("trNoAlbum", { album: null }),
+      removed("trNothing", {
+        album: null,
+        artists: null,
+        duration_ms: undefined,
+        external_ids: undefined,
+      }),
+    ];
   }
 
   like(track: any, addedAt = new Date().toISOString()) {
@@ -329,7 +365,7 @@ export class FakeSpotify {
   /** Lists of saved albums give the first tracks of each album too. */
   private albumWithTracks(id: string) {
     const items = [...this.tracks.values()]
-      .filter((track) => track.album.id === id)
+      .filter((track) => track.album?.id === id)
       .map(({ album: _, external_ids: __, ...track }) => track);
     return {
       ...this.albums.get(id),
@@ -386,11 +422,17 @@ export class FakeSpotify {
     body: any,
   ): { status: number; body?: unknown; headers?: object } {
     if (url.pathname === "/api/token") {
+      const grantType = url.searchParams.get("grant_type") ?? "";
+      this.tokenRequests.push(grantType);
+      if (this.refreshError && grantType === "refresh_token") {
+        const { status, error } = this.refreshError;
+        return { status, body: { error, error_description: "Injected" } };
+      }
       return {
         status: 200,
         body: {
           access_token: "fake-access-token",
-          refresh_token: "fake-refresh-token",
+          refresh_token: this.refreshToken,
           expires_in: 3600,
           token_type: "Bearer",
           scope: "user-library-read user-library-modify",
@@ -569,7 +611,7 @@ export class FakeSpotify {
       return ok(
         this.page(
           url,
-          [...this.tracks.values()].filter((track) => track.album.id === id),
+          [...this.tracks.values()].filter((track) => track.album?.id === id),
         ),
       );
     }

@@ -15,8 +15,9 @@ import { chromium } from "playwright";
 import { GUEST_TOKEN, OWNER_ID, seed } from "./seed.mjs";
 
 const MONGO = process.env.MONGO_TEST_ENDPOINT ?? "mongodb://127.0.0.1:27117";
-const DATABASE = "ys_e2e";
 const PORT = Number(process.env.E2E_PORT ?? 4680);
+// Runs at the same time need their own port, and then have their own database.
+const DATABASE = `ys_e2e_${PORT}`;
 const BASE = `http://localhost:${PORT}`;
 
 // Another program on this port would be tested instead of the app.

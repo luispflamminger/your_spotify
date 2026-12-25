@@ -5,6 +5,7 @@ import {
   TrackModel,
 } from "../../database/Models";
 import { RadarArtist, RadarIdentity } from "../../database/schemas/radar";
+import { HAS_NAME } from "../../spotify/unknownNames";
 import {
   DeezerArtistDetails,
   searchDeezerArtists,
@@ -55,7 +56,7 @@ const save = (artistId: string, name: string, found: Partial<RadarIdentity>) =>
 /** Titles by the artist, to recognise the right one of several namesakes. */
 async function getTitles(artistIds: string[]) {
   const tracks = await TrackModel.aggregate<{ name: string }>([
-    { $match: { artists: { $in: artistIds } } },
+    { $match: { artists: { $in: artistIds }, name: HAS_NAME } },
     { $match: { $expr: { $in: [{ $first: "$artists" }, artistIds] } } },
     {
       $lookup: {
@@ -132,15 +133,18 @@ async function identify(artist: RadarArtist, now: Date) {
 }
 
 /**
- * Looks up watched artists at Deezer, until `maxMs` is over. The next call
- * goes on with the rest. Returns how many are left.
+ * Looks up watched artists at Deezer, at most `maxArtists` and until `maxMs`
+ * is over. The next call goes on with the rest. Returns how many are done and
+ * how many are left.
  */
 export async function identifyArtists({
   now = new Date(),
   maxMs,
+  maxArtists = Infinity,
 }: {
   now?: Date;
   maxMs: number;
+  maxArtists?: number;
 }) {
   const end = Date.now() + maxMs;
   const watched = await getAllWatchedArtists();
@@ -150,7 +154,7 @@ export async function identifyArtists({
       entry,
     ]),
   );
-  const open = watched.filter(({ artistId }) => {
+  const due = watched.filter(({ artistId }) => {
     const { checkedAt, retryAt, deezerId } = identities.get(artistId) ?? {};
     if (retryAt && retryAt > now) {
       return false;
@@ -158,8 +162,9 @@ export async function identifyArtists({
     const wait = deezerId ? RECHECK_FOUND_MS : RECHECK_MISSED_MS;
     return !checkedAt || now.getTime() - checkedAt.getTime() >= wait;
   });
+  const open = due.slice(0, maxArtists);
   if (open.length === 0) {
-    return 0;
+    return { identified: 0, left: 0 };
   }
   let done = 0;
   let failed = 0;
@@ -181,5 +186,5 @@ export async function identifyArtists({
       failuresInARow += 1;
     }
   }
-  return open.length - done - failed;
+  return { identified: done, left: due.length - done - failed };
 }

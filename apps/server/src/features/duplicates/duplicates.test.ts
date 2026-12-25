@@ -18,6 +18,7 @@ import {
 import { getSameIds } from "../../database/queries/duplicates";
 import { ItemType } from "../../database/queries/stats";
 import { mergeAlbums } from "../../spotify/catalogMerge";
+import { UNKNOWN_ALBUM, UNKNOWN_SONG } from "../../spotify/unknownNames";
 import { getDay } from "../insights";
 import { getContext } from "../playlists/context";
 
@@ -312,4 +313,18 @@ test("playlists and Insights count the plays of all releases", async () => {
   expect(new Set(day.plays.map(({ songId }) => songId))).toEqual(
     new Set(["first", "rival"]),
   );
+});
+
+test("songs and albums without a known name stay apart", async () => {
+  await AlbumModel.create([
+    album("lp", UNKNOWN_ALBUM),
+    album("cd", UNKNOWN_ALBUM),
+  ]);
+  await TrackModel.create([
+    track("first", UNKNOWN_SONG, "lp"),
+    track("second", UNKNOWN_SONG, "cd"),
+  ]);
+  await play("first", "lp", 2);
+  await play("second", "cd", 1);
+  expect(await updateDuplicates()).toContain(" 0 changes");
 });

@@ -1,5 +1,5 @@
 import { spotifyHttpClientFactory } from "../apis/queuedHttpClient.providers";
-import { QueuedHttpClient } from "../apis/queueHttpClient";
+import { HttpError, QueuedHttpClient } from "../apis/queueHttpClient";
 import { generateRandomString } from "../crypto";
 import { getWithDefault } from "../env";
 import { credentials } from "./credentials";
@@ -8,6 +8,20 @@ const ACCOUNTS_URL = getWithDefault(
   "SPOTIFY_ACCOUNTS_URL",
   "https://accounts.spotify.com",
 );
+
+/** The user must sign in again: the refresh token has expired or is revoked. */
+export class InvalidGrantError extends Error {}
+
+function isInvalidGrant(e: unknown) {
+  if (!(e instanceof HttpError) || e.status !== 400) {
+    return false;
+  }
+  try {
+    return JSON.parse(e.body)?.error === "invalid_grant";
+  } catch {
+    return false;
+  }
+}
 
 export interface Provider {
   getRedirect(): Promise<{ url: string; state: string }>;
@@ -20,9 +34,10 @@ export interface Provider {
     expiresIn: number;
     scopes: string[];
   }>;
+  /** Throws an InvalidGrantError if Spotify does not accept the token. */
   refresh(
     refreshToken: string,
-  ): Promise<{ accessToken: string; expiresIn: number }>;
+  ): Promise<{ accessToken: string; refreshToken?: string; expiresIn: number }>;
   getHttpClient(
     accessToken: string,
     getAccessToken?: () => Promise<string>,
@@ -76,18 +91,26 @@ export class Spotify implements Provider {
   }
 
   async refresh(refresh: string) {
-    const { data } = await this.client.post(`${ACCOUNTS_URL}/api/token`, {
-      params: { grant_type: "refresh_token", refresh_token: refresh },
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Authorization: `Basic ${Buffer.from(
-          `${this.clientId}:${this.clientSecret}`,
-        ).toString("base64")}`,
-      },
-    });
+    const { data } = await this.client
+      .post(`${ACCOUNTS_URL}/api/token`, {
+        params: { grant_type: "refresh_token", refresh_token: refresh },
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Authorization: `Basic ${Buffer.from(
+            `${this.clientId}:${this.clientSecret}`,
+          ).toString("base64")}`,
+        },
+      })
+      .catch((e) => {
+        throw isInvalidGrant(e) ? new InvalidGrantError() : e;
+      });
 
     return {
       accessToken: data.access_token as string,
+      // Only when Spotify replaces the token. The old one does not work then.
+      ...(data.refresh_token
+        ? { refreshToken: data.refresh_token as string }
+        : {}),
       expiresIn: Date.now() + data.expires_in * 1000,
     };
   }

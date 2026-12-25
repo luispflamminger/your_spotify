@@ -19,6 +19,7 @@ import { MAX_LIBRARY_URIS, SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { logger } from "../../tools/logger";
 import { chunk, uniqBy } from "../../tools/misc";
+import { SpotifyConnectionError } from "../../tools/oauth/connection";
 import {
   addActivity,
   getUndoData,
@@ -43,6 +44,7 @@ export interface LibraryChange {
 /** Why a part of a change did not happen. */
 export type ChangeError =
   | "permission"
+  | "connection"
   | "rate-limit"
   | "read-only"
   | "unavailable";
@@ -85,6 +87,9 @@ function inOrder<T>(userId: string, work: () => Promise<T>) {
 function toChangeError(e: unknown): ChangeError {
   if (e instanceof ReadOnlyError) {
     return "read-only";
+  }
+  if (e instanceof SpotifyConnectionError) {
+    return "connection";
   }
   if (e instanceof HttpError && e.status === 429) {
     return "rate-limit";

@@ -3,13 +3,9 @@ import { AlbumModel, ArtistModel, TrackModel } from "../../database/Models";
 import { Album } from "../../database/schemas/album";
 import { Artist } from "../../database/schemas/artist";
 import { Track } from "../../database/schemas/track";
-import {
-  albumSearchUrl,
-  artistSearchUrl,
-  localAlbumId,
-  localArtistId,
-} from "../../spotify/localIds";
+import { localAlbumId, localArtistId } from "../../spotify/localIds";
 import { NameIndex, loadNameIndex } from "../../spotify/nameIndex";
+import { provisionalAlbum, provisionalArtist } from "../../spotify/provisional";
 import { longWriteDbLock } from "../lock";
 import { chunk } from "../misc";
 import { ExportedPlay } from "./exportedPlays";
@@ -143,37 +139,7 @@ function findOrCreate(
   return { albumId: newAlbumId, artistId };
 }
 
-// The provisional documents lack the fields that the history does not have.
-
-const provisionalArtist = (id: string, name: string) =>
-  ({
-    id,
-    name,
-    type: "artist",
-    genres: [],
-    images: [],
-    external_urls: { spotify: artistSearchUrl(name) },
-    provisional: true,
-  }) as unknown as Artist;
-
-const provisionalAlbum = (
-  id: string,
-  name: string,
-  artistName: string,
-  artistId: string,
-) =>
-  ({
-    id,
-    name,
-    type: "album",
-    artists: [artistId],
-    genres: [],
-    images: [],
-    copyrights: [],
-    external_urls: { spotify: albumSearchUrl(artistName, name) },
-    provisional: true,
-  }) as unknown as Album;
-
+// Lacks the fields that the history does not have.
 const provisionalTrack = (
   id: string,
   track: ExportedTrack,

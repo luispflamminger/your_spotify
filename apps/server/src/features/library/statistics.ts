@@ -194,9 +194,7 @@ export async function getPlaylistsHealth(userId: string) {
   const songsOf = new Map(
     known.map((playlist) => [
       playlist.id,
-      new Set(
-        playlist.items!.flatMap(({ id }) => songById.get(id)?.song ?? []),
-      ),
+      new Set(playlist.items!.map(({ id }) => songById.get(id)?.song ?? id)),
     ]),
   );
   return {

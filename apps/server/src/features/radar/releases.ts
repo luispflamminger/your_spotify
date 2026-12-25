@@ -360,9 +360,6 @@ export async function getReleasesPage(
       identities,
       today,
     ),
-    /** Artists whose releases can be found, and those checked already. */
-    artists: watched.length,
-    checked: checks.length,
     checkedAt: checks.length > 0 ? new Date(Math.max(...checks)) : undefined,
   };
 }

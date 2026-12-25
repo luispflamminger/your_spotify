@@ -2,10 +2,8 @@ import { AutoAwesome, Tune } from "@mui/icons-material";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { ReconnectBanner } from "../../components/ReconnectBanner";
-import { libraryApi } from "../../services/apis/library";
 import { playlistsApi } from "../../services/apis/playlists";
 import {
-  EmptyState,
   ErrorState,
   LinkButton,
   Page,
@@ -13,6 +11,8 @@ import {
   TabLinks,
   useQuery,
 } from "../../ui";
+import { FirstSync } from "../Library/FirstSync";
+import { useLibraryStatus } from "../Library/useLibraryStatus";
 import { Inbox } from "./Inbox/Inbox";
 import { Learning } from "./Learning/Learning";
 import { MixBuilder } from "./MixBuilder/MixBuilder";
@@ -67,10 +67,7 @@ function Tabs() {
 }
 
 export default function Playlists() {
-  const { data, error, refetch } = useQuery(
-    "library-status",
-    libraryApi.status,
-  );
+  const { data, error, refetch, sync } = useLibraryStatus();
   if (data?.ready && !data.needsReconnect) {
     return (
       <Routes>
@@ -90,12 +87,7 @@ export default function Playlists() {
           once more to grant them.
         </ReconnectBanner>
       ) : data ? (
-        <EmptyState
-          title="Your library comes first"
-          action={<LinkButton to="/library">Open the library</LinkButton>}>
-          The app makes playlists from your liked songs. It has not read them
-          completely yet.
-        </EmptyState>
+        <FirstSync status={data} onStart={sync} />
       ) : error ? (
         <ErrorState what="your playlists" onRetry={refetch} />
       ) : (

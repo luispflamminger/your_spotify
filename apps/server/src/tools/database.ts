@@ -16,10 +16,10 @@ import {
   getInfosWithoutTracks,
 } from "../database/queries/tools";
 import {
+  addMissingTracks,
   getAlbums,
   getArtists,
-  getTracks,
-  storeTrackAlbumArtist,
+  storeAlbumsAndArtists,
 } from "../spotify/dbTools";
 import { isLocalId } from "../spotify/localIds";
 import { getWithDefault } from "./env";
@@ -73,11 +73,10 @@ export class Database {
       try {
         // Do not wait for the Spotify quota here: this runs before the
         // server starts. The next start tries again.
-        const tracks = await getTracks(user._id.toString(), trackIds, {
+        await addMissingTracks(user._id.toString(), trackIds, {
           retry429MaxAttempts: 0,
           waitForQuota: false,
         });
-        await storeTrackAlbumArtist({ tracks });
       } catch (e) {
         logger.error("Could not fix missing tracks, retrying at next start", e);
       }
@@ -96,7 +95,7 @@ export class Database {
           retry429MaxAttempts: 0,
           waitForQuota: false,
         });
-        await storeTrackAlbumArtist({ albums });
+        await storeAlbumsAndArtists({ albums });
       } catch (e) {
         logger.error("Could not fix missing albums, retrying at next start", e);
       }
@@ -114,7 +113,7 @@ export class Database {
           retry429MaxAttempts: 0,
           waitForQuota: false,
         });
-        await storeTrackAlbumArtist({ artists });
+        await storeAlbumsAndArtists({ artists });
       } catch (e) {
         logger.error(
           "Could not fix missing artists, retrying at next start",

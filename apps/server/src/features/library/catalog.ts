@@ -1,10 +1,12 @@
 import { AlbumModel, TrackModel } from "../../database/Models";
 import { SpotifyTrack } from "../../database/schemas/track";
 import {
+  albumFromSpotify,
+  isCatalogTrack,
   upsertArtistsFromSpotify,
   upsertCatalogFromSpotifyTracks,
 } from "../../spotify/catalog";
-import { storeTrackAlbumArtist } from "../../spotify/dbTools";
+import { storeAlbumsAndArtists } from "../../spotify/dbTools";
 import { SavedAlbum } from "../../tools/apis/spotifyApi";
 import { uniqBy } from "../../tools/misc";
 
@@ -15,23 +17,19 @@ type LibraryAlbum = SavedAlbum["album"];
  * catalogue. All of the library sync goes through this function.
  */
 export async function storeCatalog({
-  tracks,
+  tracks: spotifyTracks,
   albums = [],
 }: {
   tracks: SpotifyTrack[];
   albums?: LibraryAlbum[];
 }) {
+  const tracks = spotifyTracks.filter(isCatalogTrack);
   await upsertCatalogFromSpotifyTracks(tracks);
   // Only albums for which Spotify gave no track are missing now.
-  await upsertArtistsFromSpotify(albums.flatMap((album) => album.artists));
-  await storeTrackAlbumArtist({
-    albums: albums.map((album) => ({
-      ...album,
-      artists: album.artists.map((artist) => artist.id),
-      copyrights: [],
-      genres: [],
-    })),
-  });
+  await upsertArtistsFromSpotify(
+    albums.flatMap((album) => album.artists ?? []),
+  );
+  await storeAlbumsAndArtists({ albums: albums.map(albumFromSpotify) });
 
   // Entries that another part of the app stored lack these fields.
   const isrcs = tracks.flatMap(({ id, external_ids }) =>

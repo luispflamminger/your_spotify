@@ -10,6 +10,7 @@ import {
   UserModel,
 } from "../../database/Models";
 import { StoredGenre } from "../../database/schemas/genres";
+import { HAS_NAME } from "../../spotify/unknownNames";
 import { getWithDefault } from "../../tools/env";
 import { logger } from "../../tools/logger";
 import { ancestorsOf } from "../genres/vocabulary";
@@ -220,7 +221,8 @@ async function loadContext(userId: string): Promise<MusicContext> {
     ]),
   ];
   const tracks = await TrackModel.find(
-    { id: { $in: songIds } },
+    // A song without a name cannot be played any more.
+    { id: { $in: songIds }, name: HAS_NAME },
     { _id: 0, id: 1, name: 1, duration_ms: 1, artists: 1, album: 1 },
   ).lean();
   const [albums, artists] = await Promise.all([
@@ -254,6 +256,7 @@ async function loadContext(userId: string): Promise<MusicContext> {
         {
           id: track.id,
           key: songKey({
+            id: track.id,
             name: track.name,
             artists: track.artists
               .slice(0, 1)
@@ -336,6 +339,11 @@ export function getContext(
 }
 
 /** After a change that the next request must see. */
+export function forgetAllContexts() {
+  [...cache.keys()].forEach(forgetContext);
+}
+
+/** The same for one user. */
 export function forgetContext(userId: string) {
   clearTimeout(cache.get(userId)?.forget);
   cache.delete(userId);

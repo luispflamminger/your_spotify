@@ -1,5 +1,4 @@
 import { Refresh } from "@mui/icons-material";
-import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { ReconnectBanner } from "../../components/ReconnectBanner";
@@ -19,8 +18,7 @@ import { RuleReview } from "./Care/RuleReview";
 import { FirstSync } from "./FirstSync";
 import { Overview } from "./Overview/Overview";
 import { Playlists } from "./Playlists/Playlists";
-
-const POLL_MS = 2000;
+import { useLibraryStatus } from "./useLibraryStatus";
 
 const LIST_NAMES = {
   tracks: "liked songs",
@@ -46,8 +44,8 @@ function describe({ syncing, syncedAt, failed, ready }: LibraryStatus) {
 }
 
 export default function Library() {
-  const status = useQuery("library-status", libraryApi.status);
-  const { data, refetch } = status;
+  const status = useLibraryStatus();
+  const { data, refetch, sync } = status;
   const usable = data?.ready;
   // The pages load again when a sync has finished.
   const version = data?.syncedAt;
@@ -56,19 +54,6 @@ export default function Library() {
     libraryApi.care,
   );
   const syncing = data?.syncing ?? false;
-
-  useEffect(() => {
-    if (!syncing) {
-      return undefined;
-    }
-    const timer = setInterval(() => void refetch(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [syncing, refetch]);
-
-  async function sync() {
-    await libraryApi.sync();
-    status.setData((previous) => ({ ...previous, syncing: true }));
-  }
 
   /** After a change, or an error that says that the permissions are gone. */
   function onChange() {

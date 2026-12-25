@@ -8,6 +8,7 @@ import { Album } from "../../database/schemas/album";
 import { Infos } from "../../database/schemas/info";
 import { Track } from "../../database/schemas/track";
 import { User } from "../../database/schemas/user";
+import { isUnknownName } from "../../spotify/unknownNames";
 import { getWithDefault } from "../../tools/env";
 import { tallyBy } from "./tally";
 import { DAY_MS, MINUTE_MS, monthOf, Zone } from "./time";
@@ -152,7 +153,10 @@ export function buildHistory(
     }
     const track = tracks.get(trackId);
     const mainArtist = artist ?? track?.artist ?? "";
-    const key = track ? songKey(track.name, mainArtist) : trackId;
+    const key =
+      track && !isUnknownName(track.name)
+        ? songKey(track.name, mainArtist)
+        : trackId;
     const song = songsByKey.get(key) ?? {
       id: trackId,
       artist: mainArtist,

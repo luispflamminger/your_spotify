@@ -75,13 +75,17 @@ class CannotAutomateError extends YourSpotifyError {
 type OwnPlaylist = MusicContext["playlists"][number];
 
 /** The user's own playlists, without those that the app itself fills. */
-async function getSortablePlaylists(context: MusicContext) {
+async function getSortablePlaylists<T extends { id: string; own: boolean }>({
+  userId,
+  playlists,
+}: {
+  userId: string;
+  playlists: T[];
+}) {
   const made = new Set(
-    await SmartPlaylistModel.distinct("spotifyId", { owner: context.userId }),
+    await SmartPlaylistModel.distinct("spotifyId", { owner: userId }),
   );
-  return context.playlists.filter(
-    (playlist) => playlist.own && !made.has(playlist.id),
-  );
+  return playlists.filter((playlist) => playlist.own && !made.has(playlist.id));
 }
 
 const lastAddedAt = (playlist: OwnPlaylist) =>
@@ -155,11 +159,7 @@ function describePlaylist(
   };
 }
 
-/**
- * Learns all playlists again, tests the result and updates the inbox: the
- * suggestions for new songs and for old liked songs in no playlist.
- */
-export async function updateSorting(userId: string) {
+async function learnPlaylists(userId: string) {
   const context = await getContext(userId, { fresh: true });
   const playlists = await getSortablePlaylists(context);
   const profiles = buildProfiles(context.songs, playlists);
@@ -191,6 +191,23 @@ export async function updateSorting(userId: string) {
   });
   await updateInbox(userId, { context, learned, profiles });
   return { playlists: playlists.length, learned: profiles.length };
+}
+
+const updating = new Map<string, ReturnType<typeof learnPlaylists>>();
+
+/**
+ * Learns all playlists again, tests the result and updates the inbox: the
+ * suggestions for new songs and for old liked songs in no playlist. Joins an
+ * update that runs already.
+ */
+export function updateSorting(userId: string) {
+  const started = updating.get(userId);
+  if (started) {
+    return started;
+  }
+  const update = learnPlaylists(userId).finally(() => updating.delete(userId));
+  updating.set(userId, update);
+  return update;
 }
 
 async function getSorter(userId: string): Promise<Sorter> {
@@ -529,24 +546,17 @@ export async function refreshInbox(userId: string) {
   await updateInbox(userId, await getSorter(userId));
 }
 
-const updating = new Map<string, Promise<unknown>>();
-
 /** Removes what is in memory about a deleted user. */
 export function forgetUser(userId: string) {
   learnedByUser.delete(userId);
   forgetContext(userId);
 }
 
-/** Learns again in the background, once at a time. */
+/** Learns again in the background. */
 export function startSortingUpdate(userId: string) {
-  if (!updating.has(userId)) {
-    updating.set(
-      userId,
-      updateSorting(userId)
-        .catch((e) => logger.error("Could not learn the playlists", e))
-        .finally(() => updating.delete(userId)),
-    );
-  }
+  updateSorting(userId).catch((e) =>
+    logger.error("Could not learn the playlists", e),
+  );
 }
 
 /** All playlists of the user with what the app learned about them. */
@@ -563,6 +573,9 @@ export async function getSortingOverview(userId: string) {
   return {
     settings,
     updating: updating.has(userId),
+    /** How many playlists the app can learn. */
+    learnable: (await getSortablePlaylists({ userId, playlists: library }))
+      .length,
     playlists: stored.flatMap((entry) => {
       const playlist = known.get(entry.playlistId);
       return playlist

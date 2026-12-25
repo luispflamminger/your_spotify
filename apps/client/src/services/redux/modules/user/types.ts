@@ -1,6 +1,16 @@
 import { Interval } from "../../../intervals";
 
 export type DarkModeType = "light" | "dark" | "follow";
+/** How long Spotify allows the app to use the account. */
+export interface SpotifyConnection {
+  /** "expiring" from 14 days before the end. */
+  state: "ok" | "expiring" | "lost";
+  expiresAt?: string;
+  /** The connection can also end earlier than `expiresAt`. */
+  latest: boolean;
+  lostAt?: string;
+}
+
 export interface User {
   username: string;
   admin: boolean;
@@ -24,6 +34,8 @@ export interface User {
   publicToken: string | null;
   firstListenedAt: string;
   isGuest: boolean;
+  /** Unset for guests. */
+  connection?: SpotifyConnection;
 }
 
 export interface ReduxPresetIntervalDetail {

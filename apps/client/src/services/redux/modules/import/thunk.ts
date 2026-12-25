@@ -22,6 +22,9 @@ function importErrorMessage(e: any) {
   if (code === "ALREADY_IMPORTING") {
     return "An import is already running on this account";
   }
+  if (code === "SPOTIFY_CONNECTION_LOST") {
+    return "The connection to Spotify has ended. Connect again, then start the import";
+  }
   if (code === "IMPORT_INIT_FAILED") {
     return "The server could not read the files. Check that they are the right ones";
   }
