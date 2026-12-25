@@ -10,17 +10,12 @@ body {
   line-height: 1.45;
 }
 
-.recharts-responsive-container * {
-  outline: none;
-}
-
 code {
   font-family:
     source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
-  font-size: unset;
   font-size: 0.9em;
   padding: 2px;
-  background-color: var(--code-background);
+  background-color: var(--surface-active);
   border-radius: 4px;
 }
 
@@ -37,12 +32,6 @@ h6 {
   box-sizing: border-box;
 }
 
-:root {
-  --track-options: 34px;
-  --page-padding: 0 var(--gutter) var(--gutter);
-  --header-image-size: 60px;
-}
-
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -57,43 +46,4 @@ h6 {
   * {
     user-select: none;
   }
-}
-
-@media screen and (max-width: 960px) {
-  :root {
-    --header-image-size: 40px;
-  }
-}
-
-@keyframes fadein {
-  0% {
-    opacity: 0%;
-  }
-  100% {
-    opacity: 100%;
-  }
-}
-
-.fade {
-  animation-name: fadein;
-  animation-duration: 1000ms;
-  animation-iteration-count: 1;
-}
-
-.no-button {
-  cursor: pointer;
-  border: none;
-  outline: none;
-  font-size: unset;
-  color: unset;
-  background: none;
-  background-color: none;
-}
-
-.right {
-  text-align: right;
-}
-
-.center {
-  text-align: center;
 }

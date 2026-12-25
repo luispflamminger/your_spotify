@@ -230,6 +230,6 @@ function Chart({ kind }: { kind: ChartKind }) {
   );
 }
 
-function changeOf(before: number | undefined, now: number) {
+function changeOf(before: number | undefined, now: number): number | "new" {
   return before === undefined ? "new" : before - now;
 }

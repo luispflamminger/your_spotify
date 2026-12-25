@@ -10,25 +10,6 @@ export const ShortcutsContext = createContext<ShortcutsContext>({
   register: noop,
 });
 
-interface ShortcutsContextProviderProps {
-  children: ReactNode;
-}
-
-export function stringifySequence(sequence: string) {
-  function getString(key: string) {
-    const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
-    if (key === "Meta" && isMac) {
-      return "cmd";
-    }
-    if (key === "Meta" && !isMac) {
-      return "ctrl";
-    }
-    return key.toLowerCase();
-  }
-
-  return sequence.split("+").map(getString).join("+");
-}
-
 function normalizeSequence(sequence: string) {
   const parts = sequence.split("+");
   const modifiers: string[] = [];
@@ -50,6 +31,10 @@ function normalizeSequence(sequence: string) {
   });
 
   return [...sortedModifiers, ...nonModifiers].join("+");
+}
+
+interface ShortcutsContextProviderProps {
+  children: ReactNode;
 }
 
 export function ShortcutsContextProvider({

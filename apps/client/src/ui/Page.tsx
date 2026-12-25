@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { CSSProperties, ReactNode, useEffect } from "react";
+import { CSSProperties, ReactNode, useEffect, useRef } from "react";
 
 import { useArtworkColors } from "./artworkColors";
 
@@ -62,8 +62,34 @@ export function Page({
         </div>
         {actions && <div className={s.actions}>{actions}</div>}
       </header>
-      {toolbar && <div className={s.toolbar}>{toolbar}</div>}
+      {toolbar && <Toolbar>{toolbar}</Toolbar>}
       <div className={s.content}>{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Stays at the top while scrolling. Other sticky elements stop below it with
+ * the variable --toolbar-height, because the toolbar can have several lines.
+ */
+function Toolbar({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const toolbar = ref.current!;
+    const observer = new ResizeObserver(() =>
+      toolbar.parentElement?.style.setProperty(
+        "--toolbar-height",
+        `${toolbar.offsetHeight}px`,
+      ),
+    );
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} className={s.toolbar}>
+      {children}
     </div>
   );
 }

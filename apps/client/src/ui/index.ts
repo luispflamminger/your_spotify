@@ -1,9 +1,9 @@
 export { getArtworkColors, useArtworkColors } from "./artworkColors";
 export { Artwork } from "./Artwork";
-export { Button, LinkButton } from "./Button";
+export { AnchorButton, Button, LinkButton } from "./Button";
 export { Card, CardGrid, Stat } from "./Card";
-export { Bars, HeatGrid, Sparkline, Tip } from "./charts";
-export type { BarDatum, HeatCell } from "./charts";
+export { Bars, HeatGrid, Line, Sparkline, StackedBars, Tip } from "./charts";
+export type { BarDatum, HeatCell, LinePoint, StackColumn } from "./charts";
 export { Chip, Range, Segmented, Switch, TabLinks } from "./controls";
 export { CountUp } from "./CountUp";
 export { Cover, CoverGrid } from "./Covers";

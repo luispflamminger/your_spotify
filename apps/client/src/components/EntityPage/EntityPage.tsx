@@ -4,8 +4,8 @@ import { ReactNode } from "react";
 import { Listening, Rank } from "../../services/apis/api";
 import { SpotifyImage } from "../../services/types";
 import {
+  AnchorButton,
   Artwork,
-  Button,
   EmptyState,
   ErrorState,
   LinkButton,
@@ -85,15 +85,13 @@ export function EntityPage<T extends Listening>({
       }
       actions={
         <>
-          <a
-            className={s.spotify}
+          <AnchorButton
+            icon={<OpenInNew />}
             href={spotifyUrl}
             target="_blank"
             rel="noreferrer">
-            <Button tabIndex={-1} icon={<OpenInNew />}>
-              Spotify
-            </Button>
-          </a>
+            Spotify
+          </AnchorButton>
           {actions}
         </>
       }>
