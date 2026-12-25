@@ -7,6 +7,7 @@ export default defineConfig({
       createDatabase: "./scripts/dev/createDatabase.ts",
       addImages: "./scripts/dev/addImages.ts",
       benchmarkImport: "./scripts/dev/benchmarkImport.ts",
+      moveGenres: "./scripts/dev/moveGenres.ts",
     },
   },
   output: { distPath: "./build-dev", target: "node" },

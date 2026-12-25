@@ -69,19 +69,19 @@ export const get = <T>(
 ): Promise<{ data: T }> =>
   axios.get(url, { params: { ...params, token: api.publicToken } });
 
-const post = <T>(
+export const post = <T>(
   url: string,
   params: Record<string, any> = {},
 ): Promise<{ data: T }> =>
   axios.post(url, params, { params: { token: api.publicToken } });
 
-const put = <T>(
+export const put = <T>(
   url: string,
   params: Record<string, any> = {},
 ): Promise<{ data: T }> =>
   axios.put(url, params, { params: { token: api.publicToken } });
 
-const delet = <T>(
+export const delet = <T>(
   url: string,
   params: Record<string, any> = {},
 ): Promise<{ data: T }> =>

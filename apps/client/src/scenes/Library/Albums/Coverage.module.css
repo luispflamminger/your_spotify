@@ -1,0 +1,44 @@
+.root {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+
+.root > span {
+  flex: 1;
+}
+
+.root > span,
+.legend i {
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.root > .heard,
+.legend .heard {
+  background: var(--ink-3);
+}
+
+.root > .liked,
+.legend .liked {
+  background: var(--accent);
+}
+
+.legend {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend i {
+  width: 14px;
+  height: 6px;
+}

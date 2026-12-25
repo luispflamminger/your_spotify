@@ -4,9 +4,12 @@ import {
   History as HistoryIcon,
   HomeOutlined,
   InsightsOutlined,
+  LibraryMusicOutlined,
   MusicNoteOutlined,
+  NotificationsNoneOutlined,
   PeopleOutlined,
   PersonOutlined,
+  QueueMusicOutlined,
   SettingsOutlined,
   TimerOutlined,
 } from "@mui/icons-material";
@@ -62,7 +65,31 @@ export const navigation: NavigationGroup[] = [
     ],
   },
   {
+    label: "Library",
     links: [
+      {
+        to: "/library",
+        label: "Library",
+        icon: <LibraryMusicOutlined />,
+        tab: true,
+        ownerOnly: true,
+      },
+      {
+        to: "/playlists",
+        label: "Playlists",
+        icon: <QueueMusicOutlined />,
+        ownerOnly: true,
+      },
+    ],
+  },
+  {
+    links: [
+      {
+        to: "/activity",
+        label: "Activity",
+        icon: <NotificationsNoneOutlined />,
+        ownerOnly: true,
+      },
       {
         to: "/settings/account",
         label: "Settings",

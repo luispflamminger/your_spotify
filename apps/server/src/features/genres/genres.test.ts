@@ -168,10 +168,30 @@ test("finds an artist by Spotify ID and stores tags and neighbours", async () =>
     "dream pop",
     "indie pop",
   ]);
-  expect(api.searchDeezerTracks).not.toHaveBeenCalled();
   expect((await getSimilarArtists(["one"])).get("one")).toMatchObject([
     { name: "Two", deezerId: "8" },
   ]);
+});
+
+test("trusts a song more than a wrong link to Deezer", async () => {
+  await addArtist("one", "One", ["Song"]);
+  api.getWikidataArtists = vi.fn(async () => [
+    {
+      wikidataId: "Q1",
+      spotifyIds: ["one"],
+      deezerIds: ["7"],
+      mbids: [],
+      genres: [],
+      countries: [],
+      languages: [],
+    },
+  ]);
+  api.searchDeezerTracks = vi.fn(async () => [deezerTrack(9, "One", "Song")]);
+  await checkArtists(["one"], api);
+  expect(await ArtistGenresModel.findOne({ artistId: "one" })).toMatchObject({
+    wikidataId: "Q1",
+    deezerId: "9",
+  });
 });
 
 test("does not take a namesake for an artist with a local ID", async () => {

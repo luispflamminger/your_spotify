@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 
+import Activity from "./scenes/Activity";
 import AlbumStats from "./scenes/AlbumStats";
 import AllStats from "./scenes/AllStats";
 import ArtistStats from "./scenes/ArtistStats";
@@ -11,7 +12,9 @@ import CollaborativeSongs from "./scenes/Collaborative/Affinity/Songs";
 import History from "./scenes/History";
 import Home from "./scenes/Home";
 import Insights from "./scenes/Insights";
+import Library from "./scenes/Library";
 import LongestSessions from "./scenes/LongestSessions";
+import Playlists from "./scenes/Playlists";
 import Settings from "./scenes/Settings";
 import Albums from "./scenes/Tops/Albums";
 import Artists from "./scenes/Tops/Artists";
@@ -38,6 +41,9 @@ export const privateRoutes: { path: string; element: ReactNode }[] = [
   { path: "/artist/:id", element: <ArtistStats /> },
   { path: "/album/:id", element: <AlbumStats /> },
   { path: "/song/:id", element: <TrackStats /> },
+  { path: "/library/*", element: <Library /> },
+  { path: "/playlists/*", element: <Playlists /> },
+  { path: "/activity", element: <Activity /> },
   { path: "/settings/*", element: <Settings /> },
   { path: "/benchmarks", element: <Benchmarks /> },
 ];

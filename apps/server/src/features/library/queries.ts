@@ -92,6 +92,14 @@ const ALBUM_FIELDS = {
 export const mediumImage = (images: { url: string }[] | undefined) =>
   (images?.[1] ?? images?.[0])?.url;
 
+export async function getArtistImages(ids: string[]) {
+  const artists = await ArtistModel.find(
+    { id: { $in: ids } },
+    { _id: 0, id: 1, images: 1 },
+  ).lean<Pick<Artist, "id" | "images">[]>();
+  return new Map(artists.map(({ id, images }) => [id, mediumImage(images)]));
+}
+
 /** The entries of one part of the library, newest first. */
 export const getLibraryItems = (userId: string, kind: LibraryKind) =>
   LibraryItemModel.find({
@@ -102,7 +110,7 @@ export const getLibraryItems = (userId: string, kind: LibraryKind) =>
     .sort({ addedAt: -1, _id: 1 })
     .lean<LibraryItem[]>();
 
-async function getArtistNames(ids: Iterable<string>) {
+export async function getArtistNames(ids: Iterable<string>) {
   const artists = await ArtistModel.find(
     { id: { $in: [...new Set(ids)] } },
     { _id: 0, id: 1, name: 1 },

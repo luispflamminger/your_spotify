@@ -74,11 +74,17 @@ export function getDeezerRelatedArtists(artistId: string) {
   return getList<DeezerArtist>(`/artist/${artistId}/related`, { limit: "25" });
 }
 
-/** The most popular tracks of an artist. */
-export function getDeezerTopTracks(artistId: string, limit: number) {
-  return getList<DeezerTrack>(`/artist/${artistId}/top`, {
-    limit: String(limit),
+/** Popular tracks of an artist with their ISRC, the most popular first. */
+export async function getDeezerPopularTracks(artist: DeezerArtist) {
+  // The list of top tracks has no ISRC, but the search has it.
+  const tracks = await getList<DeezerTrack>("/search", {
+    q: `artist:${quote(artist.name)}`,
+    order: "RANKING",
+    limit: "25",
   });
+  return tracks
+    .filter((track) => track.artist.id === artist.id)
+    .sort((a, b) => b.rank - a.rank);
 }
 
 /** The genres of an artist's albums, with the number of albums. */

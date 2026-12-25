@@ -4,7 +4,8 @@ import { OpenDataClient } from "./openDataClient";
 // anonymous requests at peak times, so more attempts are normal.
 const client = new OpenDataClient("https://musicbrainz.org/ws/2", {
   intervalMs: 1200,
-  maxAttempts: 10,
+  // It is often too busy for most requests, for minutes.
+  maxAttempts: 12,
 });
 
 export interface MusicBrainzArtist {
