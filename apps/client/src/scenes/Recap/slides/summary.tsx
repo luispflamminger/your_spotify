@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import { formatCount } from "../../../ui";
 import { CoverArt, useCoverColors } from "../art/CoverArt";
 import { formatMinutes, periodTitle } from "../format";
@@ -76,7 +77,9 @@ export const summary: SlideDefinition<"summary"> = {
                   <h3>{label}</h3>
                   <ol>
                     {entries.slice(0, 5).map(({ id, name }) => (
-                      <li key={id}>{name}</li>
+                      <li key={id}>
+                        <span dir={directionOf(name)}>{name}</span>
+                      </li>
                     ))}
                   </ol>
                 </Rise>

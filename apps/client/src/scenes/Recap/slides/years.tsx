@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { motion } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import { formatListening, formatPlural } from "../../../ui";
 import { formatMinutes } from "../format";
 import { ROLE_TEXTS } from "../roles";
@@ -90,7 +91,9 @@ export const years: SlideDefinition<"years"> = {
                 <Rise at={0.6 + (list.length - 1 - index) * 0.28}>
                   <i style={{ background: year.color }} aria-hidden />
                   <b>{year.year}</b>
-                  <span>{year.topArtist.name}</span>
+                  <span dir={directionOf(year.topArtist.name)}>
+                    {year.topArtist.name}
+                  </span>
                   <em>{ROLE_TEXTS[year.role].name}</em>
                 </Rise>
               </li>

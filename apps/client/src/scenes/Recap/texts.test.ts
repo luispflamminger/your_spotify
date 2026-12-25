@@ -10,6 +10,7 @@ import {
 } from "./format";
 import { describeUsual, ROLE_TEXTS } from "./roles";
 import { describeMilestone } from "./slides/topSong";
+import { fitText } from "./story/fitText";
 
 const HOUR = 3_600_000;
 
@@ -51,11 +52,9 @@ test("a milestone of the song belongs to the time of the recap", () => {
   };
   const song = (at: string, count = 100, playsEver = 219) =>
     describeMilestone(
-      {
-        plays: 108,
-        playsEver,
-        milestones: [{ count, at }],
-      } as Parameters<typeof describeMilestone>[0],
+      { plays: 108, playsEver, milestones: [{ count, at }] } as Parameters<
+        typeof describeMilestone
+      >[0],
       recap,
     );
   expect(song("2025-12-15T10:00:00.000Z")).toBeUndefined();
@@ -76,4 +75,13 @@ test("a habit that is the same each year is not explained by itself", () => {
   expect(describeUsual({ ...trait, usual: 0.4 }, true)).toBe("usually 40%");
   // Without other years, it is our guess and not the user's own habit.
   expect(describeUsual({ ...trait, usual: 0.8 }, false)).toBe("usually 80%");
+});
+
+test("letters of other scripts are wider than those of our font", () => {
+  const size = (text: string) =>
+    fitText(text, { width: 50, height: 40, max: 40 });
+  expect(size("٢٣٩")).toBeLessThan(size("239"));
+  expect(size("Ленинград")).toBeLessThan(size("Leningrad"));
+  // The invisible marks around a name have no width.
+  expect(size("\u2068فيروز\u2069")).toBe(size("فيروز"));
 });

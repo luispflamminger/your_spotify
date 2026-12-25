@@ -35,6 +35,14 @@ a {
   unicode-bidi: isolate;
 }
 
+/* A shortened name must lose its end, which is on the left in Arabic and
+   Hebrew. In our lists, such names stand on the left like all others. */
+:root [dir="rtl"] {
+  text-align: left;
+  /* The letters of an Arabic word are joined, closer ones would overlap. */
+  letter-spacing: 0;
+}
+
 * {
   box-sizing: border-box;
 }

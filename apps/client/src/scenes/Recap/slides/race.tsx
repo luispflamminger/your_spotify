@@ -1,5 +1,6 @@
 import { motion, MotionValue, useTransform } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import { formatCount, formatListening, formatPlural } from "../../../ui";
 import { formatBucket, inPeriod } from "../format";
 import { Cover, Rise, useProgress, useStep, Words } from "../story/kit";
@@ -141,7 +142,9 @@ export const race: SlideDefinition<"race"> = {
             {lanes.map((lane, index) => (
               <li key={lane.artist.id}>
                 <i style={{ background: COLORS[index] }} aria-hidden />
-                <span>{lane.artist.name}</span>
+                <span dir={directionOf(lane.artist.name)}>
+                  {lane.artist.name}
+                </span>
               </li>
             ))}
           </ol>

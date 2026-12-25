@@ -4,17 +4,32 @@ const NARROW = /[iljtfrI1.,'’!|() -]/;
 const WIDE = /[mwMW@%&]/;
 const isFullWidth = (character: string) => character.codePointAt(0)! > 0x2e80;
 
-const letterWidth = (character: string) =>
-  isFullWidth(character)
-    ? 1
-    : NARROW.test(character)
-      ? 0.27
-      : WIDE.test(character)
-        ? 0.72
-        : character === character.toUpperCase() &&
-            character !== character.toLowerCase()
-          ? 0.56
-          : 0.48;
+/** Marks around names from right to left (see services/bidi.ts). */
+const INVISIBLE = /[\u2066-\u2069]/;
+// The display font does not have these, and the others are not condensed.
+const OTHER_SCRIPT = /[^\p{Script=Latin}\p{Script=Common}]|(?![0-9])\p{Nd}/u;
+
+function letterWidth(character: string) {
+  if (INVISIBLE.test(character)) {
+    return 0;
+  }
+  if (isFullWidth(character)) {
+    return 1;
+  }
+  if (OTHER_SCRIPT.test(character)) {
+    return 0.66;
+  }
+  if (NARROW.test(character)) {
+    return 0.27;
+  }
+  if (WIDE.test(character)) {
+    return 0.72;
+  }
+  const isCapital =
+    character === character.toUpperCase() &&
+    character !== character.toLowerCase();
+  return isCapital ? 0.56 : 0.48;
+}
 
 const textWidth = (text: string) =>
   [...text].reduce((sum, character) => sum + letterWidth(character), 0);

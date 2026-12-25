@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { motion } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import { formatPlural, formatShare } from "../../../ui";
 import { formatDay, formatHour, inPeriod, nameOfWeekday } from "../format";
 import { Cover, EASE, Rise, useStill, Words } from "../story/kit";
@@ -73,7 +74,7 @@ export const standingDate: SlideDefinition<"standingDate"> = {
           <div className={s.top}>
             <Cover images={artist.images} name={artist.name} round />
             <p>
-              <strong>{artist.name}</strong>
+              <strong dir={directionOf(artist.name)}>{artist.name}</strong>
               {day}, {formatHour(slide.hour)}
             </p>
           </div>

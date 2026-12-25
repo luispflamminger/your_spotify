@@ -1,6 +1,7 @@
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { PointerEvent } from "react";
 
+import { directionOf } from "../../../services/bidi";
 import {
   formatCount,
   formatListening,
@@ -96,6 +97,7 @@ export const fanCard: SlideDefinition<"fanCard"> = {
               className={s.face}
             />
             <strong
+              dir={directionOf(artist.name)}
               className={s.name}
               style={{
                 fontSize: units(

@@ -43,8 +43,11 @@
   font-family: var(--font-display);
   font-size: 9px;
   font-weight: 650;
-  text-anchor: middle;
   dominant-baseline: central;
+}
+
+.long {
+  font-size: 7px;
 }
 
 .week {
@@ -56,6 +59,10 @@
   font-size: calc(3.3 * var(--u));
   font-weight: 550;
   text-align: center;
+}
+
+.small {
+  font-size: calc(2.7 * var(--u));
 }
 
 .track {

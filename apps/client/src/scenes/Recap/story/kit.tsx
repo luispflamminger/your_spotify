@@ -9,6 +9,7 @@ import {
 import {
   createContext,
   CSSProperties,
+  Fragment,
   ReactNode,
   useContext,
   useEffect,
@@ -16,7 +17,7 @@ import {
   useState,
 } from "react";
 
-import { initialOf } from "../../../services/bidi";
+import { hasRightToLeft, initialOf, splitWords } from "../../../services/bidi";
 import { SpotifyImage } from "../../../services/types";
 import { hash } from "../art/color";
 import { fitText } from "./fitText";
@@ -154,30 +155,42 @@ export function Words({
   const fontSize = fit ? fitText(text, fit) : (size ?? 9);
   return (
     <Tag
-      className={clsx(s.words, className)}
+      className={clsx(s.words, className, {
+        [s.joined!]: hasRightToLeft(text),
+      })}
       style={{ fontSize: units(fontSize) }}>
       <span className={s.spoken}>{text}</span>
-      {text.split(/\s+/).map((word, index) => (
-        <span key={index} className={s.mask} aria-hidden>
-          <motion.span
-            initial={
-              still
-                ? false
-                : { y: "115%", fontVariationSettings: '"wght" 300, "wdth" 75' }
-            }
-            animate={{
-              y: "0%",
-              fontVariationSettings: '"wght" 780, "wdth" 82',
-            }}
-            transition={{
-              duration: 0.95,
-              delay: at + Math.min(index, 8) * 0.07,
-              ease: EASE,
-            }}>
-            {word}
-          </motion.span>
-        </span>
-      ))}
+      {splitWords(text).map(({ isName, words }, part) => {
+        const spans = words.map(({ word, index }) => (
+          <span key={index} className={s.mask} aria-hidden>
+            <motion.span
+              initial={
+                still
+                  ? false
+                  : {
+                      y: "115%",
+                      fontVariationSettings: '"wght" 300, "wdth" 75',
+                    }
+              }
+              animate={{
+                y: "0%",
+                fontVariationSettings: '"wght" 780, "wdth" 82',
+              }}
+              transition={{
+                duration: 0.95,
+                delay: at + Math.min(index, 8) * 0.07,
+                ease: EASE,
+              }}>
+              {word}
+            </motion.span>
+          </span>
+        ));
+        return isName ? (
+          <bdi key={part}>{spans}</bdi>
+        ) : (
+          <Fragment key={part}>{spans}</Fragment>
+        );
+      })}
     </Tag>
   );
 }

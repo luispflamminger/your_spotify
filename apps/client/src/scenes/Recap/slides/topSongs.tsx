@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import { formatCount, formatListening, formatPlural } from "../../../ui";
 import { inPeriod } from "../format";
 import { fitText } from "../story/fitText";
@@ -50,6 +51,7 @@ export const topSongs: SlideDefinition<"topSongs"> = {
               <span className={s.place}>{song.rank}</span>
               <div>
                 <strong
+                  dir={directionOf(song.track.name)}
                   style={{
                     fontSize: units(
                       fitText(song.track.name, {

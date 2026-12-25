@@ -134,7 +134,15 @@ export const calendar: SlideDefinition<"calendar"> = {
           className={clsx(l.figure, s.grid, {
             [s.round!]: isMonth || slide.unit === "month",
             [s.month!]: isMonth,
-          })}>
+          })}
+          style={
+            {
+              "--letters": Math.max(
+                4,
+                ...rows.map(({ label }) => label?.length ?? 0),
+              ),
+            } as CSSProperties
+          }>
           {rows.map((row, y) => (
             <div
               key={row.key}

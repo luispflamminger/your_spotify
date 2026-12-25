@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import {
   formatCount,
   formatListening,
@@ -38,12 +39,14 @@ export const topArtists: SlideDefinition<"topArtists"> = {
         <ol className={s.bill}>
           {slide.artists.map((entry, index) => {
             const { name, images } = entry.artist;
+            const direction = directionOf(name);
             // Each name fills the width, like on a concert poster.
             const size = fitText(name, {
               width: index === 0 ? 86 : 70,
               height: index === 0 ? 40 : 17,
               max: [26, 15, 13, 11.5, 10][index]!,
               min: 5,
+              lineHeight: direction && 1.3,
             });
             return (
               <motion.li
@@ -57,7 +60,9 @@ export const topArtists: SlideDefinition<"topArtists"> = {
                 }}>
                 <Cover images={images} name={name} round className={s.face} />
                 <div>
-                  <strong style={{ fontSize: units(size) }}>{name}</strong>
+                  <strong dir={direction} style={{ fontSize: units(size) }}>
+                    {name}
+                  </strong>
                   <span>
                     {slide.metric === "number"
                       ? formatPlural(entry.plays, "play")
