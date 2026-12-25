@@ -1,8 +1,8 @@
 import { UserModel } from "../../database/Models";
-import { registerJob } from "../../jobs/scheduler";
+import { registerJob, requestJob } from "../../jobs/scheduler";
 import { logger } from "../../tools/logger";
 import { runAutomaticRules } from "./care";
-import { getMissingScopes } from "./status";
+import { getLibraryStatus, getMissingScopes } from "./status";
 import { syncLibrary } from "./sync";
 import { plural } from "./text";
 
@@ -13,7 +13,13 @@ export async function refreshLibrary(
   userId: string,
   options?: { complete?: boolean },
 ) {
+  const { ready: wasReady } = await getLibraryStatus(userId);
   const result = await syncLibrary(userId, options);
+  if (!wasReady && (await getLibraryStatus(userId)).ready) {
+    // These jobs run only once a day, but could not use the library until now.
+    requestJob("playlists-update");
+    requestJob("radar.artists");
+  }
   const changes = await runAutomaticRules(userId);
   return { ...result, changes };
 }

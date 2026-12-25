@@ -16,6 +16,8 @@ const MAX_ERROR_LENGTH = 500;
 
 const jobs = new Map<string, Job>();
 const running = new Set<string>();
+/** Jobs to run once more when their current run ends. */
+const requested = new Set<string>();
 let timer: NodeJS.Timeout | undefined;
 
 export function registerJob(job: Job) {
@@ -57,8 +59,23 @@ export async function runJob(name: string) {
     }).catch(logger.error);
   } finally {
     running.delete(name);
+    if (requested.delete(name)) {
+      requestJob(name);
+    }
   }
   return true;
+}
+
+/**
+ * Runs the job soon, because its input changed. A run that is in progress may
+ * have read the old input, so the job then runs once more after it.
+ */
+export function requestJob(name: string) {
+  if (running.has(name)) {
+    requested.add(name);
+    return;
+  }
+  runJob(name).catch(logger.error);
 }
 
 export async function getJobs() {
@@ -110,5 +127,6 @@ export function stopScheduler() {
 /** For tests. */
 export function resetJobs() {
   stopScheduler();
+  requested.clear();
   jobs.clear();
 }

@@ -9,7 +9,7 @@ import {
 } from "../../database/queries/importer";
 import { User } from "../../database/schemas/user";
 import { METADATA_JOB } from "../../features/metadata";
-import { runJob } from "../../jobs/scheduler";
+import { requestJob } from "../../jobs/scheduler";
 import { logger } from "../logger";
 import { Metrics } from "../metrics";
 import { clearCache } from "./cache";
@@ -95,8 +95,9 @@ export async function runImporter<T extends ImporterStateType>(
     onInitDone(false);
   }
   if (success) {
-    // Start to complete the imported tracks now, not at the next interval.
-    runJob(METADATA_JOB).catch(logger.error);
+    // Use the imported plays now, not at the next interval.
+    requestJob(METADATA_JOB);
+    requestJob("radar.artists");
   }
 }
 

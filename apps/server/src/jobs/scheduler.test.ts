@@ -4,6 +4,7 @@ import { JobStateModel } from "../database/Models";
 import {
   getJobs,
   registerJob,
+  requestJob,
   resetJobs,
   runJob,
   startScheduler,
@@ -47,6 +48,25 @@ test("does not run the same job twice at a time", async () => {
   expect(await runJob("test")).toBe(false);
   finish();
   await first;
+});
+
+test("runs a job once more if it is requested during a run", async () => {
+  let finish = () => {};
+  const run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+  registerJob(job(run));
+
+  requestJob("test");
+  await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+  requestJob("test");
+  requestJob("test");
+  expect(run).toHaveBeenCalledTimes(1);
+  finish();
+  await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+  finish();
+  await vi.waitFor(async () =>
+    expect((await getJobs())[0]?.status).toBe("idle"),
+  );
+  expect(run).toHaveBeenCalledTimes(2);
 });
 
 test("starts only jobs whose interval is over", async () => {
