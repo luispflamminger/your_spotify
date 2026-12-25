@@ -467,3 +467,18 @@ const SCENES: Record<string, Scene> = {
 export function localGenre(genre: string, scene: string | undefined) {
   return (scene && SCENES[scene]?.[genre]) || genre;
 }
+
+const globalByLocal = new Map<string, string>();
+for (const scene of Object.values(SCENES)) {
+  for (const [genre, local] of Object.entries(scene)) {
+    // The first entry is the most usual genre of the scene.
+    if (!globalByLocal.has(local)) {
+      globalByLocal.set(local, genre);
+    }
+  }
+}
+
+/** The opposite of `localGenre`: "german trap" gives "trap". */
+export function globalGenre(genre: string) {
+  return globalByLocal.get(genre) ?? genre;
+}
