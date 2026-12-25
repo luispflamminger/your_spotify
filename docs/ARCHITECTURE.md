@@ -92,7 +92,12 @@ routes that need Spotify use the `connected` middleware. All other code gets a
   for which the others have no exact genre or no similar artists. Do not use
   musicbrainz.org: it refuses most requests at busy times.
 - A source that is down is not an answer: old data stays, and the artist is
-  asked again soon. Increase `SOURCES_VERSION` when the sources change.
+  asked again soon. After a short outage, the job repeats the same artists.
+- A web page instead of data means that the database refuses our requests. Do
+  not work around it: the client then sends nothing for some hours, and the job
+  goes on without this source. `needsListenBrainz` marks the artists to ask it
+  about later. `API_CONTACT` lets the operators reach the owner of the server.
+- Increase `SOURCES_VERSION` when the sources change.
 - `genreTree.ts` is the vocabulary, one line per genre. Each genre name of
   MusicBrainz must have a place in it. Do not rename genres, because stored
   playlists use the names.
