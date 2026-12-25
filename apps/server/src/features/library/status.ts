@@ -6,6 +6,7 @@ import {
   LibraryList,
   LibraryState,
 } from "../../database/schemas/library";
+import { getConnection } from "../../tools/oauth/connection";
 
 /** What the features that manage the library may do at Spotify. */
 const REQUIRED_SCOPES = [
@@ -20,7 +21,7 @@ const REQUIRED_SCOPES = [
 ];
 
 export interface LibraryStatus {
-  /** The user must sign in to Spotify again to grant new permissions. */
+  /** The user must sign in to Spotify again: permissions or tokens miss. */
   needsReconnect: boolean;
   missingScopes: string[];
   /** Each part of the library was read completely at least once. */
@@ -56,9 +57,10 @@ export async function getMissingScopes(userId: string) {
 }
 
 export async function getLibraryStatus(userId: string): Promise<LibraryStatus> {
-  const [state, missingScopes] = await Promise.all([
+  const [state, missingScopes, connection] = await Promise.all([
     getLibraryState(userId),
     getMissingScopes(userId),
+    getConnection(userId),
   ]);
   const lists = LIBRARY_LISTS.map((list) => state?.lists?.[list]);
   const syncTimes = lists.flatMap((list) =>
@@ -66,7 +68,9 @@ export async function getLibraryStatus(userId: string): Promise<LibraryStatus> {
   );
   return {
     needsReconnect:
-      missingScopes.length > 0 || Boolean(state?.permissionDeniedAt),
+      connection?.state === "lost" ||
+      missingScopes.length > 0 ||
+      Boolean(state?.permissionDeniedAt),
     missingScopes,
     ready: lists.every((list) => list?.fullSyncedAt),
     syncing: running.has(userId),

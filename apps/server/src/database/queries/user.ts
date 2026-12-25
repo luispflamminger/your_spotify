@@ -265,9 +265,6 @@ export const getSongs = async (
   ]);
 
 export const getUserCount = () => UserModel.countDocuments();
-export const getUser = (nb: number) =>
-  UserModel.find().sort({ _id: "asc" }).skip(nb).limit(1);
-
 export const deleteAllInfosFromUserId = async (userId: string) => {
   await InfosModel.deleteMany({ owner: userId });
   await SkipModel.deleteMany({ owner: userId });

@@ -1,6 +1,6 @@
-import { UserModel } from "../../database/Models";
 import { registerJob, requestJob } from "../../jobs/scheduler";
 import { logger } from "../../tools/logger";
+import { getConnectedUsers } from "../../tools/oauth/connection";
 import { runAutomaticRules } from "./care";
 import { getLibraryStatus, getMissingScopes } from "./status";
 import { syncLibrary } from "./sync";
@@ -25,10 +25,7 @@ export async function refreshLibrary(
 }
 
 async function refreshAllLibraries() {
-  const users = await UserModel.find(
-    { refreshToken: { $nin: [null, ""] } },
-    { _id: 1, username: 1 },
-  ).lean();
+  const users = await getConnectedUsers();
   const results: string[] = [];
   for (const { _id, username } of users) {
     const userId = _id.toString();

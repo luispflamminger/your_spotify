@@ -1,27 +1,23 @@
 import { MongoServerSelectionError } from "mongodb";
 
-import { getUser, getUserCount } from "../database";
 import { RecentlyPlayedTrack } from "../database/schemas/track";
 import { User } from "../database/schemas/user";
 import { HttpError } from "../tools/apis/queueHttpClient";
 import { SpotifyAPI } from "../tools/apis/spotifyApi";
 import { logger } from "../tools/logger";
 import { retryPromise, wait } from "../tools/misc";
+import {
+  getConnectedUsers,
+  SpotifyConnectionError,
+} from "../tools/oauth/connection";
 import { addArtistPictures } from "./artwork";
 import { hasSpotifyId } from "./catalog";
 import { storeIterationOfLoop } from "./dbTools";
 
 const RETRY = 10;
 
-const loop = async (user: User) => {
+const loop = async (user: Pick<User, "_id" | "username" | "lastTimestamp">) => {
   logger.info(`[${user.username}]: refreshing...`);
-
-  if (!user.accessToken) {
-    logger.error(
-      `User ${user.username} has not access token, please relog to Spotify`,
-    );
-    return;
-  }
 
   const url = `/me/player/recently-played?after=${user.lastTimestamp - 1000 * 60 * 60 * 2}`;
   const spotifyApi = new SpotifyAPI(user._id.toString());
@@ -66,30 +62,33 @@ const loop = async (user: User) => {
 // can be much longer without losing plays.
 const WAIT_MS = 10 * 60 * 1000;
 
-export const dbLoop = async () => {
-  // return;
+/** Records the new plays of all users who are connected to Spotify. */
+export async function recordNewPlays() {
+  const users = await getConnectedUsers();
+  logger.info(`[DbLoop] starting for ${users.length} users`);
+  for (const user of users) {
+    try {
+      await loop(user);
+    } catch (error) {
+      if (error instanceof SpotifyConnectionError) {
+        continue;
+      }
+      logger.error(`[${user.username}]: Error during refresh`, error);
+      if (error instanceof HttpError) {
+        logger.info("Response of failed request", error.message);
+        continue;
+      }
+      logger.info(
+        "There appears to be issues with either your internet connection or Spotify",
+      );
+    }
+  }
+}
 
+export const dbLoop = async () => {
   while (true) {
     try {
-      const nbUsers = await getUserCount();
-      logger.info(`[DbLoop] starting for ${nbUsers} users`);
-      for (let i = 0; i < nbUsers; i += 1) {
-        const users = await getUser(i);
-        for (const us of users) {
-          try {
-            await loop(us);
-          } catch (error) {
-            logger.error(`[${us.username}]: Error during refresh`, error);
-            if (error instanceof HttpError) {
-              logger.info("Response of failed request", error.message);
-              continue;
-            }
-            logger.info(
-              "There appears to be issues with either your internet connection or Spotify",
-            );
-          }
-        }
-      }
+      await recordNewPlays();
     } catch (error) {
       logger.error(error);
       if (error instanceof MongoServerSelectionError) {

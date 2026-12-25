@@ -1,8 +1,4 @@
-import {
-  RadarIdentityModel,
-  RadarReleaseModel,
-  UserModel,
-} from "../../database/Models";
+import { RadarIdentityModel, RadarReleaseModel } from "../../database/Models";
 import {
   RadarRelease,
   ReleaseArtist,
@@ -16,6 +12,7 @@ import {
 import { HttpError } from "../../tools/apis/queueHttpClient";
 import { SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { logger } from "../../tools/logger";
+import { getConnectedUsers } from "../../tools/oauth/connection";
 import { getAllWatchedArtists } from "./identities";
 import { nameKey } from "./names";
 import { releaseKey } from "./releaseTitles";
@@ -233,10 +230,7 @@ async function findAtSpotify(
  * searches at a time and stops when Spotify asks to slow down.
  */
 export async function linkToSpotify(now = new Date()) {
-  const user = await UserModel.findOne(
-    { refreshToken: { $nin: [null, ""] } },
-    { _id: 1 },
-  ).lean();
+  const [user] = await getConnectedUsers();
   if (!user) {
     return 0;
   }

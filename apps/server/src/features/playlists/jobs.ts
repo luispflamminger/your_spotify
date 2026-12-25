@@ -1,6 +1,6 @@
-import { UserModel } from "../../database/Models";
 import { registerJob } from "../../jobs/scheduler";
 import { logger } from "../../tools/logger";
+import { getConnectedUsers } from "../../tools/oauth/connection";
 import { onNewLikedTracks } from "../library";
 import { getLibraryStatus } from "../library/status";
 import { sortNewLikes, updateSorting } from "./autosort";
@@ -10,10 +10,7 @@ import "./undo";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 async function updateAllPlaylists() {
-  const users = await UserModel.find(
-    { refreshToken: { $nin: [null, ""] } },
-    { _id: 1, username: 1 },
-  ).lean();
+  const users = await getConnectedUsers();
   const results: string[] = [];
   for (const { _id, username } of users) {
     const userId = _id.toString();

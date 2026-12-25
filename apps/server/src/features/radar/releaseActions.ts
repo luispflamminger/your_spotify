@@ -6,6 +6,7 @@ import { HttpError, ReadOnlyError } from "../../tools/apis/queueHttpClient";
 import { SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { logger } from "../../tools/logger";
+import { SpotifyConnectionError } from "../../tools/oauth/connection";
 import { addActivity, registerUndoHandler } from "../activity";
 import { ChangeError, changeLibrary, getPlaylistsWithItems } from "../library";
 
@@ -69,6 +70,9 @@ async function atSpotify<T>(work: () => Promise<T>) {
     return await work();
   } catch (e) {
     logger.warn("Radar: a change at Spotify failed", e);
+    if (e instanceof SpotifyConnectionError) {
+      throw e;
+    }
     if (e instanceof ReadOnlyError) {
       throw new ReleaseActionError("READ_ONLY", "This server is read-only");
     }
@@ -94,7 +98,7 @@ const LIBRARY_ERRORS = {
   "rate-limit": ["BUSY", "Spotify does not answer now"],
   unavailable: ["BUSY", "Spotify does not answer now"],
 } as const satisfies Record<
-  ChangeError,
+  Exclude<ChangeError, "connection">,
   readonly [ReleaseActionError["code"], string]
 >;
 
@@ -120,6 +124,9 @@ export async function saveRelease(userId: string, id: string) {
       link: "/radar/releases",
     },
   );
+  if (error === "connection") {
+    throw new SpotifyConnectionError();
+  }
   if (error) {
     const [code, message] = LIBRARY_ERRORS[error];
     throw new ReleaseActionError(code, message);

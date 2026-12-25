@@ -127,14 +127,6 @@ async function startAndRunImport<T extends ImporterStateType>(
     onInitDone(false);
     return false;
   }
-  if (!user.accessToken || !user.refreshToken) {
-    logger.error(`User ${user.username} has no accessToken or no refreshToken`);
-    Metrics.importsTotal
-      .labels({ status: "failure", user: userId, type: name })
-      .inc();
-    onInitDone(false);
-    return false;
-  }
   const instance = importerClass(user) as unknown as HistoryImporter<T>;
   clearCache(userId);
   let existingState: ImporterStateFromType<T> | null = null;

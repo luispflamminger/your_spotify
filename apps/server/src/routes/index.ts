@@ -21,6 +21,7 @@ import {
   optionalLoggedOrGuest,
   validate,
 } from "../tools/middleware";
+import { getConnection } from "../tools/oauth/connection";
 import { LoggedRequest, OptionalLoggedRequest } from "../tools/types";
 import { deleteUser } from "../tools/user";
 import { Version } from "../tools/version";
@@ -69,7 +70,11 @@ router.post("/settings", logged, async (req, res) => {
 router.get("/me", optionalLoggedOrGuest, async (req, res) => {
   const { user } = req as OptionalLoggedRequest;
   if (user) {
-    res.status(200).send({ status: true, user });
+    // Guests of a public link cannot do anything about the connection.
+    const connection = req.query.token
+      ? undefined
+      : await getConnection(user._id);
+    res.status(200).send({ status: true, user, connection });
     return;
   }
   res.status(200).send({ status: false });

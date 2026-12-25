@@ -53,6 +53,12 @@ export class FakeSpotify {
   followed: string[] = [];
   playlists = new Map<string, FakePlaylist>();
   recentlyPlayed: { played_at: string; id: string }[] = [];
+  /** The next refresh token that a refresh or a sign-in gives. */
+  refreshToken: string | undefined = "fake-refresh-token";
+  /** Makes each refresh fail, for example with "invalid_grant". */
+  refreshError: { status: number; error: string } | undefined;
+  /** The grant types of all token requests, oldest first. */
+  tokenRequests: string[] = [];
   /** All requests except token requests, oldest first. */
   calls: LoggedCall[] = [];
 
@@ -72,6 +78,9 @@ export class FakeSpotify {
     this.recentlyPlayed = [];
     this.calls = [];
     this.failures = [];
+    this.refreshToken = "fake-refresh-token";
+    this.refreshError = undefined;
+    this.tokenRequests = [];
   }
 
   // ---- Test data ----
@@ -413,11 +422,17 @@ export class FakeSpotify {
     body: any,
   ): { status: number; body?: unknown; headers?: object } {
     if (url.pathname === "/api/token") {
+      const grantType = url.searchParams.get("grant_type") ?? "";
+      this.tokenRequests.push(grantType);
+      if (this.refreshError && grantType === "refresh_token") {
+        const { status, error } = this.refreshError;
+        return { status, body: { error, error_description: "Injected" } };
+      }
       return {
         status: 200,
         body: {
           access_token: "fake-access-token",
-          refresh_token: "fake-refresh-token",
+          refresh_token: this.refreshToken,
           expires_in: 3600,
           token_type: "Bearer",
           scope: "user-library-read user-library-modify",

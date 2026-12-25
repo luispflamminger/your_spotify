@@ -1,11 +1,8 @@
-import { Types } from "mongoose";
-
-import { getUserFromField, storeInUser } from "../../database";
 import { SpotifyAlbum } from "../../database/schemas/album";
 import { SpotifyArtist } from "../../database/schemas/artist";
 import { SpotifyTrack } from "../../database/schemas/track";
-import { logger } from "../logger";
 import { chunk } from "../misc";
+import { getAccessToken } from "../oauth/connection";
 import { spotifyProvider } from "../oauth/Provider";
 import { HttpClientRequestConfig, HttpError } from "./queueHttpClient";
 
@@ -71,41 +68,10 @@ const MAX_ALBUM_SEARCH = 60;
 export class SpotifyAPI {
   constructor(private readonly userId: string) {}
 
-  /** Returns a valid access token and refreshes it first if needed. */
-  private async getAccessToken() {
-    const user = await getUserFromField(
-      "_id",
-      new Types.ObjectId(this.userId),
-      true,
-    );
-    let access: string | null | undefined = user?.accessToken;
-    if (!user) {
-      throw new Error("User not found");
-    }
-    if (!user.spotifyId) {
-      throw new Error("User has no spotify id");
-    }
-    // Refresh the token if it expires in less than two minutes (1000ms * 120)
-    if (Date.now() > user.expiresIn - 1000 * 120) {
-      const token = user.refreshToken;
-      if (!token) {
-        throw new Error("User has no refresh token");
-      }
-      const infos = await spotifyProvider.refresh(token);
-
-      await storeInUser("_id", user._id, infos);
-      logger.info(`Refreshed token for ${user.username}`);
-      access = infos.accessToken;
-    }
-    if (!access) {
-      throw new Error("Could not get any access token");
-    }
-    return access;
-  }
-
   private async checkToken() {
-    return spotifyProvider.getHttpClient(await this.getAccessToken(), () =>
-      this.getAccessToken(),
+    return spotifyProvider.getHttpClient(
+      await getAccessToken(this.userId),
+      () => getAccessToken(this.userId),
     );
   }
 
