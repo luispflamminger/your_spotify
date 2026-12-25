@@ -21,7 +21,7 @@ const WRITE_BATCH = 500;
  * Sets or removes the blacklist mark of plays whose artist changed.
  * `plays` selects these plays.
  */
-async function syncBlacklist(plays: object) {
+export async function syncBlacklist(plays: object) {
   const users = await UserModel.find(
     { "settings.blacklistedArtists.0": { $exists: true } },
     { "settings.blacklistedArtists": 1 },
@@ -130,6 +130,33 @@ async function mergeBlacklists(
       { _id: user._id },
       { $pull: { [field]: { $in: merged } } },
     );
+  }
+}
+
+/**
+ * Blacklists the real artists of tracks whose artist has another name than in
+ * the streaming history, for the users who blacklisted the provisional one.
+ * That one stays on the list, for its other tracks.
+ */
+export async function blacklistRenamedArtists(
+  realIdsByLocalId: Map<string, Set<string>>,
+) {
+  const field = "settings.blacklistedArtists";
+  const localIds = [...realIdsByLocalId.keys()];
+  const users = await UserModel.find(
+    { [field]: { $in: localIds } },
+    { [field]: 1 },
+  ).lean();
+  for (const user of users) {
+    const realIds = user.settings.blacklistedArtists.flatMap((id) => [
+      ...(realIdsByLocalId.get(id) ?? []),
+    ]);
+    await UserModel.updateOne(
+      { _id: user._id },
+      { $addToSet: { [field]: { $each: realIds } } },
+    );
+    // The real artist can have other plays already.
+    await syncBlacklist({ primaryArtistId: { $in: realIds } });
   }
 }
 

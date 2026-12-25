@@ -16,6 +16,7 @@ import {
 import { getJobs, resetJobs, runJob } from "../../jobs/scheduler";
 import * as oEmbed from "../../tools/apis/spotifyOEmbed";
 import { runImporter } from "../../tools/importers/importer";
+import { runningImports } from "../../tools/importers/running";
 import { METADATA_JOB, registerMetadataJobs } from "./index";
 import { DAILY_LOOKUPS } from "./lookups";
 import { pickTracksToLookUp } from "./priorities";
@@ -150,6 +151,27 @@ test("stops at its share of the daily quota", async () => {
   );
   await runMetadataJob();
   expect(lookups()).toHaveLength(0);
+});
+
+test("looks nothing up while an import runs, and starts after it", async () => {
+  const { userId } = await createTestUser();
+  await importPlays(userId, [["One", "Star", "Hits", 1]]);
+  runningImports.set("another user", "full-privacy");
+  try {
+    await runMetadataJob();
+    expect(lookups()).toHaveLength(0);
+  } finally {
+    runningImports.clear();
+  }
+  registerMetadataJobs();
+  await importPlays(userId, [["Two", "Star", "Hits", 1]]);
+  await vi.waitFor(async () => {
+    expect((await getJobs())[0]).toMatchObject({
+      status: "idle",
+      lastResult: expect.any(String),
+    });
+    expect(lookups()).toHaveLength(1);
+  });
 });
 
 test("still adds images when Spotify fails", async () => {

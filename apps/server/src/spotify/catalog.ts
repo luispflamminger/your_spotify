@@ -7,12 +7,13 @@ import { longWriteDbLock } from "../tools/lock";
 import { chunk, uniqBy } from "../tools/misc";
 import { compact } from "../tools/utils";
 import {
+  blacklistRenamedArtists,
   deleteUnusedLocals,
   mergeAlbums,
   mergeArtists,
   resolveTracks,
 } from "./catalogMerge";
-import { localAlbumId, localArtistId } from "./localIds";
+import { isLocalId, localAlbumId, localArtistId } from "./localIds";
 import { loadNameIndex } from "./nameIndex";
 
 const TRACKS_PER_STEP = 500;
@@ -102,7 +103,7 @@ export async function upsertCatalogFromSpotifyTracks(tracks: SpotifyTrack[]) {
   };
   const catalogTracks = tracks.filter(isCatalogTrack);
   for (const part of chunk(catalogTracks, TRACKS_PER_STEP)) {
-    const result = await longWriteDbLock.run(() => storeTracks(part));
+    const result = await longWriteDbLock.run(() => storeCatalogTracks(part));
     added.trackIds.push(...result.trackIds);
     added.albumIds.push(...result.albumIds);
     added.artistIds.push(...result.artistIds);
@@ -110,7 +111,11 @@ export async function upsertCatalogFromSpotifyTracks(tracks: SpotifyTrack[]) {
   return added;
 }
 
-async function storeTracks(spotifyTracks: CatalogTrack[]) {
+/**
+ * One step of `upsertCatalogFromSpotifyTracks`, for callers that hold
+ * longWriteDbLock already. All tracks must fulfil `isCatalogTrack`.
+ */
+export async function storeCatalogTracks(spotifyTracks: CatalogTrack[]) {
   const albums = uniqBy(
     spotifyTracks.map((track) => track.album),
     (album) => album.id,
@@ -134,6 +139,7 @@ async function storeTracks(spotifyTracks: CatalogTrack[]) {
   );
 
   const { provisional, resolved } = await findProvisional(spotifyTracks);
+  await blacklistRenamedArtists(findRenamedArtists(provisional, resolved));
   await resolveTracks(provisional, resolved.map(trackFromSpotify));
 
   // The resolved tracks come first: they are the best evidence for the real
@@ -183,6 +189,26 @@ async function findProvisional(spotifyTracks: CatalogTrack[]) {
     provisional,
     resolved: provisional.map((track) => byId.get(track.id)!),
   };
+}
+
+/**
+ * The real first artists of tracks whose provisional artist has the name of
+ * none of the real ones, by the provisional ID.
+ */
+function findRenamedArtists(provisional: Track[], resolved: SpotifyTrack[]) {
+  const renamed = new Map<string, Set<string>>();
+  provisional.forEach((old, i) => {
+    const track = resolved[i]!;
+    const oldId = old.artists[0] ?? "";
+    const hasOldName = [...track.artists, ...track.album.artists].some(
+      ({ name }) => name && localArtistId(name) === oldId,
+    );
+    if (isLocalId(oldId) && !hasOldName) {
+      const realIds = renamed.get(oldId) ?? new Set();
+      renamed.set(oldId, realIds.add(track.artists[0]!.id));
+    }
+  });
+  return renamed;
 }
 
 /** Merges the provisional albums and artists with the names of real ones. */
