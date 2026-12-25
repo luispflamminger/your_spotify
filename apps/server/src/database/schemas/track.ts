@@ -18,11 +18,17 @@ export interface Track {
   track_number: number;
   type: string;
   uri: string;
+  /**
+   * International code of the recording: the same on the single and on the
+   * album. Only tracks that were seen in the user's library have it.
+   */
+  isrc?: string;
 }
 
-export type SpotifyTrack = Omit<Track, "artists" | "album"> & {
+export type SpotifyTrack = Omit<Track, "artists" | "album" | "isrc"> & {
   artists: SpotifyArtist[];
   album: SpotifyAlbum;
+  external_ids?: { isrc?: string };
 };
 
 export interface RecentlyPlayedTrack {
@@ -46,6 +52,7 @@ export const TrackSchema = new Schema<Track>(
     track_number: Number,
     type: String,
     uri: String,
+    isrc: String,
   },
   { toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
