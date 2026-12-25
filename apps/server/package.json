@@ -9,7 +9,7 @@
     "dev": "concurrently \"rsbuild build -w\" \"nodemon build/index.js\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:db": "docker run --rm -d --name ys-mongo -p 127.0.0.1:27117:27017 mongo:8",
+    "test:db": "docker run --rm -d --name ys-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:27117:27017 mongo:8",
     "fake-spotify": "node --no-warnings test/fakeSpotify.ts",
     "dev:build-scripts": "rsbuild build -c scripts/dev/rsbuild.config.ts",
     "dev:database": "pnpm dev:build-scripts && node --env-file=scripts/dev/dev.env build-dev/createDatabase.js",

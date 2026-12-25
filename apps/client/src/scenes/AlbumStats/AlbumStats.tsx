@@ -2,14 +2,15 @@ import { TimelapseOutlined } from "@mui/icons-material";
 import { CircularProgress, Grid } from "@mui/material";
 
 import Header from "../../components/Header";
-import IdealImage from "../../components/IdealImage";
 import ImageTwoLines from "../../components/ImageTwoLines";
 import InlineArtist from "../../components/InlineArtist";
 import InlineTrack from "../../components/InlineTrack";
+import SpotifyLink from "../../components/SpotifyLink";
 import Text from "../../components/Text";
 import TitleCard from "../../components/TitleCard";
 import { AlbumStatsResponse } from "../../services/apis/api";
 import { msToDuration } from "../../services/stats";
+import { Artwork } from "../../ui";
 import FirstAndLast from "../ArtistStats/FirstAndLast";
 import AlbumRank from "./AlbumRank";
 
@@ -28,13 +29,14 @@ export default function AlbumStats({ stats }: AlbumStatsProps) {
     <div>
       <Header
         left={
-          <IdealImage
-            className={s.headerimage}
+          <Artwork
             images={stats.album.images}
-            size={60}
-            alt="Album"
+            name={stats.album.name}
+            size={72}
+            eager
           />
         }
+        right={<SpotifyLink type="album" item={stats.album} />}
         title={stats.album.name}
         subtitle={stats.artists.map((artist, k) => (
           <>
@@ -64,7 +66,14 @@ export default function AlbumStats({ stats }: AlbumStatsProps) {
                   {stats.artists.map((artist) => (
                     <ImageTwoLines
                       key={artist.id}
-                      image={<IdealImage images={artist.images} size={48} />}
+                      image={
+                        <Artwork
+                          images={artist.images}
+                          name={artist.name}
+                          size={48}
+                          round
+                        />
+                      }
                       first={<InlineArtist size="normal" artist={artist} />}
                       second="Artist"
                     />
@@ -84,8 +93,8 @@ export default function AlbumStats({ stats }: AlbumStatsProps) {
             </Grid>
             <Grid size={{ xs: 12 }}>
               <FirstAndLast
-                firstImages={stats.album.images}
-                lastImages={stats.album.images}
+                firstAlbum={stats.album}
+                lastAlbum={stats.album}
                 firstDate={new Date(stats.firstLast.first.played_at)}
                 lastDate={new Date(stats.firstLast.last.played_at)}
                 firstElement={
@@ -112,11 +121,10 @@ export default function AlbumStats({ stats }: AlbumStatsProps) {
                   </Text>
                   <ImageTwoLines
                     image={
-                      <IdealImage
-                        className={s.cardimg}
+                      <Artwork
                         images={stats.album.images}
+                        name={stats.album.name}
                         size={48}
-                        alt="album cover"
                       />
                     }
                     first={<InlineTrack size="normal" track={track} />}

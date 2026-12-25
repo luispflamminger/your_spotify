@@ -189,6 +189,30 @@ test("keeps the blacklist right", async () => {
   expect((await playOf("Three"))!.blacklistedBy).toEqual(["artist"]);
 });
 
+test("keeps an artist blacklisted that has another name at Spotify", async () => {
+  const { userId } = await createTestUser();
+  await importPlays(userId, ["One", "Old Name", "A"], ["Two", "Old Name", "B"]);
+  const artist = spotify.artist("New Name");
+  // A play of the real artist that is stored already.
+  await upsertCatalogFromSpotifyTracks([
+    spotify.track("Known", spotify.album("C", [artist])),
+  ]);
+  await importPlays(userId, ["Known", "New Name", "C"]);
+  await blacklistArtist(userId, localArtistId("Old Name"));
+  await blacklistByArtist(userId, localArtistId("Old Name"));
+  await upsertCatalogFromSpotifyTracks([
+    spotify.track("One", spotify.album("A", [artist])),
+  ]);
+  const user = await UserModel.findById(userId).lean();
+  expect(user!.settings.blacklistedArtists).toEqual([
+    localArtistId("Old Name"),
+    artist.id,
+  ]);
+  for (const track of ["One", "Two", "Known"]) {
+    expect((await playOf(track))!.blacklistedBy).toEqual(["artist"]);
+  }
+});
+
 test("a removed track does not replace the name from the history", async () => {
   const { userId } = await createTestUser();
   await importPlays(userId, ["One", "Star", "Hits"]);

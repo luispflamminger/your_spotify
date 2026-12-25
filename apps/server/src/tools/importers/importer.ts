@@ -15,6 +15,7 @@ import { Metrics } from "../metrics";
 import { clearCache } from "./cache";
 import { FullPrivacyImporter } from "./full_privacy";
 import { PrivacyImporter } from "./privacy";
+import { runningImports } from "./running";
 import {
   HistoryImporter,
   ImporterStateFromType,
@@ -28,10 +29,8 @@ const importers: {
   "full-privacy": (user: User) => new FullPrivacyImporter(user),
 } as const;
 
-const userImporters: { [userId: string]: HistoryImporter<any> } = {};
-
 export function canUserImport(userId: string) {
-  return !(userId in userImporters);
+  return !runningImports.has(userId);
 }
 export async function cleanupImport(existingStateId: string) {
   const importState = await getImporterState(existingStateId);
@@ -78,8 +77,13 @@ export async function runImporter<T extends ImporterStateType>(
       initDone(success);
     }
   };
+  if (runningImports.has(userId)) {
+    return onInitDone(false);
+  }
+  runningImports.set(userId, name);
+  let success = false;
   try {
-    await startAndRunImport(
+    success = await startAndRunImport(
       existingStateId,
       name,
       userId,
@@ -87,24 +91,31 @@ export async function runImporter<T extends ImporterStateType>(
       onInitDone,
     );
   } finally {
+    runningImports.delete(userId);
     onInitDone(false);
+  }
+  if (success) {
+    // Start to complete the imported tracks now, not at the next interval.
+    runJob(METADATA_JOB).catch(logger.error);
   }
 }
 
+/** Returns whether the import is complete. */
 async function startAndRunImport<T extends ImporterStateType>(
   existingStateId: string | null,
   name: T,
   userId: string,
   requiredInitData: ImporterStateFromType<T>["metadata"],
   onInitDone: (success: boolean) => void,
-) {
+): Promise<boolean> {
   const user = await getUserFromField("_id", new Types.ObjectId(userId), true);
   if (!user) {
     logger.error(`User with id ${userId} was not found`);
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return onInitDone(false);
+    onInitDone(false);
+    return false;
   }
   const importerClass = importers[name];
   if (!importerClass) {
@@ -112,20 +123,18 @@ async function startAndRunImport<T extends ImporterStateType>(
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return onInitDone(false);
+    onInitDone(false);
+    return false;
   }
   if (!user.accessToken || !user.refreshToken) {
     logger.error(`User ${user.username} has no accessToken or no refreshToken`);
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();
-    return onInitDone(false);
+    onInitDone(false);
+    return false;
   }
   const instance = importerClass(user) as unknown as HistoryImporter<T>;
-  if (userId in userImporters) {
-    return onInitDone(false);
-  }
-  userImporters[userId] = instance;
   clearCache(userId);
   let existingState: ImporterStateFromType<T> | null = null;
   try {
@@ -137,7 +146,8 @@ async function startAndRunImport<T extends ImporterStateType>(
       if (existingState) {
         await cleanupImport(existingState._id.toString());
       }
-      return onInitDone(false);
+      onInitDone(false);
+      return false;
     }
     if (existingState) {
       await setImporterStateStatus(existingState._id.toString(), "progress");
@@ -162,8 +172,7 @@ async function startAndRunImport<T extends ImporterStateType>(
     Metrics.importsTotal
       .labels({ status: "success", user: userId, type: name })
       .inc();
-    // Start to complete the imported tracks now, not at the next interval.
-    runJob(METADATA_JOB).catch(logger.error);
+    return true;
   } catch (e) {
     onInitDone(false);
     logger.error(e);
@@ -179,10 +188,9 @@ async function startAndRunImport<T extends ImporterStateType>(
     logger.error(
       "This import failed, but metadata is kept so that you can retry it later in the settings",
     );
+    return false;
   } finally {
-    // Release the import lock of the user, also if the catch fails.
     clearCache(userId);
-    delete userImporters[userId];
   }
 }
 

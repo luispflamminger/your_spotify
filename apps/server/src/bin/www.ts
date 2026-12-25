@@ -5,6 +5,7 @@ import { checkBlacklistConsistency, connect } from "../database";
 import { registerAllJobs } from "../jobs";
 import { startScheduler } from "../jobs/scheduler";
 import { dbLoop } from "../spotify/looper";
+import { repairMissingReferences } from "../spotify/repairReferences";
 import { get, getWithDefault } from "../tools/env";
 import { resumeImportsAtStart } from "../tools/importers/importer";
 import { logger } from "../tools/logger";
@@ -49,7 +50,9 @@ export function startServer() {
       server.listen(port);
       server.on("error", onError);
       server.on("listening", onListening);
-      resumeImportsAtStart().catch(logger.error);
+      // The loop, the jobs and the imports need the result of these steps.
+      await repairMissingReferences().catch(logger.error);
+      await resumeImportsAtStart().catch(logger.error);
       checkBlacklistConsistency().catch(logger.error);
       const domain = get("CLIENT_ENDPOINT");
       if (domain.toLowerCase().includes("spotify")) {

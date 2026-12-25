@@ -40,7 +40,6 @@ h6 {
 :root {
   --track-options: 34px;
   --page-padding: 0 var(--gutter) var(--gutter);
-  --header-image-size: 60px;
 }
 
 :focus-visible {
@@ -61,7 +60,6 @@ h6 {
 
 @media screen and (max-width: 960px) {
   :root {
-    --header-image-size: 40px;
   }
 }
 

@@ -14,6 +14,9 @@ export async function insertNew<T>(model: Model<T>, docs: T[]) {
   if (docs.length === 0) {
     return;
   }
+  // The unique index is made in the background after the server starts. An
+  // import that continues at once must not store anything twice before that.
+  await model.init();
   try {
     await model.insertMany(docs, { ordered: false });
   } catch (e) {
