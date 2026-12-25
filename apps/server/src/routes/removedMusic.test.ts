@@ -16,6 +16,7 @@ import {
   PrivateDataModel,
   TrackModel,
 } from "../database/Models";
+import { getLikedTracks } from "../features/library/queries";
 import { getSongs } from "../features/library/songs";
 import { syncLibrary } from "../features/library/sync";
 import { updateArtists } from "../features/radar/artists";
@@ -280,6 +281,9 @@ test("rows without a name from older versions break no page", async () => {
   // Songs without a name are different songs.
   const { playlists } = JSON.parse(answers.get("/library/playlists")!);
   expect(playlists).toMatchObject([{ duplicates: 0 }]);
+  // "Liked and forgotten" can only show songs that have a name.
+  const liked = await getLikedTracks(userId);
+  expect(liked.map(({ id }) => id)).toEqual(["d"]);
   const songs = await getSongs({ name: { $in: [null, ""] } });
   expect(new Set(songs.map(({ song }) => song)).size).toBe(3);
 });

@@ -15,6 +15,7 @@ import {
   LibraryPlaylistItem,
 } from "../../database/schemas/library";
 import { Track } from "../../database/schemas/track";
+import { HAS_NAME } from "../../spotify/unknownNames";
 
 export interface ArtistName {
   id: string;
@@ -143,10 +144,13 @@ export async function getAlbumInfos(ids: string[]) {
   return new Map(albums.map((album) => [album.id, toAlbumInfo(album, names)]));
 }
 
-/** Tracks of the catalogue by ID. IDs that are not stored are left out. */
+/**
+ * Tracks of the catalogue by ID. IDs that are not stored are left out, and
+ * songs without a name, too: nobody can do anything with them in a list.
+ */
 export async function getTrackInfos(ids: string[]) {
   const tracks = await TrackModel.find(
-    { id: { $in: ids } },
+    { id: { $in: ids }, name: HAS_NAME },
     { _id: 0, id: 1, name: 1, duration_ms: 1, isrc: 1, artists: 1, album: 1 },
   ).lean<Track[]>();
   const albums = await AlbumModel.find(
