@@ -1,7 +1,7 @@
 import { SkipModel } from "../../database/Models";
 import { User } from "../../database/schemas/user";
 import { compact } from "../../tools/utils";
-import { getGenreProfile } from "../genres";
+import { GenreProfile, getGenreProfile } from "../genres";
 import { playsIn, RecapContext } from "./context";
 import { buildCover } from "./cover";
 import { History, Play } from "./history";
@@ -22,11 +22,10 @@ const GENRES = 5;
 // A genre below this share is an accident and does not count.
 const MIN_GENRE_SHARE = 0.005;
 
-async function genres(
-  userId: string,
+function genres(
   c: RecapContext,
-): Promise<SlideOf<"genres"> | undefined> {
-  const profile = await getGenreProfile(userId, c.period);
+  profile: GenreProfile,
+): SlideOf<"genres"> | undefined {
   const relevant = profile.genres.filter(
     ({ share }) => share >= MIN_GENRE_SHARE,
   );
@@ -112,10 +111,13 @@ function chooseExtras(c: RecapContext, skipsByArtist: Map<string, number>) {
  * the year, and who the user is. Dense and quiet slides take turns.
  */
 async function buildSlides(user: User, c: RecapContext) {
-  const [genreSlide, skipsByArtist] = await Promise.all([
-    genres(user._id.toString(), c),
+  const [profile, skipsByArtist] = await Promise.all([
+    getGenreProfile(user._id.toString(), c.period),
     countSkips(user, c),
   ]);
+  const genreSlide = genres(c, profile);
+  // The release of a recording says nothing about the age of a symphony.
+  const isClassical = profile.genres[0]?.family === "classical";
   const songs = slides.rankSongs(c);
   const artists = slides.rankArtists(c);
   const extras = chooseExtras(c, skipsByArtist);
@@ -147,7 +149,7 @@ async function buildSlides(user: User, c: RecapContext) {
     slides.obsession(c, lightning),
     slides.chapters(c),
     extras.lateNight,
-    slides.listeningAge(c, songs),
+    isClassical ? undefined : slides.listeningAge(c),
     extras.standingDate,
     years ?? slides.versus(c),
     role,

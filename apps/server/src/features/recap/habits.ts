@@ -109,6 +109,9 @@ export function longestArtistStreak(plays: Play[]) {
   return best;
 }
 
+/** With more on the other days at the same hour, the weekday is by chance. */
+const STANDS_OUT = 2;
+
 /** An artist that belongs to one hour of the week, like Sunday at 10. */
 export function findStandingDate(plays: Play[], minWeeks: number) {
   const slots = new Map<
@@ -141,9 +144,19 @@ export function findStandingDate(plays: Play[], minWeeks: number) {
       }
     | undefined;
   for (const slot of slots.values()) {
-    const score =
-      slot.days.length - (slotsPerArtist.get(slot.artist) ?? 0) / (7 * 24);
-    if (slot.days.length >= minWeeks && score > (best?.score ?? 0)) {
+    const { artist, weekday, hour, days } = slot;
+    const score = days.length - (slotsPerArtist.get(artist) ?? 0) / (7 * 24);
+    let others = 0;
+    for (let other = 0; other < 7; other += 1) {
+      others +=
+        other === weekday
+          ? 0
+          : (slots.get(`${other}-${hour}-${artist}`)?.days.length ?? 0);
+    }
+    if (days.length < minWeeks || days.length < (others / 6) * STANDS_OUT) {
+      continue;
+    }
+    if (score > (best?.score ?? 0)) {
       best = { score, slot };
     }
   }

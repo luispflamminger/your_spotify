@@ -1,6 +1,7 @@
+import { isDaytimePerson } from "../../tools/dayRhythm";
 import { compareArtists, findComeback } from "./artists";
 import { characteristic, findChapters } from "./chapters";
-import { MIN_ROLE_PLAYS, MIN_YEAR_PLAYS, RecapContext, toIso } from "./context";
+import { MIN_ROLE_PLAYS, RecapContext, toIso } from "./context";
 import { earAge } from "./earAge";
 import {
   dayparts,
@@ -37,7 +38,7 @@ export function opening(c: RecapContext): SlideOf<"opening"> {
     kind: "opening",
     track: c.song(first.song),
     at: toIso(first.at),
-    firstHeardAt: toIso(c.firstBySong.get(first.song)!.at),
+    firstHeardAt: c.firstTime(c.firstBySong.get(first.song)!),
     plays: c.plays.filter((play) => play.song === first.song).length,
   };
 }
@@ -60,18 +61,20 @@ export function calendar(c: RecapContext): SlideOf<"calendar"> | undefined {
     unit === "day" ? dayKey(play.day) : monthKey(monthOf(play.day));
   const cells = [...tally(c.plays, keyOf).values()];
   const activeDays = new Set(c.plays.map((play) => play.day)).size;
-  if (activeDays < 5) {
+  if (activeDays < 5 || cells.length < 3) {
     return undefined;
   }
+  // Nobody knows what was played before the first day of the data.
+  const from = Math.max(c.period.from, c.firstDay);
   const best = cells.reduce((a, b) => (b.ms > a.ms ? b : a));
   return {
     kind: "calendar",
     unit,
     cells: cells.map(({ key, ms }) => ({ key, ms })),
-    first: dayKey(c.period.from),
+    first: dayKey(from),
     last: dayKey(c.period.to - 1),
     activeDays,
-    totalDays: c.period.to - c.period.from,
+    totalDays: c.period.to - from,
     best: { key: best.key, ms: best.ms },
   };
 }
@@ -116,20 +119,26 @@ export function bigDay(c: RecapContext): SlideOf<"bigDay"> | undefined {
   };
 }
 
-export function clock(c: RecapContext): SlideOf<"clock"> {
+export function clock(c: RecapContext): SlideOf<"clock"> | undefined {
+  if (!c.hasClock || new Set(c.atHome.map((play) => play.day)).size < 5) {
+    return undefined;
+  }
   const peak = findPeak(c.hours);
   return {
     kind: "clock",
     hours: c.hours,
     peakHour: peak.hour,
     peakShare: peak.share,
-    weekdays: weekdays(c.plays),
+    weekdays: weekdays(c.atHome),
   };
 }
 
 export function sky(c: RecapContext): SlideOf<"sky"> | undefined {
+  if (!c.hasClock) {
+    return undefined;
+  }
   const parts = dayparts(
-    c.plays,
+    c.atHome,
     c.byKind({ month: 6, year: 15, all: 60 }),
     c.byKind({ month: 3, year: 5, all: 15 }),
   );
@@ -147,7 +156,7 @@ export function discovery(c: RecapContext): SlideOf<"discovery"> | undefined {
     return undefined;
   }
   const found = [...c.firstByArtist.values()].filter(c.isDiscovery);
-  if (found.length < c.byKind({ month: 5, year: 10, all: 50 })) {
+  if (found.length < c.byKind({ month: 5, year: 5, all: 10 })) {
     return undefined;
   }
   const isNew = new Set(found.map(artistOf));
@@ -158,7 +167,7 @@ export function discovery(c: RecapContext): SlideOf<"discovery"> | undefined {
     kind: "discovery",
     count: found.length,
     share: c.period.kind === "all" ? undefined : plays.length / c.plays.length,
-    top: rank(tally(plays, artistOf).values(), c.metric)
+    top: rankArtists({ plays, metric: c.metric })
       .slice(0, 5)
       .map((entry) => ({
         ...c.artist(entry.key),
@@ -186,16 +195,24 @@ export function lightning(c: RecapContext): SlideOf<"lightning"> | undefined {
   );
 }
 
-/** The songs of the period, best first. */
-export const rankSongs = (c: RecapContext) =>
-  rank(tally(c.plays, songOf).values(), c.metric);
+type Ranked = Pick<RecapContext, "plays" | "metric">;
 
-export const rankArtists = (c: RecapContext) =>
-  rank(tally(c.plays, artistOf).values(), c.metric);
+/** One play does not make a favourite. */
+const isRepeated = ({ plays }: { plays: number }) => plays >= 2;
+
+/** The songs of the period, best first. */
+export const rankSongs = ({ plays, metric }: Ranked) =>
+  rank([...tally(plays, songOf).values()].filter(isRepeated), metric);
+
+export const rankArtists = ({ plays, metric }: Ranked) =>
+  rank([...tally(plays, artistOf).values()].filter(isRepeated), metric);
 
 type Ranking = ReturnType<typeof rankSongs>;
 
+/** A shorter list is no list of favourites. */
+const MIN_RANKING = 3;
 const QUIZ_OPTIONS = 4;
+const MIN_QUIZ_PLAYS = 3;
 
 export function quiz(
   c: RecapContext,
@@ -203,7 +220,12 @@ export function quiz(
 ): SlideOf<"quiz"> | undefined {
   const [first, second] = songs;
   // A question needs one right answer.
-  if (!first || songs.length < QUIZ_OPTIONS || second!.rank === 1) {
+  if (
+    !first ||
+    first.plays < MIN_QUIZ_PLAYS ||
+    songs.length < QUIZ_OPTIONS ||
+    second!.rank === 1
+  ) {
     return undefined;
   }
   // By name: this order does not give the answer away and stays the same.
@@ -224,7 +246,7 @@ export function topSong(
   songs: Ranking,
 ): SlideOf<"topSong"> | undefined {
   const top = songs[0];
-  if (!top || top.plays < c.byKind({ month: 4, year: 5, all: 20 })) {
+  if (!top || top.plays < c.byKind({ month: 4, year: 5, all: 10 })) {
     return undefined;
   }
   const plays = c.plays.filter((play) => play.song === top.key);
@@ -236,7 +258,6 @@ export function topSong(
     track: c.song(top.key),
     plays: top.plays,
     ms: top.ms,
-    firstHeardAt: toIso(ever[0]!.at),
     milestones: songMilestones(ever).map(({ count, at }) => ({
       count,
       at: toIso(at),
@@ -254,7 +275,7 @@ export function topSongs(
   c: RecapContext,
   songs: Ranking,
 ): SlideOf<"topSongs"> | undefined {
-  if (songs.length < 5) {
+  if (songs.length < MIN_RANKING) {
     return undefined;
   }
   return {
@@ -274,7 +295,7 @@ export function albums(c: RecapContext): SlideOf<"albums"> | undefined {
   const best = rankAlbums(
     c.plays,
     c.byKind({ month: 4, year: 5, all: 6 }),
-  ).filter((entry) => entry.plays >= c.byKind({ month: 6, year: 10, all: 30 }));
+  ).filter((entry) => entry.plays >= c.byKind({ month: 6, year: 10, all: 15 }));
   if (best.length < 3) {
     return undefined;
   }
@@ -293,6 +314,8 @@ export function albums(c: RecapContext): SlideOf<"albums"> | undefined {
 }
 
 const LANES = 6;
+/** Below this, chance decides who is in front. */
+const MIN_LANE_PLAYS = 3;
 
 export function race(c: RecapContext): SlideOf<"race"> | undefined {
   const { buckets } = c.period;
@@ -302,7 +325,8 @@ export function race(c: RecapContext): SlideOf<"race"> | undefined {
   const result = artistRace(c.plays, buckets, LANES, c.metric);
   if (
     active.length < c.byKind({ month: 8, year: 5, all: 4 }) ||
-    result.lanes.length < LANES
+    result.lanes.length < LANES ||
+    (rankArtists(c)[LANES - 1]?.plays ?? 0) < MIN_LANE_PLAYS
   ) {
     return undefined;
   }
@@ -328,7 +352,7 @@ export function topArtists(
   c: RecapContext,
   artists: Ranking,
 ): SlideOf<"topArtists"> | undefined {
-  if (artists.length < 5) {
+  if (artists.length < MIN_RANKING) {
     return undefined;
   }
   const buckets = splitIntoBuckets(c.plays, c.period.buckets).map((inside) =>
@@ -361,7 +385,7 @@ export function fanCard(
   artists: Ranking,
 ): SlideOf<"fanCard"> | undefined {
   const top = artists[0];
-  if (!top || top.plays < c.byKind({ month: 8, year: 10, all: 50 })) {
+  if (!top || top.plays < c.byKind({ month: 8, year: 10, all: 20 })) {
     return undefined;
   }
   const plays = c.plays.filter((play) => play.artist === top.key);
@@ -372,7 +396,7 @@ export function fanCard(
     plays: top.plays,
     ms: top.ms,
     share: top.plays / c.plays.length,
-    firstHeardAt: toIso(c.firstByArtist.get(top.key)!.at),
+    firstHeardAt: c.firstTime(c.firstByArtist.get(top.key)!),
     songs: songs.length,
     days: top.days,
     streak: longestArtistStreak(plays)!.days,
@@ -426,53 +450,76 @@ export function obsession(
   };
 }
 
+const MIN_CHAPTERS_PLAYS = 200;
 const MIN_CHAPTER_PLAYS = 25;
 
 export function chapters(c: RecapContext): SlideOf<"chapters"> | undefined {
-  if (c.period.kind === "month" || c.plays.length < MIN_YEAR_PLAYS) {
+  if (c.period.kind === "month" || c.plays.length < MIN_CHAPTERS_PLAYS) {
     return undefined;
   }
-  const found = findChapters(c.plays, c.period, {
-    stepDays: c.byKind({ month: 1, year: 7, all: 61 }),
-    minSteps: c.byKind({ month: 7, year: 5, all: 4 }),
-    minChapters: 3,
-    maxChapters: 5,
-  });
+  const found = findChapters(
+    c.plays,
+    { from: Math.max(c.period.from, c.firstDay), to: c.period.to },
+    {
+      stepDays: c.byKind({ month: 1, year: 7, all: 61 }),
+      minSteps: c.byKind({ month: 7, year: 5, all: 4 }),
+      minChapters: 3,
+      maxChapters: 5,
+    },
+  );
   if (!found || found.some(({ plays }) => plays.length < MIN_CHAPTER_PLAYS)) {
+    return undefined;
+  }
+  const artists = found.map(({ plays }) =>
+    characteristic(plays, c.plays, artistOf).slice(0, 3),
+  );
+  // Without a name of its own, a chapter says nothing.
+  if (new Set(artists.map(([first]) => first)).size < found.length) {
     return undefined;
   }
   return {
     kind: "chapters",
-    chapters: found.map(({ from, to, plays }) => ({
+    chapters: found.map(({ from, to, plays }, index) => ({
       from: dayKey(from),
       to: dayKey(to - 1),
       ...total(plays),
-      artists: characteristic(plays, c.plays, artistOf)
-        .slice(0, 3)
-        .map((id) => c.artist(id)),
+      artists: artists[index]!.map((id) => c.artist(id)),
       track: c.song(characteristic(plays, c.plays, songOf)[0]!),
     })),
   };
 }
 
 const MIN_RELEASE_COVERAGE = 0.6;
+const MIN_AGE_PLAYS = 25;
+const MIN_AGE_ARTISTS = 5;
 
-export function listeningAge(
-  c: RecapContext,
-  songs: Ranking,
-): SlideOf<"earAge"> | undefined {
-  const released = songs.flatMap(({ key, plays }) => {
-    const { year } = c.release(key);
-    return year === undefined ? [] : [{ song: key, releaseYear: year, plays }];
-  });
+export function listeningAge(c: RecapContext): SlideOf<"earAge"> | undefined {
+  const released = [...tally(c.plays, songOf).values()].flatMap(
+    ({ key, plays }) => {
+      const { year } = c.release(key);
+      return year === undefined
+        ? []
+        : [{ song: key, releaseYear: year, plays }];
+    },
+  );
   const known = released.reduce((sum, song) => sum + song.plays, 0);
   const coverage = known / c.plays.length;
-  if (known < 50 || coverage < MIN_RELEASE_COVERAGE) {
+  if (known < MIN_AGE_PLAYS || coverage < MIN_RELEASE_COVERAGE) {
     return undefined;
   }
   const year = Number(dayKey(c.period.to - 1).slice(0, 4));
   const result = earAge(released, year);
   if (!result) {
+    return undefined;
+  }
+  const { from, to } = result.window;
+  const artists = new Set(
+    released
+      .filter(({ releaseYear }) => releaseYear >= from && releaseYear <= to)
+      .map(({ song }) => c.firstBySong.get(song)!.artist),
+  );
+  // Fans of one artist do not tell when they grew up.
+  if (artists.size < MIN_AGE_ARTISTS) {
     return undefined;
   }
   // One play can be an accident.
@@ -573,8 +620,11 @@ export function years(c: RecapContext): SlideOf<"years"> | undefined {
 export function standingDate(
   c: RecapContext,
 ): SlideOf<"standingDate"> | undefined {
+  if (!c.hasClock) {
+    return undefined;
+  }
   const found = findStandingDate(
-    c.plays,
+    c.atHome,
     c.byKind({ month: 4, year: 8, all: 25 }),
   );
   return (
@@ -584,7 +634,9 @@ export function standingDate(
       hour: found.hour,
       artist: c.artist(found.artist),
       dates: found.days.map(dayKey),
-      totalWeeks: Math.ceil((c.period.to - c.period.from) / 7),
+      totalWeeks: Math.ceil(
+        (c.period.to - Math.max(c.period.from, c.firstDay)) / 7,
+      ),
     }
   );
 }
@@ -616,9 +668,20 @@ export function streak(c: RecapContext): SlideOf<"streak"> | undefined {
   };
 }
 
+/** Who is awake in more nights does not think of them as late. */
+const MAX_NIGHT_SHARE = 1 / 3;
+
 export function lateNight(c: RecapContext): SlideOf<"lateNight"> | undefined {
-  const found = findLateNight(c.plays, c.history.zone, c.metric);
-  if (!found || found.nights < c.byKind({ month: 2, year: 5, all: 20 })) {
+  if (!c.hasClock || !isDaytimePerson(c.dayStart)) {
+    return undefined;
+  }
+  const found = findLateNight(c.atHome, c.history.zone, c.metric);
+  const activeDays = new Set(c.atHome.map((play) => play.day)).size;
+  if (
+    !found ||
+    found.nights < c.byKind({ month: 2, year: 5, all: 10 }) ||
+    found.nights > activeDays * MAX_NIGHT_SHARE
+  ) {
     return undefined;
   }
   return {
@@ -632,6 +695,8 @@ export function lateNight(c: RecapContext): SlideOf<"lateNight"> | undefined {
 
 const MIN_COUNTRY_COVERAGE = 0.8;
 const MIN_TRIP_DAYS = 2;
+/** Who spends less of the days in each country has no home. */
+const MIN_COUNTRY_SHARE = 1 / 3;
 
 export function travel(c: RecapContext): SlideOf<"travel"> | undefined {
   const located = c.plays.filter((play) => play.country);
@@ -641,7 +706,10 @@ export function travel(c: RecapContext): SlideOf<"travel"> | undefined {
   const countries = [...tally(located, (play) => play.country!).values()].sort(
     (a, b) => b.days - a.days || b.plays - a.plays,
   );
-  const home = countries[0]?.key;
+  const [first] = countries;
+  const allDays = new Set(located.map((play) => play.day)).size;
+  const home =
+    first && first.days >= allDays * MIN_COUNTRY_SHARE ? first.key : undefined;
 
   // The longest stay abroad. A play from home ends it.
   let trip: Play[] = [];
@@ -661,7 +729,11 @@ export function travel(c: RecapContext): SlideOf<"travel"> | undefined {
       trip = current;
     }
   }
-  if (!home || daysOf(trip) < MIN_TRIP_DAYS || trip.length < 10) {
+  if (
+    countries.length < 2 ||
+    daysOf(trip) < MIN_TRIP_DAYS ||
+    trip.length < 10
+  ) {
     return undefined;
   }
   const artist = rank(tally(trip, artistOf).values(), c.metric)[0]!;
@@ -681,8 +753,10 @@ export function travel(c: RecapContext): SlideOf<"travel"> | undefined {
   };
 }
 
-const MIN_SKIPS = 100;
-const MIN_STARTS = 30;
+const MIN_SKIPS = 40;
+const MIN_STARTS = 20;
+/** Below this, no artist was skipped often. */
+const MIN_SKIP_RATE = 0.1;
 
 /** @param skipsByArtist plays below 30 seconds, only known for imports */
 export function skips(
@@ -709,7 +783,12 @@ export function skips(
     .sort(
       (a, b) => a.skips / a.starts - b.skips / b.starts || b.starts - a.starts,
     );
-  if (rates.length < 2) {
+  const restless = rates.at(-1);
+  if (
+    !restless ||
+    rates.length < 2 ||
+    restless.skips / restless.starts < MIN_SKIP_RATE
+  ) {
     return undefined;
   }
   const toSlide = ({ key, starts, skips: count }: (typeof rates)[number]) => ({
@@ -722,6 +801,6 @@ export function skips(
     starts: measured.length + skipped,
     skips: skipped,
     loyal: toSlide(rates[0]!),
-    restless: toSlide(rates.at(-1)!),
+    restless: toSlide(restless),
   };
 }

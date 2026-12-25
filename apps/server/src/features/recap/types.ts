@@ -10,7 +10,7 @@ export interface RecapArtist {
 export interface RecapAlbum {
   id: string;
   name: string;
-  artist: string;
+  artist?: string;
   images: SpotifyImage[];
 }
 
@@ -72,7 +72,8 @@ export type RecapSlide =
       kind: "opening";
       track: RecapTrack;
       at: string;
-      firstHeardAt: string;
+      /** Missing if it was near the start of the data: nobody knows then. */
+      firstHeardAt?: string;
       /** Plays in the period. */
       plays: number;
     }
@@ -159,7 +160,6 @@ export type RecapSlide =
   | ({
       kind: "topSong";
       track: RecapTrack;
-      firstHeardAt: string;
       milestones: { count: number; at: string }[];
       curve: { key: string; plays: number }[];
       bestDay: { date: string; plays: number };
@@ -194,7 +194,7 @@ export type RecapSlide =
       kind: "fanCard";
       artist: RecapArtist;
       share: number;
-      firstHeardAt: string;
+      firstHeardAt?: string;
       songs: number;
       days: number;
       streak: number;
@@ -283,7 +283,8 @@ export type RecapSlide =
     }
   | {
       kind: "travel";
-      home: string;
+      /** Missing if the user moved on all the time. */
+      home?: string;
       countries: ({ code: string; days: number } & Amount)[];
       trip: {
         code: string;
