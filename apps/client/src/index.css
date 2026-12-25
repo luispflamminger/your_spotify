@@ -31,6 +31,8 @@ h6 {
 a {
   color: inherit;
   text-underline-offset: 3px;
+  /* A name in Arabic or Hebrew must not reorder the words around it. */
+  unicode-bidi: isolate;
 }
 
 * {

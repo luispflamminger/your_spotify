@@ -7,6 +7,7 @@ import {
 } from "date-fns";
 
 import { getAppropriateTimesplitFromRange } from "./date";
+import { getWeekOptions } from "./locale";
 import { Timesplit } from "./types";
 
 /** Before the fields of the time range in the address of a shared page. */
@@ -14,7 +15,6 @@ export const GLOBAL_INTERVAL_PREFIX = "g";
 
 const now = new Date();
 const startOfToday = startOfDay(now);
-const startOfThisWeek = startOfWeek(now);
 const startOfThisMonth = startOfMonth(now);
 const startOfThisYear = startOfYear(now);
 
@@ -55,6 +55,8 @@ export type RawIntervalDetail = {
   unit: string;
 };
 
+let thisWeek: Interval | undefined;
+
 export const presetIntervals = [
   {
     type: "preset",
@@ -66,7 +68,16 @@ export const presetIntervals = [
     type: "preset",
     name: "This week",
     unit: "week",
-    interval: { timesplit: Timesplit.day, start: startOfThisWeek, end: now },
+    // The first day of the week is only known when the user is loaded. From
+    // then on, it stays the same object, as for the other ranges.
+    get interval() {
+      thisWeek ??= {
+        timesplit: Timesplit.day,
+        start: startOfWeek(now, getWeekOptions()),
+        end: now,
+      };
+      return thisWeek;
+    },
   },
   {
     type: "preset",

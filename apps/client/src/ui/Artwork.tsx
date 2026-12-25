@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useState } from "react";
 
+import { initialOf } from "../services/bidi";
 import { getAtLeastImage } from "../services/tools";
 import { SpotifyImage } from "../services/types";
 
@@ -62,7 +63,7 @@ export function Artwork({
           background: `conic-gradient(from ${base}deg at 70% 30%, hsl(${base} 45% 38%), hsl(${(base + 50) % 360} 50% 28%), hsl(${base} 45% 38%))`,
         }}
         aria-hidden>
-        {name.trim().charAt(0).toUpperCase()}
+        {initialOf(name)}
       </span>
     );
   }

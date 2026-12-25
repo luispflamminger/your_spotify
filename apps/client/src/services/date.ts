@@ -1,3 +1,4 @@
+import { dateFormat, formatTimeOfDay, setLocale } from "./locale";
 import { Timesplit } from "./types";
 
 export function getAppropriateTimesplitFromRange(start: Date, end: Date) {
@@ -15,54 +16,40 @@ export function getAppropriateTimesplitFromRange(start: Date, end: Date) {
   return Timesplit.year;
 }
 
-let currentUsedDateFormat: string | undefined = "en-US";
-
 export const DateFormatter = {
-  setCurrentUsedDateFormat(format: string) {
-    if (format === "default") {
-      currentUsedDateFormat = undefined;
-    } else {
-      currentUsedDateFormat = format;
-    }
-  },
+  /** @param format the setting of the user, "default" for the browser */
+  setCurrentUsedDateFormat: setLocale,
+  /** For the scale of a chart: "17" or "5 PM" */
   fromNumberToHour(hour: number) {
-    const d = new Date();
-    d.setHours(hour);
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
-      hour: "2-digit",
-    }).format(d);
+    return dateFormat({ hour: "numeric", timeZone: "UTC" }).format(
+      hour * 3_600_000,
+    );
+  },
+  /** For a sentence: "17:00" or "5:00 PM" */
+  fromNumberToTime(hour: number) {
+    return formatTimeOfDay(hour * 3_600_000, { timeZone: "UTC" });
   },
   toMonthStringYear(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
-      month: "long",
-      year: "numeric",
-    }).format(date);
+    return dateFormat({ month: "long", year: "numeric" }).format(date);
   },
   toHour(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
-      hour: "2-digit",
-    }).format(date);
+    return dateFormat({ hour: "numeric" }).format(date);
   },
   toYear(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
-      year: "numeric",
-    }).format(date);
+    return dateFormat({ year: "numeric" }).format(date);
   },
   toDayMonth(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
-      day: "2-digit",
-      month: "2-digit",
-    }).format(date);
+    return dateFormat({ day: "2-digit", month: "2-digit" }).format(date);
   },
   toDayMonthYear(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
+    return dateFormat({
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
     }).format(date);
   },
   toMinuteHourDayMonthYear(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
+    return dateFormat({
       minute: "2-digit",
       hour: "2-digit",
       day: "2-digit",
@@ -72,13 +59,11 @@ export const DateFormatter = {
   },
   /** "Mar" */
   toShortMonth(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
-      month: "short",
-    }).format(date);
+    return dateFormat({ month: "short" }).format(date);
   },
   /** "12 March 2024" */
   toLongDate(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
+    return dateFormat({
       day: "numeric",
       month: "long",
       year: "numeric",
@@ -86,7 +71,7 @@ export const DateFormatter = {
   },
   /** "Tuesday, 12 March", with the year if it is not the current one. */
   toDayName(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
+    return dateFormat({
       weekday: "long",
       day: "numeric",
       month: "long",
@@ -97,15 +82,10 @@ export const DateFormatter = {
   /** "Tuesday" for 2, with 1 for Monday. */
   fromNumberToWeekday(weekday: number, style: "long" | "short" = "long") {
     // 1 January 2024 was a Monday.
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
-      weekday: style,
-    }).format(new Date(2024, 0, weekday));
+    return dateFormat({ weekday: style }).format(new Date(2024, 0, weekday));
   },
   /** "18:05" */
   toTime(date: Date) {
-    return new Intl.DateTimeFormat(currentUsedDateFormat, {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date);
+    return formatTimeOfDay(date);
   },
 };
