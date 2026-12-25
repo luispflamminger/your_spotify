@@ -9,6 +9,7 @@ import {
   InfosModel,
   TrackModel,
 } from "../../database/Models";
+import { RefusedError } from "../../tools/apis/openDataClient";
 import {
   checkArtists,
   checkInDeezer,
@@ -360,9 +361,9 @@ test.each([
   api[source] = vi.fn(async () => {
     throw new Error("down");
   });
-  const { answered } = await checkArtists(["one"], api, NOW);
+  const { outcome } = await checkArtists(["one"], api, NOW);
   // Without Wikidata, the others still find most artists.
-  expect(answered).toBe(source === "getWikidataArtists");
+  expect(outcome).toBe(source === "getWikidataArtists" ? "answered" : "down");
   expect(await hoursToNextCheck("one")).toBeLessThan(24);
   const entry = await stored("one");
   expect(entry).toMatchObject({ mbid: "kept", country: "SE" });
@@ -385,17 +386,174 @@ test("repeats the same artists after an outage", async () => {
   await enrichArtists({ maxMs: 60_000, api, outagePauseMs: 0 });
   expect(await stored("one")).toMatchObject({ mbid: "m" });
 
-  // A source that stays down ends the run.
+  // When it stays down, the run goes on without it.
   await ArtistGenresModel.deleteMany();
   api.findListenBrainzRecordings = vi.fn(async () => {
     throw new Error("down");
   });
-  const { checked } = await enrichArtists({
-    maxMs: 60_000,
-    api,
-    outagePauseMs: 0,
+  const result = await enrichArtists({ maxMs: 60_000, api, outagePauseMs: 0 });
+  expect(result).toMatchObject({ checked: 2, leftForListenBrainz: 1 });
+  expect(api.findListenBrainzRecordings).toHaveBeenCalledTimes(3);
+  expect(api.searchDeezerTracks).toHaveBeenCalled();
+});
+
+const refuse = () =>
+  vi.fn(async () => {
+    throw new RefusedError("refused");
   });
-  expect(checked).toBe(0);
+
+/** 250 played artists: Wikidata knows each second one, Deezer each fifth. */
+async function addManyArtists() {
+  const { userId } = await createTestUser();
+  const ids = Array.from({ length: 250 }, (_, index) => `many-${index}`);
+  await ArtistModel.create(ids.map((id) => ({ id, name: `Name ${id}` })));
+  await TrackModel.create(
+    ids.map((id) => ({
+      id: `${id}-0`,
+      name: `Song ${id}`,
+      artists: [id],
+      album: "album",
+    })),
+  );
+  await InfosModel.insertMany(
+    ids.map((id, index) => ({
+      owner: userId,
+      id: `${id}-0`,
+      albumId: "album",
+      primaryArtistId: id,
+      artistIds: [id],
+      durationMs: 60_000,
+      // One day between them, so that they do not count as played together.
+      played_at: new Date(Date.UTC(2025, 0, 1 + index)),
+    })),
+  );
+  const numberOf = (text: string) => Number(/many-(\d+)/.exec(text)![1]);
+  const inWikidata = ids.filter((id) => numberOf(id) % 2 === 0);
+  const inDeezer = ids.filter((id) => numberOf(id) % 5 === 0);
+  api.getWikidataArtists = vi.fn(async (key: string, asked: string[]) =>
+    key === "spotifyId"
+      ? asked
+          .filter((id) => inWikidata.includes(id))
+          .map((id) => ({
+            ...wikidataEntry,
+            wikidataId: `Q-${id}`,
+            spotifyIds: [id],
+            genres: ["techno"],
+          }))
+      : [],
+  );
+  api.searchDeezerTracks = vi.fn(async (title, artist) => {
+    const id = numberOf(title);
+    return id % 5 === 0 ? [deezerTrack(id + 1, artist, title)] : [];
+  });
+  api.getDeezerAlbumGenres = vi.fn(async () => [{ name: "jazz", count: 1 }]);
+  return { ids, known: new Set([...inWikidata, ...inDeezer]) };
+}
+
+test("a refusal of ListenBrainz does not stop the other sources", async () => {
+  const { ids, known } = await addManyArtists();
+  const listenBrainz = { ...api };
+  api.findListenBrainzRecordings = refuse();
+  api.getListenBrainzArtists = refuse();
+  api.getListenBrainzCountries = refuse();
+  api.getListenBrainzSimilarArtists = refuse();
+  // A pause would take longer than the test may.
+  const result = await collectGenres({ maxMs: 600_000, api });
+  expect(result).toMatchObject({
+    left: 0,
+    leftForDeezer: 0,
+    leftForListenBrainz: 250,
+  });
+  expect((await getArtistGenres(ids)).size).toBe(known.size);
+  expect(api.findListenBrainzRecordings).toHaveBeenCalledTimes(1);
+
+  // The next run asks once more, and does not repeat the rest.
+  vi.mocked(api.searchDeezerTracks).mockClear();
+  expect(await enrichArtists({ maxMs: 600_000, api })).toMatchObject({
+    checked: 0,
+    leftForListenBrainz: 250,
+  });
+  expect(api.findListenBrainzRecordings).toHaveBeenCalledTimes(2);
+  expect(api.searchDeezerTracks).not.toHaveBeenCalled();
+
+  // It answers again: all artists get their turn, and keep what they have.
+  Object.assign(api, {
+    getListenBrainzArtists: listenBrainz.getListenBrainzArtists,
+    getListenBrainzCountries: listenBrainz.getListenBrainzCountries,
+    getListenBrainzSimilarArtists: listenBrainz.getListenBrainzSimilarArtists,
+    findListenBrainzRecordings: knowSongs(
+      ids.map((id) => ({
+        artist: `Name ${id}`,
+        title: `Song ${id}`,
+        mbids: [`mbid-${id}`],
+      })),
+    ),
+  });
+  expect(await enrichArtists({ maxMs: 600_000, api })).toMatchObject({
+    checked: 250,
+    leftForListenBrainz: 0,
+  });
+  expect(api.searchDeezerTracks).not.toHaveBeenCalled();
+  expect(await stored("many-10")).toMatchObject({
+    mbid: "mbid-many-10",
+    tags: { wikidata: [{ name: "techno" }], deezer: [{ name: "jazz" }] },
+  });
+});
+
+test("a refusal keeps better data than that of the other sources", async () => {
+  await addArtist("one", "One", ["Song One"]);
+  await ArtistGenresModel.create({
+    artistId: "one",
+    name: "One",
+    mbid: "by-songs",
+    identity: "title",
+    country: "SE",
+    tags: { musicbrainz: [{ name: "techno", count: 1 }] },
+    checkedAt: NOW,
+    nextCheckAt: NOW,
+  });
+  // The link leads to a namesake, and the country is that of the passport.
+  const entry = { ...wikidataEntry, countries: ["US"], genres: ["country"] };
+  api.getWikidataArtists = vi.fn(async (key) => [
+    key === "spotifyId"
+      ? { ...entry, spotifyIds: ["one"], mbids: ["namesake"] }
+      : { ...entry, genres: ["minimal techno"], mbids: ["by-songs"] },
+  ]);
+  api.findListenBrainzRecordings = refuse();
+  api.getListenBrainzArtists = refuse();
+  api.getListenBrainzCountries = refuse();
+  const { outcome } = await checkArtists(["one"], api, NOW);
+  expect(outcome).toBe("refused");
+  expect(await stored("one")).toMatchObject({
+    mbid: "by-songs",
+    identity: "title",
+    country: "SE",
+    misses: 0,
+    needsListenBrainz: true,
+    tags: {
+      musicbrainz: [{ name: "techno" }],
+      wikidata: [{ name: "minimal techno" }],
+    },
+  });
+});
+
+test("Deezer does not delay the next question to a source that was down", async () => {
+  await addArtist("one", "One", ["Song"]);
+  api.getWikidataArtists = refuse();
+  await checkArtists(["one"], api, NOW);
+  expect(await hoursToNextCheck("one")).toBe(24);
+  api.getWikidataArtists = vi.fn(async () => []);
+  await checkInDeezer(["one"], api, NOW);
+  expect(await hoursToNextCheck("one")).toBe(24);
+});
+
+test("a refusal of Deezer ends its part at once", async () => {
+  await addManyArtists();
+  api.searchDeezerTracks = refuse();
+  // Without a refusal, there would be a pause of minutes.
+  const result = await enrichArtists({ maxMs: 600_000, api });
+  expect(result).toMatchObject({ left: 0, leftForDeezer: 250 });
+  expect(api.searchDeezerTracks).toHaveBeenCalledTimes(1);
 });
 
 test("an artist whose lookup in Deezer fails stays in the queue", async () => {

@@ -28,6 +28,7 @@ import {
   LISTENBRAINZ_BATCH,
   ListenBrainzArtist,
 } from "../../tools/apis/listenBrainzApi";
+import { RefusedError } from "../../tools/apis/openDataClient";
 import {
   getWikidataArtists,
   WikidataArtist,
@@ -53,6 +54,18 @@ export const sources = {
 };
 export type Sources = typeof sources;
 
+const refuse = async () => {
+  throw new RefusedError("ListenBrainz is left out");
+};
+/** The other sources, for a run in which ListenBrainz does not answer. */
+const withoutListenBrainz = (api: Sources): Sources => ({
+  ...api,
+  findListenBrainzRecordings: refuse,
+  getListenBrainzArtists: refuse,
+  getListenBrainzCountries: refuse,
+  getListenBrainzSimilarArtists: refuse,
+});
+
 /** Increase it when the sources change, so that all artists are asked again. */
 const SOURCES_VERSION = 2;
 const BATCH_SIZE = LISTENBRAINZ_BATCH;
@@ -60,7 +73,8 @@ const BATCH_SIZE = LISTENBRAINZ_BATCH;
 const DEEZER_BATCH_SIZE = 20;
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const RECHECK_INCOMPLETE_MS = 3 * HOUR_MS;
+const RECHECK_DOWN_MS = 3 * HOUR_MS;
+const RECHECK_REFUSED_MS = DAY_MS;
 const RECHECK_FOUND_MS = 120 * DAY_MS;
 const RECHECK_MISSED_MS = 7 * DAY_MS;
 const MAX_RECHECK_MISSED_MS = 90 * DAY_MS;
@@ -70,7 +84,7 @@ const MAX_EDGES = 60;
 const DEEZER_RELATED_COUNT = 25;
 /** How long to wait for a source that is down, and how often in one run. */
 const OUTAGE_PAUSE_MS = 5.5 * 60 * 1000;
-const MAX_OUTAGES = 3;
+const MAX_PAUSES = 2;
 /** After so many artists in a row without an answer, Deezer is down. */
 const MAX_DEEZER_FAILURES = 3;
 
@@ -92,9 +106,19 @@ interface Findings {
   beginYear?: number;
   tags: ArtistGenres["tags"];
   edges: SimilarityEdge[];
-  /** A source did not answer, so the result is not complete. */
-  incomplete: boolean;
+  /** Set when a source did not answer: when to ask all of them again. */
+  retryMs?: number;
+  /** ListenBrainz refused to answer. It is asked again when it does. */
+  needsListenBrainz: boolean;
 }
+
+/** What happened to a question: "down" ends soon, "refused" does not. */
+type Outcome = "answered" | "down" | "refused";
+
+const worst = (outcomes: Outcome[]): Outcome =>
+  outcomes.find((outcome) => outcome === "refused") ??
+  outcomes.find((outcome) => outcome === "down") ??
+  "answered";
 
 /**
  * The played artists of all users in turns: first the favourite of each user,
@@ -156,10 +180,11 @@ export async function getArtistsToCheck(now = new Date()) {
   return all.filter((id) => !skip.has(id));
 }
 
-async function getArtistsForDeezer() {
+/** The artists that still need one of the sources, the most played first. */
+async function getArtistsFor(source: "needsDeezer" | "needsListenBrainz") {
   const [all, waiting] = await Promise.all([
     getAllArtists(),
-    ArtistGenresModel.distinct("artistId", { needsDeezer: true }),
+    ArtistGenresModel.distinct("artistId", { [source]: true }),
   ]);
   const wanted = new Set(waiting);
   return all.filter((id) => wanted.has(id));
@@ -222,33 +247,40 @@ async function loadArtists(artistIds: string[]): Promise<Findings[]> {
         mbids: [],
         tags: {},
         edges: [],
-        incomplete: false,
+        needsListenBrainz: false,
       },
     ];
   });
 }
 
-/**
- * Runs one step for the artists. When its source is down, others go on.
- * Returns whether it worked.
- */
+/** Runs one step for the artists. When its source is down, others go on. */
 async function step(
   name: string,
   artists: Findings[],
   run: () => Promise<void>,
-) {
+): Promise<Outcome> {
   if (artists.length === 0) {
-    return true;
+    return "answered";
   }
   try {
     await run();
-    return true;
+    return "answered";
   } catch (e) {
-    logger.warn(`Genres: ${name} failed: ${e?.message ?? e}`);
+    const isRefused = e instanceof RefusedError;
+    // The client already told about a refusal, once for all requests.
+    const log = isRefused ? logger.debug : logger.warn;
+    log(`Genres: ${name} failed: ${e?.message ?? e}`);
     for (const artist of artists) {
-      artist.incomplete = true;
+      if (isRefused && name.startsWith("ListenBrainz")) {
+        artist.needsListenBrainz = true;
+      } else {
+        artist.retryMs = Math.max(
+          artist.retryMs ?? 0,
+          isRefused ? RECHECK_REFUSED_MS : RECHECK_DOWN_MS,
+        );
+      }
     }
-    return false;
+    return isRefused ? "refused" : "down";
   }
 }
 
@@ -280,6 +312,12 @@ function applyWikidata(artist: Findings, entry: WikidataArtist) {
 
 const byMbid = (artist: Findings) => artist.mbids[0]!;
 
+/** What an earlier check found, for the time without ListenBrainz. */
+const getStoredMatch = ({ stored }: Findings) =>
+  stored?.mbid
+    ? { mbid: stored.mbid, sure: stored.identity === "title" }
+    : undefined;
+
 /**
  * Finds the MusicBrainz IDs: by songs, and by the Spotify ID in Wikidata.
  * Several songs that agree are the best evidence, because links between the
@@ -289,7 +327,7 @@ async function identify(api: Sources, artists: Findings[]) {
   let bySongs: Awaited<ReturnType<typeof identifyBySongs>> = [];
   let bySpotifyId: Awaited<ReturnType<typeof askWikidata>> = [];
   const withSpotifyId = artists.filter(({ artistId }) => !isLocal(artistId));
-  const [answered] = await Promise.all([
+  const [outcome] = await Promise.all([
     step("ListenBrainz songs", artists, async () => {
       bySongs = await identifyBySongs(artists, api.findListenBrainzRecordings);
     }),
@@ -304,7 +342,8 @@ async function identify(api: Sources, artists: Findings[]) {
   ]);
   const entryOf = new Map(bySpotifyId.map((e) => [e.artist, e.entry]));
   for (const [index, artist] of artists.entries()) {
-    const song = bySongs[index];
+    const song =
+      outcome === "answered" ? bySongs[index] : getStoredMatch(artist);
     const entry = entryOf.get(artist);
     const agrees =
       !song || !entry?.mbids.length || entry.mbids.includes(song.mbid);
@@ -314,10 +353,10 @@ async function identify(api: Sources, artists: Findings[]) {
       artist.identity = "spotify-id";
     } else if (song) {
       artist.mbids = [song.mbid];
-      artist.identity = "title";
+      artist.identity = outcome === "answered" ? "title" : undefined;
     }
   }
-  return answered;
+  return outcome;
 }
 
 function applyListenBrainz(artist: Findings, entries: ListenBrainzArtist[]) {
@@ -366,7 +405,7 @@ function addListenBrainzEdges(
 /** Tags, country and similar artists of all artists with a MusicBrainz ID. */
 async function describe(api: Sources, all: Findings[]) {
   const artists = all.filter((artist) => artist.mbids.length > 0);
-  const answers = [
+  const outcomes = [
     await step("ListenBrainz", artists, async () => {
       const entries = await api.getListenBrainzArtists(
         artists.flatMap((artist) => artist.mbids),
@@ -377,7 +416,7 @@ async function describe(api: Sources, all: Findings[]) {
     }),
   ];
   const withoutWikidata = artists.filter((artist) => !artist.wikidataId);
-  answers.push(
+  outcomes.push(
     ...(await Promise.all([
       step("ListenBrainz countries", artists, async () => {
         const countries = await api.getListenBrainzCountries(
@@ -411,7 +450,7 @@ async function describe(api: Sources, all: Findings[]) {
       applyWikidata(artist, entry);
     }
   });
-  return answers.every(Boolean);
+  return worst(outcomes);
 }
 
 /** The new edges, and the old ones of sources that gave nothing new. */
@@ -431,27 +470,51 @@ function lacksData(artist: Findings) {
   return !isSpecific(direct) || mergeEdges(artist).length === 0;
 }
 
-const hasAnswerOfDeezer = ({ stored, storedEdges }: Findings) =>
+/** Deezer had its turn, also if it did not find the artist. */
+const wasInDeezer = ({ stored, storedEdges }: Findings) =>
   stored?.tags?.deezer !== undefined ||
-  storedEdges.some((edge) => edge.source === "deezer");
+  storedEdges.some((edge) => edge.source === "deezer") ||
+  // Only the answer of ListenBrainz was still missing.
+  (stored?.needsListenBrainz === true && !stored.needsDeezer);
+
+/** When to ask the sources again, after all of them had their turn. */
+function planNextCheck({ stored, retryMs, ...artist }: Findings, now: Date) {
+  const { mbids, deezerId, wikidataId, needsListenBrainz } = artist;
+  const isFound = Boolean(mbids[0] || deezerId || wikidataId);
+  const oldMisses = stored?.misses ?? 0;
+  // A source without an answer says nothing about the artist.
+  const isComplete = retryMs === undefined && !needsListenBrainz;
+  const misses = isFound ? 0 : isComplete ? oldMisses + 1 : oldMisses;
+  const recheckMs =
+    retryMs ??
+    (isFound || needsListenBrainz
+      ? RECHECK_FOUND_MS
+      : Math.min(RECHECK_MISSED_MS * 2 ** (misses - 1), MAX_RECHECK_MISSED_MS));
+  return { misses, nextCheckAt: new Date(now.getTime() + recheckMs) };
+}
+
+/** Deezer comes after the others, so their plan stays, except for a new find. */
+function planAfterDeezer(artist: Findings, now: Date) {
+  const { stored, deezerId, retryMs } = artist;
+  const isNew = deezerId !== undefined && (stored?.misses ?? 0) > 0;
+  return !stored || isNew || retryMs !== undefined
+    ? planNextCheck(artist, now)
+    : { misses: stored.misses, nextCheckAt: stored.nextCheckAt };
+}
 
 async function save(
   artist: Findings,
   now: Date,
-  /** Whether to ask Deezer later. */
-  needsDeezer: boolean,
+  plan: Pick<ArtistGenres, "misses" | "nextCheckAt" | "needsDeezer">,
 ) {
-  const { artistId, name, deezerId, wikidataId, country, beginYear } = artist;
+  const { artistId, name, deezerId, wikidataId, beginYear, stored } = artist;
   const mbid = artist.mbids[0];
-  const isFound = Boolean(mbid || deezerId || wikidataId);
-  const oldMisses = artist.stored?.misses ?? 0;
-  // A source that is down says nothing about the artist.
-  const misses = isFound ? 0 : artist.incomplete ? oldMisses : oldMisses + 1;
-  const recheckMs = artist.incomplete
-    ? RECHECK_INCOMPLETE_MS
-    : isFound
-      ? RECHECK_FOUND_MS
-      : Math.min(RECHECK_MISSED_MS * 2 ** (misses - 1), MAX_RECHECK_MISSED_MS);
+  const { retryMs, needsListenBrainz } = artist;
+  // The stored one can be from ListenBrainz, which is better than Wikidata.
+  const country =
+    (retryMs !== undefined || needsListenBrainz
+      ? stored?.country
+      : undefined) ?? artist.country;
   // Only what was found: a source that is down must not remove older data.
   const facts = Object.fromEntries(
     Object.entries({
@@ -476,9 +539,8 @@ async function save(
         name,
         ...facts,
         checkedAt: now,
-        nextCheckAt: new Date(now.getTime() + recheckMs),
-        misses,
-        needsDeezer,
+        ...plan,
+        needsListenBrainz,
         version: SOURCES_VERSION,
       },
     },
@@ -495,7 +557,7 @@ async function save(
 
 /**
  * Asks the sources that answer for many artists at once, and stores the
- * answers. `answered` is false when the main source is down.
+ * answers. The outcome is that of ListenBrainz, the main source.
  */
 export async function checkArtists(
   artistIds: string[],
@@ -507,7 +569,10 @@ export async function checkArtists(
   const described = await describe(api, artists);
   await Promise.all(
     artists.map((artist) =>
-      save(artist, now, lacksData(artist) && !hasAnswerOfDeezer(artist)),
+      save(artist, now, {
+        ...planNextCheck(artist, now),
+        needsDeezer: lacksData(artist) && !wasInDeezer(artist),
+      }),
     ),
   );
   if (artists.length < artistIds.length) {
@@ -516,7 +581,7 @@ export async function checkArtists(
       `Genres: ${artistIds.length - artists.length} artists have no name yet`,
     );
   }
-  return { checked: artists.length, answered: identified && described };
+  return { checked: artists.length, outcome: worst([identified, described]) };
 }
 
 /** Finds the artist in Deezer by a song, so that namesakes do not match. */
@@ -569,17 +634,21 @@ export async function checkInDeezer(
   const artists = await loadArtists(artistIds);
   const done: Findings[] = [];
   let failures = 0;
+  let outcome: Outcome = "answered";
   for (const artist of artists) {
-    const isAnswered = await step("Deezer", [artist], () =>
+    // This does not ask ListenBrainz about all of them.
+    artist.needsListenBrainz = artist.stored?.needsListenBrainz ?? false;
+    const answer = await step("Deezer", [artist], () =>
       addDeezerData(api, artist),
     );
-    if (isAnswered) {
+    if (answer === "answered") {
       failures = 0;
       done.push(artist);
       continue;
     }
     failures += 1;
-    if (failures >= MAX_DEEZER_FAILURES) {
+    if (answer === "refused" || failures >= MAX_DEEZER_FAILURES) {
+      outcome = answer;
       break;
     }
   }
@@ -599,14 +668,25 @@ export async function checkInDeezer(
     }
   });
   await describe(api, isNew);
-  await Promise.all(done.map((artist) => save(artist, now, false)));
-  return { checked: done.length, answered: failures < MAX_DEEZER_FAILURES };
+  await Promise.all(
+    done.map((artist) =>
+      save(artist, now, {
+        ...planAfterDeezer(artist, now),
+        needsDeezer: false,
+      }),
+    ),
+  );
+  return { checked: done.length, outcome };
 }
 
 /**
  * Checks artists until all are done or the time is over. Each batch is
  * stored, so the next run goes on after a restart. `onBatch` runs after each
  * one.
+ *
+ * When a source is down, a short pause mostly helps. When ListenBrainz refuses
+ * to answer or stays down, the run goes on without it, and a later run asks it
+ * about these artists.
  */
 export async function enrichArtists({
   maxMs,
@@ -620,54 +700,72 @@ export async function enrichArtists({
   onBatch?: () => Promise<void> | void;
 }) {
   const end = Date.now() + maxMs;
+  let current = api;
   let checked = 0;
-  let outages = 0;
-  const run = async (
-    ids: string[],
-    size: number,
-    check: typeof checkArtists,
-  ) => {
-    const batches = chunk(ids, size);
-    while (batches.length > 0) {
-      if (Date.now() >= end) {
-        return false;
-      }
-      const result = await check(batches[0]!, api);
-      await onBatch?.();
-      if (result.answered) {
-        checked += result.checked;
-        batches.shift();
-        continue;
-      }
-      // The same batch again: it has the most played artists of the rest.
-      outages += 1;
-      if (outages > MAX_OUTAGES || Date.now() + outagePauseMs >= end) {
-        return false;
-      }
-      await wait(outagePauseMs);
+  let pauses = 0;
+  /** Returns false when it is better not to wait any more. */
+  const pause = async () => {
+    pauses += 1;
+    if (pauses > MAX_PAUSES || Date.now() + outagePauseMs >= end) {
+      return false;
     }
+    await wait(outagePauseMs);
     return true;
   };
+  const leaveOutListenBrainz = () => {
+    current = withoutListenBrainz(api);
+  };
 
-  let goOn = await run(await getArtistsToCheck(), BATCH_SIZE, checkArtists);
-  const known = new Set<string>();
-  while (goOn) {
+  /** Repeats a batch after a pause, because it has the most played artists. */
+  const checkMany = async (ids: string[], needsListenBrainz: boolean) => {
+    const batches = chunk(ids, BATCH_SIZE);
+    while (batches.length > 0 && Date.now() < end) {
+      const result = await checkArtists(batches[0]!, current);
+      await onBatch?.();
+      if (result.outcome === "down") {
+        if (!(await pause())) {
+          leaveOutListenBrainz();
+        }
+        continue;
+      }
+      if (result.outcome === "refused") {
+        leaveOutListenBrainz();
+        if (needsListenBrainz) {
+          return;
+        }
+      }
+      checked += result.checked;
+      batches.shift();
+    }
+  };
+  await checkMany(await getArtistsToCheck(), false);
+  if (current === api) {
+    await checkMany(await getArtistsFor("needsListenBrainz"), true);
+  }
+
+  // An artist that fails keeps its turn for the next run.
+  const asked = new Set<string>();
+  while (Date.now() < end) {
     const [next] = chunk(
-      (await getArtistsForDeezer()).filter((id) => !known.has(id)),
+      (await getArtistsFor("needsDeezer")).filter((id) => !asked.has(id)),
       DEEZER_BATCH_SIZE,
     );
     if (!next) {
       break;
     }
-    // An artist that fails keeps its turn for the next run.
-    next.forEach((id) => known.add(id));
-    goOn = await run(next, DEEZER_BATCH_SIZE, checkInDeezer);
+    const result = await checkInDeezer(next, current);
+    await onBatch?.();
+    checked += result.checked;
+    if (result.outcome === "answered") {
+      next.forEach((id) => asked.add(id));
+    } else if (result.outcome === "refused" || !(await pause())) {
+      break;
+    }
   }
-  return {
-    checked,
-    left: (await getArtistsToCheck()).length,
-    leftForDeezer: await ArtistGenresModel.countDocuments({
-      needsDeezer: true,
-    }),
-  };
+  const [left, leftForDeezer, leftForListenBrainz] = await Promise.all([
+    getArtistsToCheck(),
+    ArtistGenresModel.countDocuments({ needsDeezer: true }),
+    ArtistGenresModel.countDocuments({ needsListenBrainz: true }),
+  ]);
+  return { checked, left: left.length, leftForDeezer, leftForListenBrainz };
 }
