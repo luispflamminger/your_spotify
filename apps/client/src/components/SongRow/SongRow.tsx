@@ -1,4 +1,4 @@
-import { OpenInNew, PlayArrow, PlaylistAdd } from "@mui/icons-material";
+import { OpenInNew, PlayArrow, PlaylistAdd, Search } from "@mui/icons-material";
 import { ComponentProps, Fragment, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -6,7 +6,7 @@ import { useIsGuest } from "../../services/hooks/hooks";
 import { setPlaylistContext } from "../../services/redux/modules/playlist/reducer";
 import { playTrack } from "../../services/redux/modules/user/thunk";
 import { useAppDispatch } from "../../services/redux/tools";
-import { spotifyUrl } from "../../services/spotify";
+import { isLocal, spotifyLinkLabel, spotifyUrl } from "../../services/spotify";
 import { SpotifyImage } from "../../services/types";
 import { EntityRow, Menu, MenuAction } from "../../ui";
 
@@ -14,9 +14,6 @@ interface Named {
   id: string;
   name: string;
 }
-
-/** A song that Spotify knows, or one that exists only in an import. */
-const isPlayable = (id: string) => !id.startsWith("local-");
 
 interface SongMenuProps {
   song: Named;
@@ -29,12 +26,12 @@ export function SongMenu({ song, artist }: SongMenuProps) {
   const isGuest = useIsGuest();
   const actions: MenuAction[] = [
     {
-      label: "Open in Spotify",
-      icon: <OpenInNew />,
+      label: spotifyLinkLabel(song.id),
+      icon: isLocal(song.id) ? <Search /> : <OpenInNew />,
       href: spotifyUrl("track", song, artist),
     },
   ];
-  if (!isGuest && isPlayable(song.id)) {
+  if (!isGuest && !isLocal(song.id)) {
     actions.unshift(
       {
         label: "Play",
@@ -79,7 +76,7 @@ export function SongRow({
 }: SongRowProps) {
   const dispatch = useAppDispatch();
   const isGuest = useIsGuest();
-  const canPlay = !isGuest && isPlayable(song.id);
+  const canPlay = !isGuest && !isLocal(song.id);
   return (
     <EntityRow
       name={song.name}

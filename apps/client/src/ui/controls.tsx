@@ -1,6 +1,6 @@
 import clsx from "clsx";
-import { ReactNode, useId } from "react";
-import { NavLink } from "react-router-dom";
+import { ReactNode, useEffect, useId, useRef } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 
 import s from "./controls.module.css";
 
@@ -48,8 +48,23 @@ interface TabLinksProps {
 
 /** Tabs that are pages of their own, so that they have an address. */
 export function TabLinks({ label, tabs }: TabLinksProps) {
+  const ref = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+
+  const counts = tabs.map((tab) => tab.count ?? 0).join();
+
+  // On a phone, the active tab can be outside of the visible part. A count
+  // that arrives later moves the tabs again.
+  useEffect(() => {
+    const active = ref.current?.querySelector<HTMLElement>("[aria-current]");
+    if (active) {
+      ref.current!.scrollLeft =
+        active.offsetLeft - (ref.current!.clientWidth - active.clientWidth) / 2;
+    }
+  }, [pathname, counts]);
+
   return (
-    <nav className={s.tabs} aria-label={label}>
+    <nav ref={ref} className={s.tabs} aria-label={label}>
       {tabs.map((tab) => (
         <NavLink
           key={tab.to}

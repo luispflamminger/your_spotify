@@ -1,10 +1,16 @@
-import { Types } from "mongoose";
+import { Model, Types } from "mongoose";
 
 import { NoResult } from "../../tools/errors/Database";
 import {
   AlbumModel,
   ArtistModel,
   InfosModel,
+  LibraryBacklogModel,
+  LibraryDismissalModel,
+  LibraryItemModel,
+  LibraryPlaylistModel,
+  LibraryStateModel,
+  SkipModel,
   TrackModel,
   UserModel,
 } from "../Models";
@@ -70,15 +76,10 @@ export const storeFirstListenedAtIfLess = async (
   userId: string,
   playedAt: Date,
 ) => {
-  const id = new Types.ObjectId(userId);
-  const user = await getUserFromField("_id", id, false);
-  if (
-    user &&
-    (!user.firstListenedAt ||
-      playedAt.getTime() < user.firstListenedAt.getTime())
-  ) {
-    await storeInUser("_id", id, { firstListenedAt: playedAt });
-  }
+  await UserModel.updateOne(
+    { _id: new Types.ObjectId(userId) },
+    { $min: { firstListenedAt: playedAt } },
+  );
 };
 
 export const changeSetting = <F extends keyof User>(
@@ -103,18 +104,9 @@ export const changeSetting = <F extends keyof User>(
   );
 };
 
-export const addTrackIdsToUser = async (
-  id: string,
-  infos: Omit<Infos, "owner">[],
-) => {
-  const realInfos = infos.map((info) => ({
-    ...info,
-    owner: new Types.ObjectId(id),
-  }));
-  const infosSaved = await InfosModel.create(realInfos);
-  return UserModel.findByIdAndUpdate(id, {
-    $push: { tracks: { $each: infosSaved.map((e) => e._id) } },
-  });
+export const addPlays = async (id: string, infos: Omit<Infos, "owner">[]) => {
+  const owner = new Types.ObjectId(id);
+  await InfosModel.insertMany(infos.map((info) => ({ ...info, owner })));
 };
 
 export const getCloseTrackId = async (
@@ -266,75 +258,57 @@ export const getUserCount = () => UserModel.countDocuments();
 export const getUser = (nb: number) =>
   UserModel.find().sort({ _id: "asc" }).skip(nb).limit(1);
 
-export const deleteAllInfosFromUserId = (userId: string) =>
-  InfosModel.deleteMany({ owner: userId });
+export const deleteAllInfosFromUserId = async (userId: string) => {
+  await InfosModel.deleteMany({ owner: userId });
+  await SkipModel.deleteMany({ owner: userId });
+};
 export const deleteUser = (userId: string) =>
   UserModel.findByIdAndDelete(userId);
 
+/** Tracks that the library of a user needs, also when nobody played them. */
+const getLibraryTrackIds = async () => {
+  const [liked, inPlaylists, savedAlbums] = await Promise.all([
+    LibraryItemModel.distinct("id", { kind: "track" }),
+    LibraryPlaylistModel.distinct("items.id"),
+    LibraryItemModel.distinct("id", { kind: "album" }),
+  ]);
+  const onSavedAlbums = await TrackModel.distinct("id", {
+    album: { $in: savedAlbums },
+  });
+  return [...new Set([...liked, ...inPlaylists, ...onSavedAlbums])];
+};
+
+export const deleteAllLibraryData = (owner: string) =>
+  Promise.all(
+    [
+      LibraryItemModel,
+      LibraryPlaylistModel,
+      LibraryStateModel,
+      LibraryDismissalModel,
+      LibraryBacklogModel,
+    ].map((model: Model<any>) =>
+      model.deleteMany({ owner: new Types.ObjectId(owner) }),
+    ),
+  );
+
+/** Deletes the tracks without plays, and the albums and artists without tracks. */
 export const deleteAllOrphanTracks = async () => {
-  const tracks = await TrackModel.aggregate([
-    {
-      $lookup: {
-        as: "infos",
-        from: "infos",
-        localField: "id",
-        foreignField: "id",
-      },
-    },
-    { $match: { $expr: { $eq: [{ $size: "$infos" }, 0] } } },
-  ]);
+  const usedTracks = [
+    ...(await InfosModel.distinct("id")),
+    ...(await SkipModel.distinct("id")),
+    ...(await getLibraryTrackIds()),
+  ];
+  await TrackModel.deleteMany({ id: { $nin: usedTracks } });
 
-  const tracksToDelete = tracks.map((tr) => tr._id);
-  await TrackModel.deleteMany({ _id: { $in: tracksToDelete } });
+  const usedAlbums = await TrackModel.distinct("album");
+  await AlbumModel.deleteMany({ id: { $nin: usedAlbums } });
 
-  const albums = await AlbumModel.aggregate([
-    {
-      $lookup: {
-        as: "tracks",
-        from: "tracks",
-        localField: "id",
-        foreignField: "album",
-      },
-    },
-    { $match: { $expr: { $eq: [{ $size: "$tracks" }, 0] } } },
-  ]);
-
-  const albumsToDelete = albums.map((alb) => alb._id);
-  await AlbumModel.deleteMany({ _id: { $in: albumsToDelete } });
-
-  const artists = await ArtistModel.aggregate([
-    {
-      $lookup: {
-        as: "albums",
-        from: "albums",
-        localField: "id",
-        foreignField: "artists",
-      },
-    },
-    {
-      $lookup: {
-        as: "tracks",
-        from: "tracks",
-        localField: "id",
-        foreignField: "artists",
-      },
-    },
-    {
-      $match: {
-        $expr: {
-          $and: [
-            { $eq: [{ $size: "$albums" }, 0] },
-            { $eq: [{ $size: "$tracks" }, 0] },
-          ],
-        },
-      },
-    },
-  ]);
-
-  const artistsToDelete = artists.map((art) => art._id);
-  await ArtistModel.deleteMany({ _id: { $in: artistsToDelete } });
-
-  return { tracksToDelete, albumsToDelete, artistsToDelete };
+  const usedArtists = [
+    ...(await TrackModel.distinct("artists")),
+    ...(await AlbumModel.distinct("artists")),
+    ...(await LibraryItemModel.distinct("id", { kind: "artist" })),
+  ];
+  await ArtistModel.deleteMany({ id: { $nin: usedArtists } });
 };
 
 export const getFirstInfo = async (userId: string) => {

@@ -1,6 +1,6 @@
 import { UploadFileOutlined } from "@mui/icons-material";
 import clsx from "clsx";
-import { DragEvent, useEffect, useRef, useState } from "react";
+import { DragEvent, Fragment, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 
 import { api } from "../../services/apis/api";
@@ -28,6 +28,7 @@ import {
   Segmented,
   Skeleton,
 } from "../../ui";
+import { MetadataStatus } from "./MetadataStatus";
 import { SettingList, SettingRow } from "./SettingRow";
 
 import s from "./index.module.css";
@@ -43,15 +44,18 @@ const TYPES = {
     label: "Extended history",
     request: "Extended streaming history",
     duration: "up to 30 days",
-    prefix: "Streaming_History_Audio",
-    note: "All plays since the first day of your account.",
+    // The older files of Spotify are named "endsong_0.json".
+    fileNames: /^(Streaming_History_|endsong)/,
+    prefixes: ["Streaming_History", "endsong"],
+    note: "All plays since the first day of your account. The import takes a few minutes at most, and your plays, songs, artists and albums are there at once. Covers and other details follow over the next weeks, beginning with the music you hear most.",
   },
   [ImporterStateType.privacy]: {
     label: "Account data",
     request: "Account data",
     duration: "a few days",
-    prefix: "StreamingHistory",
-    note: "Only the plays of the last year, and without the exact songs.",
+    fileNames: /^StreamingHistory/,
+    prefixes: ["StreamingHistory"],
+    note: "Only the plays of the last year, and without the exact songs. The server has to search each song in Spotify, so this takes longer.",
   },
 };
 
@@ -84,6 +88,7 @@ export function ImportSettings() {
           <NewImport />
         )}
       </Section>
+      <MetadataStatus importRunning={running !== undefined} />
       {imports && imports.length > 0 && <PastImports imports={imports} />}
     </>
   );
@@ -120,12 +125,14 @@ function RunningImport({ state }: { state: ImporterState }) {
       <Progress
         label="Importing your plays"
         value={state.total > 0 ? state.current / state.total : undefined}
-        detail={`${formatCount(state.current)} of ${formatCount(state.total)}`}
+        detail={`${formatCount(state.current)} of ${formatPlural(state.total, "play")}`}
       />
       <p className={s.note}>
         You can leave this page. The import continues on the server.
       </p>
-      {waitUntil &&
+      {/* Only this import needs requests to Spotify. */}
+      {state.type === ImporterStateType.privacy &&
+        waitUntil &&
         waitUntil.getTime() - Date.now() > MIN_RATE_LIMIT_NOTICE_MS && (
           <p className={s.warning} role="status">
             Spotify limits the requests of this server until{" "}
@@ -145,8 +152,8 @@ function NewImport() {
   /** Part of the upload that is done. Without a value, no upload runs. */
   const [uploaded, setUploaded] = useState<number>();
   const abort = useRef<AbortController>(undefined);
-  const { request, duration, prefix, note } = TYPES[type];
-  const wrongFiles = files.filter((file) => !file.name.startsWith(prefix));
+  const { request, duration, fileNames, prefixes, note } = TYPES[type];
+  const wrongFiles = files.filter((file) => !fileNames.test(file.name));
 
   // Stops the upload when the user leaves the page.
   useEffect(() => () => abort.current?.abort(), []);
@@ -212,7 +219,14 @@ function NewImport() {
         </li>
         <li>Unpack the archive that you receive.</li>
         <li>
-          Choose all files whose name starts with <code>{prefix}</code>.
+          Choose all files whose name starts with{" "}
+          {prefixes.map((prefix, index) => (
+            <Fragment key={prefix}>
+              {index > 0 && " or "}
+              <code>{prefix}</code>
+            </Fragment>
+          ))}
+          .
         </li>
       </ol>
       <label
@@ -231,7 +245,7 @@ function NewImport() {
         />
         <UploadFileOutlined />
         <strong>Choose files, or drop them here</strong>
-        <span>{prefix}….json</span>
+        <span>{prefixes[0]}….json</span>
       </label>
       {files.length > 0 && (
         <>
@@ -247,7 +261,7 @@ function NewImport() {
           {wrongFiles.length > 0 && (
             <p className={s.warning} role="alert">
               {formatPlural(wrongFiles.length, "file")} with another name than{" "}
-              {prefix}. The import may not work.
+              {prefixes.join(" or ")}. The import may fail.
             </p>
           )}
           <Button variant="primary" onClick={upload}>
@@ -271,7 +285,7 @@ function PastImports({ imports }: { imports: ImporterState[] }) {
             description={`${
               Object.entries(TYPES).find(([type]) => type === entry.type)?.[1]
                 .label ?? entry.type
-            }, ${formatCount(entry.current)} of ${formatCount(entry.total)} plays`}>
+            }, ${entry.status === "success" ? "" : `${formatCount(entry.current)} of `}${formatPlural(entry.total, "play")}`}>
             <Chip>{STATUS[entry.status]}</Chip>
             {entry.status === "failure" && (
               <>

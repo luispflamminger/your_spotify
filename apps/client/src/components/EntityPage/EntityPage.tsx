@@ -1,7 +1,8 @@
-import { OpenInNew } from "@mui/icons-material";
+import { OpenInNew, Search } from "@mui/icons-material";
 import { ReactNode } from "react";
 
 import { Listening, Rank } from "../../services/apis/api";
+import { isLocal, spotifyLinkLabel } from "../../services/spotify";
 import { SpotifyImage } from "../../services/types";
 import {
   AnchorButton,
@@ -86,11 +87,11 @@ export function EntityPage<T extends Listening>({
       actions={
         <>
           <AnchorButton
-            icon={<OpenInNew />}
+            icon={isLocal(id) ? <Search /> : <OpenInNew />}
             href={spotifyUrl}
             target="_blank"
             rel="noreferrer">
-            Spotify
+            {spotifyLinkLabel(id)}
           </AnchorButton>
           {actions}
         </>

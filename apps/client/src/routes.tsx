@@ -5,6 +5,7 @@ import Home from "./scenes/Home";
 
 // Each page is a file of its own, which the browser loads when it is opened.
 // Only the first pages of a visit are part of the main file.
+const Activity = lazy(() => import("./scenes/Activity"));
 const Affinity = lazy(() => import("./scenes/Affinity"));
 const Album = lazy(() => import("./scenes/Album"));
 const AllStatistics = lazy(() => import("./scenes/AllStatistics"));
@@ -12,6 +13,7 @@ const Artist = lazy(() => import("./scenes/Artist"));
 const Benchmarks = lazy(() => import("./scenes/Benchmarks"));
 const Charts = lazy(() => import("./scenes/Charts"));
 const History = lazy(() => import("./scenes/History"));
+const Library = lazy(() => import("./scenes/Library"));
 const Logout = lazy(() => import("./scenes/Logout"));
 const NotFound = lazy(() => import("./scenes/NotFound"));
 const Sessions = lazy(() => import("./scenes/Sessions"));
@@ -42,6 +44,8 @@ export const privateRoutes: PageRoute[] = [
   { path: "/artist/:id", element: <Artist /> },
   { path: "/album/:id", element: <Album /> },
   { path: "/song/:id", element: <Song /> },
+  { path: "/library/*", element: <Library /> },
+  { path: "/activity", element: <Activity /> },
   { path: "/settings/:tab?", element: <Settings /> },
   { path: "/benchmarks", element: <Benchmarks /> },
 ];

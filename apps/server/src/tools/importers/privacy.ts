@@ -3,7 +3,7 @@ import { readFile, unlink } from "fs/promises";
 import { z } from "zod";
 
 import {
-  addTrackIdsToUser,
+  addPlays,
   getCloseTrackId,
   storeFirstListenedAtIfLess,
 } from "../../database";
@@ -11,10 +11,8 @@ import { setImporterStateCurrent } from "../../database/queries/importer";
 import { Infos } from "../../database/schemas/info";
 import { RecentlyPlayedTrack } from "../../database/schemas/track";
 import { User } from "../../database/schemas/user";
-import {
-  getTracksAlbumsArtists,
-  storeTrackAlbumArtist,
-} from "../../spotify/dbTools";
+import { addArtistPictures } from "../../spotify/artwork";
+import { storeTracksOfPlays } from "../../spotify/dbTools";
 import { SpotifyAPI } from "../apis/spotifyApi";
 import { logger } from "../logger";
 import { beforeParenthesis, minOfArray, removeDiacritics } from "../misc";
@@ -58,11 +56,10 @@ export class PrivacyImporter implements HistoryImporter<"privacy"> {
   };
 
   storeItems = async (userId: string, items: RecentlyPlayedTrack[]) => {
-    const { tracks, albums, artists } = await getTracksAlbumsArtists(
+    const added = await storeTracksOfPlays(
       userId,
       items.map((it) => it.track),
     );
-    await storeTrackAlbumArtist({ tracks, albums, artists });
     const finalInfos: Omit<Infos, "owner">[] = [];
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i]!;
@@ -97,7 +94,7 @@ export class PrivacyImporter implements HistoryImporter<"privacy"> {
         durationMs: item.track.duration_ms,
       });
     }
-    await addTrackIdsToUser(this.userId.toString(), finalInfos);
+    await addPlays(this.userId.toString(), finalInfos);
     // Save the position only after the plays are stored.
     await setImporterStateCurrent(this.id, this.currentItem + 1);
     const min = minOfArray(finalInfos, (info) => info.played_at.getTime());
@@ -107,6 +104,7 @@ export class PrivacyImporter implements HistoryImporter<"privacy"> {
         await storeFirstListenedAtIfLess(this.userId, minInfo.played_at);
       }
     }
+    await addArtistPictures(added.artistIds);
   };
 
   initWithJSONContent = async (content: any[]) => {

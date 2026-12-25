@@ -36,10 +36,17 @@ const OWNER_PAGES = [
   `/artist/${ids.artist}`,
   `/album/${ids.album}`,
   `/song/${ids.song}`,
+  "/artist/local-artist",
+  `/song/${ids.songOfLocalArtist}`,
   "/history",
   "/all",
   "/sessions",
   "/collaborative/affinity",
+  "/library",
+  "/library/care",
+  "/library/albums",
+  "/library/playlists",
+  "/activity",
   "/settings/account",
   "/settings/statistics",
   "/settings/import",
@@ -124,7 +131,11 @@ async function openTab(browser, options, name) {
 
   const visit = async (path) => {
     await page.goto(BASE + path, { waitUntil: "networkidle" });
-    await page.locator("h1").first().waitFor();
+    await page
+      .locator("h1")
+      .first()
+      .waitFor()
+      .catch(() => fail(`${path} has no title`));
     const { pathname } = new URL(page.url());
     if (pathname === "/login" && !["/login", "/logout"].includes(path)) {
       fail(`${path} asks for a login`);

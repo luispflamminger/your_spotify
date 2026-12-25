@@ -5,7 +5,6 @@ import { createTestUser } from "../../../test/helpers";
 import { Timesplit } from "../../tools/types";
 import { AlbumModel, ArtistModel, InfosModel, TrackModel } from "../Models";
 import { User } from "../schemas/user";
-import { searchArtist } from "./artist";
 import {
   getHistory,
   getListeningOf,
@@ -230,16 +229,4 @@ test("average release year leaves out albums without a date", async () => {
   expect(await differentArtistsPer(user, ...range, Timesplit.all)).toEqual([
     { _id: null, differents: 3 },
   ]);
-});
-
-test("search finds names with special characters, best matches first", async () => {
-  await ArtistModel.create([
-    { id: "x1", name: "The (Band) Extended" },
-    { id: "x2", name: "(Band)" },
-    { id: "x3", name: "Banda" },
-  ]);
-
-  const found = await searchArtist("(band");
-
-  expect(found.map((artist) => artist.id)).toEqual(["x2", "x1"]);
 });

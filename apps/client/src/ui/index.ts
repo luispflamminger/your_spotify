@@ -15,6 +15,7 @@ export { Hero } from "./Hero";
 export { LoadMore } from "./LoadMore";
 export { Menu } from "./Menu";
 export type { MenuAction } from "./Menu";
+export { Meter } from "./Meter";
 export { Page, Section } from "./Page";
 export { Reveal } from "./Reveal";
 export { EmptyState, ErrorState, Skeleton, SkeletonRows } from "./states";

@@ -8,6 +8,7 @@ export * from "./queries/stats";
 export * from "./queries/user";
 export * from "./queries/global";
 export * from "./queries/artist";
+export * from "./queries/search";
 export * from "./queries/track";
 export * from "./queries/listening";
 

@@ -10,7 +10,7 @@ import s from "./EntityRow.module.css";
 
 interface EntityRowProps {
   name: string;
-  images: SpotifyImage[] | null | undefined;
+  images: SpotifyImage[] | string | null | undefined;
   /** Page of the entity. */
   to?: string;
   detail?: ReactNode;

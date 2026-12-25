@@ -1,30 +1,7 @@
 import { InfosModel, TrackModel } from "../Models";
-import { searchByName } from "./tools";
 
 export const getTracks = (tracksId: string[]) =>
   TrackModel.find({ id: { $in: tracksId } });
-
-export const searchTrack = (str: string) =>
-  TrackModel.aggregate([
-    ...searchByName(str),
-    {
-      $lookup: {
-        from: "albums",
-        localField: "album",
-        foreignField: "id",
-        as: "full_album",
-      },
-    },
-    { $unwind: "$full_album" },
-    {
-      $lookup: {
-        from: "artists",
-        localField: "artists",
-        foreignField: "id",
-        as: "full_artists",
-      },
-    },
-  ]);
 
 export const getTrackBySpotifyId = (id: string) => TrackModel.findOne({ id });
 

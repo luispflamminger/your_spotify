@@ -5,6 +5,10 @@ const DAY = 24 * HOUR;
 const wholeNumber = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
+const month = new Intl.DateTimeFormat("en", {
+  month: "short",
+  year: "numeric",
+});
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 /** "12,480" */
@@ -40,6 +44,10 @@ export function formatTrackLength(ms: number) {
   const seconds = Math.round(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
+
+/** "Mar 2021" */
+export const formatMonth = (date: Date | string) =>
+  month.format(new Date(date));
 
 /** "just now", "5 minutes ago", "yesterday", "in 3 weeks" */
 export function formatRelative(date: Date | string, now = Date.now()) {
