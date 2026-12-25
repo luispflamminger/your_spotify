@@ -110,7 +110,9 @@ export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
       );
       return null;
     }
-    if (existingState?.method === "bulk") {
+    // An older version that ran in between keeps `method`, but sets
+    // `playOrder` and counts in its own order. Then start again.
+    if (existingState?.method === "bulk" && !existingState.playOrder) {
       this.current = existingState.current;
     }
     return { total: this.total };

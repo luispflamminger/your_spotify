@@ -22,6 +22,7 @@ import {
 import { Infos } from "../../database/schemas/info";
 import { upsertCatalogFromSpotifyTracks } from "../../spotify/catalog";
 import { isLocalId, localAlbumId, localArtistId } from "../../spotify/localIds";
+import { deleteUser } from "../user";
 import { resumeImportsAtStart, runImporter } from "./importer";
 
 afterEach(() => vi.restoreAllMocks());
@@ -254,6 +255,54 @@ test("takes over an import that an older version started", async () => {
   const after = await ImporterStateModel.findById(state._id).lean();
   expect(after).toMatchObject({ status: "success", method: "bulk" });
   expect(after).not.toHaveProperty("playOrder");
+});
+
+test("starts again when an older version ran in between", async () => {
+  const { user, userId } = await createTestUser();
+  const paths = await writeExport([
+    exportEntry("One", "Artist", minute(0)),
+    exportEntry("Two", "Artist", minute(10)),
+  ]);
+  // The older version keeps `method`, but counts from the newest play.
+  const state = await ImporterStateModel.create({
+    user: user._id,
+    type: "full-privacy",
+    status: "failure",
+    metadata: paths,
+    method: "bulk",
+    playOrder: "newest-first",
+    current: 2,
+    total: 2,
+  } as object);
+  expect(await importFiles(userId, paths, state._id.toString())).toBe(true);
+  expect(await InfosModel.countDocuments()).toBe(2);
+  expect(await ImporterStateModel.findOne().lean()).not.toHaveProperty(
+    "playOrder",
+  );
+});
+
+test("keeps its tracks when another user is deleted meanwhile", async () => {
+  const { userId } = await createTestUser();
+  const { userId: otherId } = await createTestUser("other");
+  const paths = await writeExport(
+    Array.from({ length: 1500 }, (_, i) =>
+      exportEntry(`Track ${i}`, "Artist", minute(i * 5)),
+    ),
+  );
+  const insertMany = InfosModel.insertMany.bind(InfosModel);
+  let deletion: Promise<void> | undefined;
+  vi.spyOn(InfosModel, "insertMany").mockImplementation(((
+    ...args: Parameters<typeof insertMany>
+  ) => {
+    // Waits for the lock, so it runs between the two batches.
+    deletion ??= deleteUser(otherId);
+    return insertMany(...args);
+  }) as never);
+  await importFiles(userId, paths);
+  await deletion;
+  expect(await UserModel.countDocuments()).toBe(1);
+  expect(await InfosModel.countDocuments()).toBe(1500);
+  expect(await TrackModel.countDocuments()).toBe(1500);
 });
 
 test("refuses files that are not a streaming history", async () => {

@@ -1,12 +1,26 @@
 import mongoose from "mongoose";
 
-import { addPlays, storeInUser, storeFirstListenedAtIfLess } from "../database";
+import {
+  addPlays,
+  getCloseTrackId,
+  storeFirstListenedAtIfLess,
+  storeInUser,
+} from "../database";
 import { insertNew } from "../database/insertNew";
-import { TrackModel, AlbumModel, ArtistModel } from "../database/Models";
+import {
+  AlbumModel,
+  ArtistModel,
+  TrackModel,
+  UserModel,
+} from "../database/Models";
 import { Album } from "../database/schemas/album";
 import { Artist } from "../database/schemas/artist";
 import { Infos } from "../database/schemas/info";
-import { SpotifyTrack, Track } from "../database/schemas/track";
+import {
+  RecentlyPlayedTrack,
+  SpotifyTrack,
+  Track,
+} from "../database/schemas/track";
 import { SpotifyAPI, SpotifyRequestConfig } from "../tools/apis/spotifyApi";
 import { getArtistFromOEmbed } from "../tools/apis/spotifyOEmbed";
 import { longWriteDbLock } from "../tools/lock";
@@ -16,6 +30,8 @@ import { minOfArray, uniqBy } from "../tools/misc";
 import { compact } from "../tools/utils";
 import {
   artistFromSpotify,
+  isCatalogTrack,
+  storeCatalogTracks,
   trackFromSpotify,
   upsertCatalogFromSpotifyTracks,
 } from "./catalog";
@@ -126,13 +142,54 @@ export async function storeTrackAlbumArtist({
   }
 }
 
-/** Stores the plays that the loop found, and where it continues. */
+// Spotify can give the time of a play a bit differently the next time.
+const SAME_PLAY_SECONDS = 30;
+
+/**
+ * Stores the plays that the loop found and their tracks, and where the loop
+ * continues. Plays that are stored already are left out. All this is under
+ * one lock, because an import can add the same plays, and the cleanup after
+ * the deletion of a user removes tracks without plays.
+ */
 export async function storeIterationOfLoop(
   userId: string,
   iterationTimestamp: number,
-  infos: Omit<Infos, "owner">[],
+  items: RecentlyPlayedTrack[],
 ) {
-  await longWriteDbLock.run(async () => {
+  return longWriteDbLock.run(async () => {
+    const added = await storeCatalogTracks(
+      items.map((item) => item.track).filter(isCatalogTrack),
+    );
+    countAdded(userId, added);
+
+    // Read it now: storing the tracks can add an artist to the blacklist.
+    const user = await UserModel.findById(userId, {
+      "settings.blacklistedArtists": 1,
+    }).lean();
+    const blacklist = new Set(user?.settings.blacklistedArtists);
+    const infos: Omit<Infos, "owner">[] = [];
+    for (const { track, played_at } of items) {
+      const [primaryArtist] = track.artists;
+      const date = new Date(played_at);
+      const stored = await getCloseTrackId(
+        userId,
+        track.id,
+        date,
+        SAME_PLAY_SECONDS,
+      );
+      if (!primaryArtist || stored.length > 0) {
+        continue;
+      }
+      infos.push({
+        played_at: date,
+        durationMs: track.duration_ms,
+        albumId: track.album.id,
+        primaryArtistId: primaryArtist.id,
+        artistIds: track.artists.map((artist) => artist.id),
+        id: track.id,
+        ...(blacklist.has(primaryArtist.id) ? { blacklistedBy: "artist" } : {}),
+      });
+    }
     await addPlays(userId, infos);
     await storeInUser("_id", new mongoose.Types.ObjectId(userId), {
       lastTimestamp: iterationTimestamp,
@@ -141,7 +198,21 @@ export async function storeIterationOfLoop(
     if (first) {
       await storeFirstListenedAtIfLess(userId, new Date(first.min));
     }
+    return { plays: infos.length, newArtistIds: added.artistIds };
   });
+}
+
+type AddedToCatalog = Awaited<
+  ReturnType<typeof upsertCatalogFromSpotifyTracks>
+>;
+
+function countAdded(userId: string, added: AddedToCatalog) {
+  Metrics.ingestedTracksTotal.inc({ user: userId }, added.trackIds.length);
+  Metrics.ingestedAlbumsTotal.inc({ user: userId }, added.albumIds.length);
+  Metrics.ingestedArtistsTotal.inc({ user: userId }, added.artistIds.length);
+  logger.info(
+    `Stored ${added.trackIds.length} new tracks, ${added.albumIds.length} albums and ${added.artistIds.length} artists`,
+  );
 }
 
 /**
@@ -153,11 +224,6 @@ export async function storeTracksOfPlays(
   spotifyTracks: SpotifyTrack[],
 ) {
   const added = await upsertCatalogFromSpotifyTracks(spotifyTracks);
-  Metrics.ingestedTracksTotal.inc({ user: userId }, added.trackIds.length);
-  Metrics.ingestedAlbumsTotal.inc({ user: userId }, added.albumIds.length);
-  Metrics.ingestedArtistsTotal.inc({ user: userId }, added.artistIds.length);
-  logger.info(
-    `Stored ${added.trackIds.length} new tracks, ${added.albumIds.length} albums and ${added.artistIds.length} artists`,
-  );
+  countAdded(userId, added);
   return added;
 }

@@ -6,6 +6,8 @@ import {
 } from "../../spotify/catalog";
 import { HttpError } from "../../tools/apis/queueHttpClient";
 import { SpotifyAPI } from "../../tools/apis/spotifyApi";
+import { isTrackUseIncomplete } from "../../tools/importers/running";
+import { longWriteDbLock } from "../../tools/lock";
 import { logger } from "../../tools/logger";
 import { pickTracksToLookUp } from "./priorities";
 
@@ -33,7 +35,8 @@ async function getSpotifyUserId() {
 
 /**
  * Gets the real data of the most useful provisional tracks from Spotify,
- * until the quota or our share of it is used up. Returns the number of tracks
+ * until the quota or our share of it is used up. Does nothing while an import
+ * runs, because its plays decide what is useful. Returns the number of tracks
  * that are complete now.
  */
 export async function lookUpProvisionalTracks() {
@@ -46,7 +49,12 @@ export async function lookUpProvisionalTracks() {
   let completed = 0;
   while (budget > 0) {
     // Pick again after each request: its merges change what is most useful.
-    const ids = await pickTracksToLookUp(Math.min(budget, TRACKS_PER_REQUEST));
+    // An import stores its tracks under the lock, after it is registered.
+    const ids = await longWriteDbLock.run(async () =>
+      isTrackUseIncomplete()
+        ? []
+        : pickTracksToLookUp(Math.min(budget, TRACKS_PER_REQUEST)),
+    );
     if (ids.length === 0) {
       break;
     }
