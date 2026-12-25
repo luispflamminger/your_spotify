@@ -15,7 +15,7 @@ export const skips: SlideDefinition<"skips"> = {
   title: ({ skips: count, starts }) =>
     `You skipped ${formatShare(count / starts)} of the songs that began`,
   explain: ({ starts, skips: count, loyal, restless }) => ({
-    text: "A song counts as skipped when it played for less than 30 seconds. Only imported plays have this information. Artists need at least 30 starts to be shown.",
+    text: "A song counts as skipped when it played for less than 30 seconds. Only imported plays have this information. Artists need at least 20 starts to be shown.",
     rows: [
       ["Songs that began", formatCount(starts)],
       ["Skipped", formatCount(count)],

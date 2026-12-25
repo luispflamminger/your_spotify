@@ -194,6 +194,14 @@ test("a standing date is not just the most played artist", () => {
   expect(findStandingDate(plays, 11)).toBeUndefined();
 });
 
+test("the same hour on every day is not a standing date", () => {
+  // On the way to work, from Monday to Friday.
+  const plays = repeat(20 * 7, (index) =>
+    play(`${dateOf("2024-01-01", index)} 08:10`),
+  ).filter(({ day }) => weekdayOf(day) < 5);
+  expect(findStandingDate(plays, 8)).toBeUndefined();
+});
+
 test("a part of the day belongs to an artist who is not played elsewhere", () => {
   const plays = repeat(20, (i) => i).flatMap((_, index) => {
     const date = dateOf("2024-01-01", index);

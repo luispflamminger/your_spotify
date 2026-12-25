@@ -1,10 +1,7 @@
-const format = (options: Intl.DateTimeFormatOptions) => {
-  const formatter = new Intl.DateTimeFormat("en", {
-    timeZone: "UTC",
-    ...options,
-  });
-  return (date: Date) => formatter.format(date);
-};
+import { dateFormat, formatTimeOfDay } from "../../services/locale";
+
+const format = (options: Intl.DateTimeFormatOptions) => (date: Date | number) =>
+  dateFormat({ timeZone: "UTC", ...options }).format(date);
 
 const day = format({ day: "numeric", month: "long", year: "numeric" });
 const shortDay = format({ day: "numeric", month: "short", year: "numeric" });
@@ -49,31 +46,20 @@ export function addMonths(key: string, months: number) {
     .slice(0, 7);
 }
 
-/** Minutes after midnight as "17:05". */
+/** Minutes after midnight as "17:05" or "5:05 PM". */
 export const formatClock = (minutes: number) =>
-  `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
+  formatTimeOfDay(minutes * 60_000, { timeZone: "UTC" });
 
-export const WEEKDAYS = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
+/** "Monday" for 0 */
+export const nameOfWeekday = (
+  weekday: number,
+  style: "long" | "short" = "long",
+) =>
+  // 1 January 2024 was a Monday.
+  format({ weekday: style })(Date.UTC(2024, 0, 1 + weekday));
 
-export const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
+/** "January" for 0 */
+export const nameOfMonth = (
+  index: number,
+  style: "long" | "short" | "narrow" = "long",
+) => format({ month: style })(Date.UTC(2024, index, 1));

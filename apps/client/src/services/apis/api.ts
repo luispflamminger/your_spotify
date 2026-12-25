@@ -1,5 +1,6 @@
 import Axios from "axios";
 
+import { isolateAll } from "../bidi";
 import { AdminAccount } from "../redux/modules/admin/reducer";
 import {
   ImporterState,
@@ -45,6 +46,15 @@ type Params = Record<string, any>;
 
 export const get = <T>(url: string, params: Params = {}) =>
   axios.get<T>(url, { params: { ...params, token: api.publicToken } });
+
+/** Like `get`, for texts that put names of songs and artists in a sentence. */
+export const getForText = async <T extends object>(
+  url: string,
+  params?: Params,
+) => {
+  const response = await get<T>(url, params);
+  return { ...response, data: isolateAll(response.data) };
+};
 
 export const post = <T>(url: string, params: Params = {}) =>
   axios.post<T>(url, params, { params: { token: api.publicToken } });

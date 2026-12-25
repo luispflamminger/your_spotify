@@ -54,10 +54,11 @@ function LineUp({ concert }: { concert: Concert }) {
 
 interface ConcertRowProps {
   concert: Concert;
+  country?: string;
   onMark: (mark: EventMark | null) => void;
 }
 
-export function ConcertRow({ concert, onMark }: ConcertRowProps) {
+export function ConcertRow({ concert, country, onMark }: ConcertRowProps) {
   const notice = getNotice(concert);
   const [reason] = concert.reasons;
   const picture = (
@@ -93,7 +94,7 @@ export function ConcertRow({ concert, onMark }: ConcertRowProps) {
             <OpenInNew />
           </a>
         </h4>
-        <p className={s.facts}>{getFacts(concert).join(" · ")}</p>
+        <p className={s.facts}>{getFacts(concert, country).join(" · ")}</p>
         {notice && (
           <p className={clsx(s.notice, { [s.bad!]: notice.bad })}>
             {notice.text}

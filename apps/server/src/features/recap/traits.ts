@@ -18,7 +18,10 @@ export type TraitValues = Record<Role, number | undefined>;
 
 interface TraitInput {
   plays: Play[];
-  hours: number[];
+  /** Listening time per hour of the day, if the user's clock is known. */
+  hours: number[] | undefined;
+  /** 0 is Monday. */
+  weekend: number[];
   /** Whether the artist was heard for the first time in this range. */
   isNewArtist: ((play: Play) => boolean) | undefined;
   release: (play: Play) => { year?: number; day?: number };
@@ -60,6 +63,7 @@ function albumRunShare(plays: Play[]) {
 export function measureTraits({
   plays,
   hours,
+  weekend,
   isNewArtist,
   release,
 }: TraitInput): TraitValues {
@@ -90,19 +94,23 @@ export function measureTraits({
       ? count / covered
       : undefined;
 
+  const allHours = hours?.reduce((a, b) => a + b, 0) || 1;
+  const between = (from: number, to: number) =>
+    hours && hours.slice(from, to).reduce((a, b) => a + b, 0) / allHours;
+
   return {
     lighthouse: Math.max(...artists.map((a) => a.plays)) / plays.length,
     cartographer: isNewArtist && share(isNewArtist),
     archivist: known(old, withYear),
     "first-in-line": known(fresh, withDay),
-    "night-porter": share((play) => play.hour >= 23 || play.hour < 5),
-    "early-bird": share((play) => play.hour >= 5 && play.hour < 9),
+    "night-porter": hours && between(0, 5)! + between(23, 24)!,
+    "early-bird": between(5, 9),
     "loop-pilot": 1 - songs / sampled.length,
     "album-purist": albumRunShare(plays),
     magpie: evenness(sampledArtists.map((a) => a.plays)),
-    weekender: share((play) => weekdayOf(play.day) >= 5),
+    weekender: share((play) => weekend.includes(weekdayOf(play.day))),
     "long-hauler": total(plays).ms / findSessions(plays).length / HOUR_MS,
-    clockwork: findPeak(hours).share,
+    clockwork: hours && findPeak(hours).share,
   };
 }
 

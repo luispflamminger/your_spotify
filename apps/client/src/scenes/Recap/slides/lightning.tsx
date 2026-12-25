@@ -117,8 +117,8 @@ export const lightning: SlideDefinition<"lightning"> = {
               in three days
               <small>
                 {slide.plays > at.length
-                  ? `and ${formatPlural(slide.plays, "play")} ${inPeriod(recap.period)}`
-                  : "and never again after that"}
+                  ? `and ${formatPlural(slide.plays, "play")} in total ${inPeriod(recap.period)}`
+                  : `and no more ${inPeriod(recap.period)}`}
               </small>
             </span>
           </Rise>

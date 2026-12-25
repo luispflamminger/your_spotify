@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import { formatCount, formatListening, formatPlural } from "../../../ui";
 import { inPeriod } from "../format";
 import { fitText } from "../story/fitText";
@@ -20,7 +21,7 @@ const BANDS = [
 export const topSongs: SlideDefinition<"topSongs"> = {
   seconds: 12,
   world: "night",
-  title: (_, { period }) => `Your five songs ${inPeriod(period)}`,
+  title: (_, { period }) => `Your top songs ${inPeriod(period)}`,
   explain: ({ songs }) => ({
     text: "Your settings decide whether plays or listening time make the order. Songs with the same number share a place.",
     rows: songs.map(({ track, plays, ms, rank }): [string, string] => [
@@ -50,6 +51,7 @@ export const topSongs: SlideDefinition<"topSongs"> = {
               <span className={s.place}>{song.rank}</span>
               <div>
                 <strong
+                  dir={directionOf(song.track.name)}
                   style={{
                     fontSize: units(
                       fitText(song.track.name, {

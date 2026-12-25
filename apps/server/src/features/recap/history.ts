@@ -14,6 +14,7 @@ import {
   UNKNOWN_SONG,
 } from "../../spotify/unknownNames";
 import { getWithDefault } from "../../tools/env";
+import { findHomeCountry } from "../../tools/homeCountry";
 import { DAY_MS, Zone } from "./time";
 
 const HOUR_MS = 3_600_000;
@@ -64,6 +65,8 @@ export interface History {
   tracks: Map<string, TrackInfo>;
   albums: Map<string, AlbumInfo>;
   artists: Map<string, NamedInfo>;
+  /** See findHomeCountry. */
+  home?: string;
 }
 
 // Words that name another version of the same recording. Live versions,
@@ -212,7 +215,7 @@ async function readHistory(user: User): Promise<History> {
     });
   }
   plays.sort((a, b) => a.at - b.at);
-  return { zone, plays, tracks, albums, artists };
+  return { zone, plays, tracks, albums, artists, home: findHomeCountry(plays) };
 }
 
 const KEEP_MS = 60_000;

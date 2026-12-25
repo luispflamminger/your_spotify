@@ -16,13 +16,19 @@ import s from "./minutes.module.css";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
 const MAX_BLOCKS = 366;
 
-/** A year has too few days for one block each when a block is an hour. */
+/** Blocks that are small enough to be many, but not too many. */
 const blockSize = (ms: number) =>
-  ms / HOUR_MS <= MAX_BLOCKS
-    ? { ms: HOUR_MS, name: "hour" }
-    : { ms: DAY_MS, name: "day" };
+  ms / MINUTE_MS <= MAX_BLOCKS
+    ? { ms: MINUTE_MS, name: "minute" }
+    : ms / HOUR_MS <= MAX_BLOCKS
+      ? { ms: HOUR_MS, name: "hour" }
+      : { ms: DAY_MS, name: "day" };
+
+/** Two times that are closer are about the same. */
+const MIN_DIFFERENCE = 0.05;
 
 export const minutes: SlideDefinition<"minutes"> = {
   seconds: 8,
@@ -77,10 +83,11 @@ export const minutes: SlideDefinition<"minutes"> = {
         </Rise>
         <div className={s.rest}>
           <Rise at={2.3} className={l.text}>
-            <strong>{formatDuration(ms)}</strong> without a break, if you had
-            never slept.
+            <strong>{formatDuration(ms)}</strong> without a break
+            {ms > DAY_MS && ", if you had never slept"}.
             {difference !== undefined &&
-              Math.abs(difference) > HOUR_MS &&
+              Math.abs(difference) >
+                Math.max(MIN_DIFFERENCE * previous!.ms, 10 * MINUTE_MS) &&
               ` ${formatDuration(Math.abs(difference))} ${difference > 0 ? "more" : "less"} than ${recap.running ? "in the same part of" : "in"} ${periodTitle(previous!.period)}.`}
           </Rise>
           <div

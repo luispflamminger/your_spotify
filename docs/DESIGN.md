@@ -68,6 +68,9 @@ Parts that know the app are in `src/components`:
   No literal colours in components, except colours taken from artwork.
 - Type: `--font-display` for titles and large numbers, `--font` for the rest.
   Changing numbers use tabular figures.
+- The texts are English, but dates, clocks, numbers and the first day of the
+  week follow the browser (`services/locale.ts`). A name that stands alone
+  gets `dir={directionOf(name)}` (`services/bidi.ts`) for Arabic and Hebrew.
 - Charts: `--accent` for one series, `--series-1` to `--series-8` in this order
   for categories (first three only for points on a map or scatter plot),
   `--heat-0` to `--heat-4` for intensity. A category keeps its colour when a

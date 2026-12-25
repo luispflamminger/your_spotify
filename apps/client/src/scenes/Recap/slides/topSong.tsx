@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 
+import { Recap, SlideOf } from "../../../services/apis/recap";
 import { formatCount, formatListening, formatPlural } from "../../../ui";
 import {
   dayStyle,
@@ -19,6 +20,25 @@ import s from "./topSong.module.css";
 const WIDTH = 200;
 const HEIGHT = 100;
 
+/**
+ * The last round number of plays that the song reached in this period. The
+ * number counts all plays since the first one, not only those of the period.
+ */
+export function describeMilestone(
+  { milestones, plays, playsEver }: SlideOf<"topSong">,
+  { start, end, timezone }: Pick<Recap, "start" | "end" | "timezone">,
+) {
+  const reached = milestones.findLast(
+    ({ count, at }) => count > 10 && at >= start && at < end,
+  );
+  if (!reached) {
+    return undefined;
+  }
+  const what =
+    plays === playsEver ? "Play number" : "Counted over all years, play number";
+  return `${what} ${formatCount(reached.count)} came on ${formatDate(reached.at, timezone, "full")}.`;
+}
+
 export const topSong: SlideDefinition<"topSong"> = {
   seconds: 12,
   world: "ember",
@@ -32,10 +52,10 @@ export const topSong: SlideDefinition<"topSong"> = {
       [`Plays ${inPeriod(period)}`, formatCount(slide.plays)],
       ["Listening time", formatListening(slide.ms)],
       ...slide.milestones.map(({ count, at }): [string, string] => [
-        count === 1 ? "First play ever" : `Play number ${formatCount(count)}`,
+        count === 1 ? "First known play" : `Play number ${formatCount(count)}`,
         formatDate(at, timezone, "full"),
       ]),
-      ["Plays since then", formatCount(slide.playsEver)],
+      ["All plays since then", formatCount(slide.playsEver)],
     ],
   }),
   View: function TopSong({ slide, recap }) {
@@ -54,7 +74,7 @@ export const topSong: SlideDefinition<"topSong"> = {
     ];
     const line = points.map(({ x, y }) => `${x} ${y}`).join("L");
     const strongest = curve.reduce((a, b) => (b.plays > a.plays ? b : a));
-    const milestone = slide.milestones.at(-1)!;
+    const milestone = describeMilestone(slide, recap);
     return (
       <div className={s.root}>
         <div className={s.head}>
@@ -86,10 +106,9 @@ export const topSong: SlideDefinition<"topSong"> = {
             {slide.bestDay.plays > 1 &&
               `${formatDay(slide.bestDay.date, dayStyle(recap.kind))} was its best day, with ${formatCount(slide.bestDay.plays)}. `}
             {recap.kind !== "month" &&
-              curve.length > 1 &&
+              curve.filter(({ plays }) => plays > 0).length > 1 &&
               `${formatBucket(strongest.key)} was its strongest ${recap.kind === "all" ? "year" : "month"}.`}
-            {milestone.count > 10 &&
-              ` Play number ${formatCount(milestone.count)} came on ${formatDate(milestone.at, recap.timezone, "full")}.`}
+            {milestone && ` ${milestone}`}
           </span>
         </Rise>
         <div className={s.chart} aria-hidden>

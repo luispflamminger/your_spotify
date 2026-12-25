@@ -1,6 +1,12 @@
 import { motion } from "motion/react";
 
-import { formatCount, formatListening, formatShare } from "../../../ui";
+import { directionOf } from "../../../services/bidi";
+import {
+  formatCount,
+  formatListening,
+  formatPlural,
+  formatShare,
+} from "../../../ui";
 import { formatBucket, inPeriod, periodTitle } from "../format";
 import { fitText } from "../story/fitText";
 import { Cover, EASE, Rise, units, useStill } from "../story/kit";
@@ -33,12 +39,14 @@ export const topArtists: SlideDefinition<"topArtists"> = {
         <ol className={s.bill}>
           {slide.artists.map((entry, index) => {
             const { name, images } = entry.artist;
+            const direction = directionOf(name);
             // Each name fills the width, like on a concert poster.
             const size = fitText(name, {
               width: index === 0 ? 86 : 70,
               height: index === 0 ? 40 : 17,
               max: [26, 15, 13, 11.5, 10][index]!,
               min: 5,
+              lineHeight: direction && 1.3,
             });
             return (
               <motion.li
@@ -52,12 +60,16 @@ export const topArtists: SlideDefinition<"topArtists"> = {
                 }}>
                 <Cover images={images} name={name} round className={s.face} />
                 <div>
-                  <strong style={{ fontSize: units(size) }}>{name}</strong>
+                  <strong dir={direction} style={{ fontSize: units(size) }}>
+                    {name}
+                  </strong>
                   <span>
                     {slide.metric === "number"
-                      ? `${formatCount(entry.plays)} plays`
+                      ? formatPlural(entry.plays, "play")
                       : formatListening(entry.ms)}
-                    , strongest in {formatBucket(entry.peak)}
+                    {/* With plays in one month only, there is no strongest. */}
+                    {entry.curve.filter((value) => value > 0).length > 1 &&
+                      `, most ${recap.kind === "month" ? "on" : "in"} ${formatBucket(entry.peak)}`}
                   </span>
                 </div>
               </motion.li>

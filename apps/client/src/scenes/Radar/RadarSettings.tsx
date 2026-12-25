@@ -1,6 +1,7 @@
 import { PlaceOutlined } from "@mui/icons-material";
 import { useState } from "react";
 
+import { formatDistance } from "../../services/locale";
 import {
   Button,
   ErrorState,
@@ -34,6 +35,7 @@ export function RadarSettings() {
   }
 
   const { settings, calendarUrl } = data;
+  const country = data.settings.place?.country;
   return (
     <RadarPage>
       <div className={s.settings}>
@@ -58,7 +60,7 @@ export function RadarSettings() {
               max={300}
               step={5}
               value={settings.radiusKm}
-              display={`${settings.radiusKm} km`}
+              display={formatDistance(settings.radiusKm, country)}
               onChange={(radiusKm) => change({ radiusKm })}
             />
             <Range
@@ -70,7 +72,7 @@ export function RadarSettings() {
               display={
                 settings.festivalRadiusKm === 0
                   ? "Same as concerts"
-                  : `${settings.festivalRadiusKm} km`
+                  : formatDistance(settings.festivalRadiusKm, country)
               }
               onChange={(festivalRadiusKm) => change({ festivalRadiusKm })}
             />

@@ -1,5 +1,6 @@
 import { Concert, ConcertChange } from "../../services/apis/radar";
-import { formatDay } from "./dates";
+import { formatDistance } from "../../services/locale";
+import { formatDay, formatTime } from "./dates";
 
 const KINDS_OF_CHANGE: Record<ConcertChange["field"], string> = {
   date: "New date",
@@ -28,7 +29,9 @@ export function getNotice(concert: Concert) {
   const from =
     change.from && change.field === "date"
       ? formatDay(change.from)
-      : change.from;
+      : change.from && change.field === "time"
+        ? formatTime(change.from)
+        : change.from;
   return {
     text: KINDS_OF_CHANGE[change.field] + (from ? `, was ${from}` : ""),
     bad: false,
@@ -42,13 +45,17 @@ export function getPlace({ venue, city }: Concert) {
   return parts.filter(Boolean).join(", ");
 }
 
-/** "until 6 Jun", "20:00", "Astra, Berlin", "120 km away" */
-export const getFacts = (concert: Concert) =>
+/**
+ * "until 6 Jun", "20:00" or "8:00 PM", "Astra, Berlin", "120 km away".
+ * `country` is that of the user's place.
+ */
+export const getFacts = (concert: Concert, country?: string) =>
   [
     concert.endDay && `until ${formatDay(concert.endDay)}`,
-    concert.time,
+    concert.time && formatTime(concert.time),
     getPlace(concert),
-    concert.distanceKm !== undefined && `${concert.distanceKm} km away`,
+    concert.distanceKm !== undefined &&
+      `${formatDistance(concert.distanceKm, country)} away`,
   ].filter((text): text is string => Boolean(text));
 
 /** What JamBase writes when it does not know the name of the seller. */

@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { CSSProperties } from "react";
 
 import { SlideOf } from "../../../services/apis/recap";
+import { getFirstWeekday } from "../../../services/locale";
 import { formatCount, formatListening } from "../../../ui";
 import { formatBucket, formatDay } from "../format";
 import { EASE, Rise, useStill, Words } from "../story/kit";
@@ -44,20 +45,23 @@ function buildRows(slide: SlideOf<"calendar">, isMonth: boolean): Row[] {
     }));
   }
   if (isMonth) {
-    const weekday = (new Date(slide.first).getUTCDay() + 6) % 7;
-    const monday = addDays(slide.first, -weekday);
+    const weekday =
+      (new Date(slide.first).getUTCDay() + 6 - getFirstWeekday() + 7) % 7;
+    const weekStart = addDays(slide.first, -weekday);
     const weeks = Math.ceil((weekday + slide.totalDays) / 7);
     return Array.from({ length: weeks }, (_, week) => ({
       key: String(week),
       label: "",
       cells: Array.from({ length: 7 }, (__, day) =>
-        cell(addDays(monday, week * 7 + day)),
+        cell(addDays(weekStart, week * 7 + day)),
       ),
     }));
   }
-  const months = Number(slide.last.slice(5, 7));
-  return Array.from({ length: months }, (_, index) => {
-    const month = `${slide.first.slice(0, 4)}-${String(index + 1).padStart(2, "0")}`;
+  const [firstMonth, lastMonth] = [slide.first, slide.last].map((day) =>
+    Number(day.slice(5, 7)),
+  ) as [number, number];
+  return Array.from({ length: lastMonth - firstMonth + 1 }, (_, index) => {
+    const month = `${slide.first.slice(0, 4)}-${String(firstMonth + index).padStart(2, "0")}`;
     return {
       key: month,
       label: formatBucket(month, true),
@@ -130,7 +134,15 @@ export const calendar: SlideDefinition<"calendar"> = {
           className={clsx(l.figure, s.grid, {
             [s.round!]: isMonth || slide.unit === "month",
             [s.month!]: isMonth,
-          })}>
+          })}
+          style={
+            {
+              "--letters": Math.max(
+                4,
+                ...rows.map(({ label }) => label?.length ?? 0),
+              ),
+            } as CSSProperties
+          }>
           {rows.map((row, y) => (
             <div
               key={row.key}

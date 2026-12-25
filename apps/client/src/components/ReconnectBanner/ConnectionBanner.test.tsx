@@ -42,14 +42,14 @@ test("says when the connection ends, and if the date is not sure", () => {
   const expiresAt = "2027-06-25T12:00:00Z";
   signIn({ state: "expiring", expiresAt, latest: false });
   renderBanners();
-  expect(screen.getByText(/It ends on 25 June 2027, because/)).toBeTruthy();
+  expect(screen.getByText(/It ends on June 25, 2027, because/)).toBeTruthy();
   expect(
     screen.getAllByRole("button", { name: "Connect again" })[0],
   ).toBeTruthy();
 
   signIn({ state: "expiring", expiresAt, latest: true });
   expect(
-    screen.getByText(/25 June 2027 at the latest.*does not know the day/),
+    screen.getByText(/June 25, 2027 at the latest.*does not know the day/),
   ).toBeTruthy();
 });
 
@@ -57,5 +57,5 @@ test("asks only once for a new sign-in when the connection has ended", () => {
   signIn({ state: "lost", latest: false, lostAt: "2027-06-25T12:00:00Z" });
   renderBanners();
   expect(screen.getAllByRole("button")).toHaveLength(1);
-  expect(screen.getByText(/not recorded since 25 June 2027/)).toBeTruthy();
+  expect(screen.getByText(/not recorded since June 25, 2027/)).toBeTruthy();
 });

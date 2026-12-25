@@ -1,5 +1,5 @@
 import { SpotifyImage } from "../types";
-import { get } from "./api";
+import { getForText } from "./api";
 
 // The types of the server, see apps/server/src/features/recap/types.ts.
 
@@ -14,7 +14,7 @@ export interface RecapArtist {
 export interface RecapAlbum {
   id: string;
   name: string;
-  artist: string;
+  artist?: string;
   images: SpotifyImage[];
 }
 
@@ -76,7 +76,8 @@ export type RecapSlide =
       kind: "opening";
       track: RecapTrack;
       at: string;
-      firstHeardAt: string;
+      /** Missing if it was near the start of the data: nobody knows then. */
+      firstHeardAt?: string;
       /** Plays in the period. */
       plays: number;
     }
@@ -163,7 +164,6 @@ export type RecapSlide =
   | ({
       kind: "topSong";
       track: RecapTrack;
-      firstHeardAt: string;
       milestones: { count: number; at: string }[];
       curve: { key: string; plays: number }[];
       bestDay: { date: string; plays: number };
@@ -198,7 +198,7 @@ export type RecapSlide =
       kind: "fanCard";
       artist: RecapArtist;
       share: number;
-      firstHeardAt: string;
+      firstHeardAt?: string;
       songs: number;
       days: number;
       streak: number;
@@ -287,7 +287,8 @@ export type RecapSlide =
     }
   | {
       kind: "travel";
-      home: string;
+      /** Missing if the user moved on all the time. */
+      home?: string;
       countries: ({ code: string; days: number } & Amount)[];
       trip: {
         code: string;
@@ -350,6 +351,7 @@ export interface RecapMonth extends Amount {
   period: string;
   running: boolean;
   topArtist: RecapArtist;
+  topArtistPlays: number;
 }
 
 export interface RecapPeriod extends RecapMonth {
@@ -364,6 +366,6 @@ export interface RecapPeriods {
 }
 
 export const recapApi = {
-  periods: () => get<RecapPeriods>("/recap/periods"),
-  story: (period: string) => get<Recap>(`/recap/${period}`),
+  periods: () => getForText<RecapPeriods>("/recap/periods"),
+  story: (period: string) => getForText<Recap>(`/recap/${period}`),
 };

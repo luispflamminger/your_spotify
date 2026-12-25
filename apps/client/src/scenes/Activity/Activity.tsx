@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { activityApi, ActivityItem } from "../../services/apis/activity";
+import { DateFormatter } from "../../services/date";
 import {
   Artwork,
   Button,
@@ -13,7 +14,7 @@ import {
   SkeletonRows,
   useQuery,
 } from "../../ui";
-import { formatDay, formatTime } from "./dates";
+import { formatDay } from "./dates";
 
 import s from "./Activity.module.css";
 
@@ -151,7 +152,9 @@ function Entry({
           </span>
         )}
       </div>
-      <time dateTime={createdAt}>{formatTime(createdAt)}</time>
+      <time dateTime={createdAt}>
+        {DateFormatter.toTime(new Date(createdAt))}
+      </time>
       {canUndo ? (
         <Button
           size="sm"

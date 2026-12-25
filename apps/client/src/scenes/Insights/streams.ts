@@ -11,12 +11,15 @@ export interface Stream {
 }
 
 const SLOTS = 8;
+/** The part of its time that a stream may share with its own colour. */
+const MAX_OVERLAP = 0.9;
 
 /**
  * Gives each artist one of the eight colours, for good. There are more
  * artists than colours, so some share one. Like on a map of countries, these
  * are the ones that were hardly ever played at the same time, and the names
- * stand in the river.
+ * stand in the river. An artist without such a place gets no colour: nobody
+ * could tell the two streams apart.
  */
 export function assignColors(streams: { id: string; months: number[] }[]) {
   const colors = new Map<string, string>();
@@ -33,7 +36,12 @@ export function assignColors(streams: { id: string; months: number[] }[]) {
     }, 0);
   for (const { id, months } of streams) {
     const costs = used.map((slot) => overlap(months, slot));
-    const best = costs.indexOf(Math.min(...costs));
+    const cost = Math.min(...costs);
+    const time = months.reduce((sum, value) => sum + value, 0);
+    if (cost > MAX_OVERLAP * time) {
+      continue;
+    }
+    const best = costs.indexOf(cost);
     used[best] = months.map(
       (value, index) => value + (used[best]![index] ?? 0),
     );

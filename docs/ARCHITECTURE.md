@@ -130,5 +130,11 @@ routes that need Spotify use the `connected` middleware. All other code gets a
 - `apps/server/test/fakeSpotify.ts` is an in-memory Spotify Web API. Tests
   use it through `spotify` from `test/setup.ts`. No test may reach the
   internet: inject or stub other data sources.
+- `apps/server/test/personas.ts` invents the listening histories of very
+  different people. `features/personas.test.ts` reads each insight and recap
+  of all of them, and the browser test in `apps/e2e` opens the app as some of
+  them. Add a persona for each way to listen that breaks a page. Compare with
+  the rest of the person's own music, not with a fixed number of hours, and
+  leave a statement out when the plays do not support it.
 - Test behaviour through the feature's functions or HTTP routes, not the
   implementation.

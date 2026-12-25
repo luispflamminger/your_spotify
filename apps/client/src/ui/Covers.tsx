@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { directionOf } from "../services/bidi";
 import { SpotifyImage } from "../services/types";
 import { Artwork } from "./Artwork";
 
@@ -19,7 +20,7 @@ export function Cover({ images, name, to, detail, round }: CoverProps) {
   return (
     <Link to={to} className={s.cover}>
       <Artwork images={images} name={name} size="fill" round={round} />
-      <strong>{name}</strong>
+      <strong dir={directionOf(name)}>{name}</strong>
       {detail && <span className={s.detail}>{detail}</span>}
     </Link>
   );

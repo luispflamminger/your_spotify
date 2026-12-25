@@ -6,11 +6,13 @@ import s from "./concerts.module.css";
 
 interface TimelineProps {
   concerts: Concert[];
+  /** Of the user's place. */
+  country?: string;
   onMark: (concert: Concert, mark: EventMark | null) => void;
 }
 
 /** Concerts by month, the next one first. */
-export function Timeline({ concerts, onMark }: TimelineProps) {
+export function Timeline({ concerts, country, onMark }: TimelineProps) {
   const months = Map.groupBy(concerts, ({ day }) => day.slice(0, 7));
   return (
     <div className={s.timeline}>
@@ -22,6 +24,7 @@ export function Timeline({ concerts, onMark }: TimelineProps) {
               <ConcertRow
                 key={concert.id}
                 concert={concert}
+                country={country}
                 onMark={(mark) => onMark(concert, mark)}
               />
             ))}

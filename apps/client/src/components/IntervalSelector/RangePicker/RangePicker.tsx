@@ -20,11 +20,13 @@ import {
   subWeeks,
   subYears,
 } from "date-fns";
+import { enUS } from "date-fns/locale/en-US";
 import { createContext, useContext, useState } from "react";
 
 import { DateFormatter } from "../../../services/date";
 import { useIsDark } from "../../../services/hooks/hooks";
-import { Chip } from "../../../ui";
+import { dateFormat, getWeekOptions } from "../../../services/locale";
+import { Chip, formatCount } from "../../../ui";
 
 import s from "./index.module.css";
 
@@ -43,7 +45,10 @@ const presets: { label: string; create: () => Range }[] = [
     label: "Last week",
     create: () => {
       const day = subWeeks(new Date(), 1);
-      return [startOfWeek(day), endOfWeek(day)];
+      return [
+        startOfWeek(day, getWeekOptions()),
+        endOfWeek(day, getWeekOptions()),
+      ];
     },
   },
   {
@@ -107,12 +112,30 @@ function Day({ day, outsideCurrentMonth, disabled }: PickerDayProps) {
         [s.between!]: start && end && day > start && day < end,
         [s.edge!]: isStart || isEnd,
       })}>
-      {day.getDate()}
+      {formatCount(day.getDate())}
     </button>
   );
 }
 
 const slots = { day: Day };
+
+/** The calendar in the language and with the first weekday of the user. */
+const createCalendarLocale = (): typeof enUS => ({
+  ...enUS,
+  options: { ...enUS.options, ...getWeekOptions() },
+  localize: {
+    ...enUS.localize,
+    month: (month) =>
+      dateFormat({ month: "long", timeZone: "UTC" }).format(
+        Date.UTC(2024, month, 1),
+      ),
+    // 7 January 2024 was a Sunday.
+    day: (day) =>
+      dateFormat({ weekday: "narrow", timeZone: "UTC" }).format(
+        Date.UTC(2024, 0, 7 + day),
+      ),
+  },
+});
 
 interface RangePickerProps {
   value: Range;
@@ -134,7 +157,9 @@ export default function RangePicker({ value, onChange }: RangePickerProps) {
 
   return (
     <ThemeProvider theme={theme}>
-      <LocalizationProvider dateAdapter={AdapterDateFns}>
+      <LocalizationProvider
+        dateAdapter={AdapterDateFns}
+        adapterLocale={createCalendarLocale()}>
         <div className={s.presets}>
           {presets.map((preset) => (
             <Chip key={preset.label} onClick={() => onChange(preset.create())}>

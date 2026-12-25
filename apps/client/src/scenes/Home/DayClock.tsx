@@ -3,6 +3,9 @@ import { DateFormatter } from "../../services/date";
 import { Interval } from "../../services/intervals";
 import { Bars, formatShare, Section, Skeleton, useQuery } from "../../ui";
 
+/** With fewer plays, the strongest hour is chance. */
+const MIN_PLAYS = 20;
+
 /** Shares of the plays per hour of the day. */
 export function DayClock({ interval }: { interval: Interval }) {
   const { data } = useQuery(
@@ -21,8 +24,8 @@ export function DayClock({ interval }: { interval: Interval }) {
     <Section
       title="Through the day"
       description={
-        total > 0
-          ? `You listen most around ${DateFormatter.fromNumberToHour(peak)}`
+        total >= MIN_PLAYS
+          ? `You listen most around ${DateFormatter.fromNumberToTime(peak)}`
           : undefined
       }>
       {data ? (
@@ -34,7 +37,7 @@ export function DayClock({ interval }: { interval: Interval }) {
             label: hour % 6 === 0 ? DateFormatter.fromNumberToHour(hour) : "",
             value: count,
             highlighted: hour === peak,
-            title: `${DateFormatter.fromNumberToHour(hour)}: ${formatShare(total ? count / total : 0)} of your plays`,
+            title: `${DateFormatter.fromNumberToTime(hour)}: ${formatShare(total ? count / total : 0)} of your plays`,
           }))}
         />
       ) : (

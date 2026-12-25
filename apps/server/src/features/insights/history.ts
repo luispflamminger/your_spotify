@@ -10,7 +10,7 @@ import { Track } from "../../database/schemas/track";
 import { User } from "../../database/schemas/user";
 import { isUnknownName } from "../../spotify/unknownNames";
 import { getWithDefault } from "../../tools/env";
-import { tallyBy } from "./tally";
+import { findHomeCountry } from "../../tools/homeCountry";
 import { DAY_MS, MINUTE_MS, monthOf, Zone } from "./time";
 
 /** All versions of a song that sound the same. */
@@ -172,7 +172,7 @@ export function buildHistory(
     return song;
   }
 
-  const [home] = tallyBy(stored.plays, (play) => play.country).ranked();
+  const home = findHomeCountry(stored.plays);
   const plays = stored.plays
     .map((play): Play => {
       const at = play.played_at.getTime();
@@ -195,7 +195,7 @@ export function buildHistory(
         day,
         month: monthOf(day),
         minute: Math.floor((local - day * DAY_MS) / MINUTE_MS),
-        homeClock: play.country === undefined || play.country === home?.[0],
+        homeClock: play.country === undefined || play.country === home,
         country: play.country,
         platform: play.platform,
         shuffle: play.shuffle,

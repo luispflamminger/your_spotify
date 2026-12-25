@@ -17,6 +17,7 @@ const year = (period: string, artist: string, running = false) =>
     plays: 900,
     ms: 1,
     topArtist: { id: artist, name: artist, images: [] },
+    topArtistPlays: 40,
     cover: { tiles: [], artists: [] },
   }) satisfies RecapPeriod;
 
@@ -54,6 +55,12 @@ test("in January it shows the finished year", async () => {
   await renderOn("2027-01-05", FINISHED);
   expect(screen.getByRole("heading").textContent).toBe("2026");
   expect(screen.getByText(/New Star.*Your recap is ready/)).toBeTruthy();
+});
+
+test("does not name a year after an artist with a single play", async () => {
+  const light = { ...year("2026", "By Chance", true), topArtistPlays: 1 };
+  await renderOn("2026-12-30", [light]);
+  expect(screen.getByText("One day is left.")).toBeTruthy();
 });
 
 test.each([

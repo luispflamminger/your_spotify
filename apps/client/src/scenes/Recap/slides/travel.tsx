@@ -1,7 +1,8 @@
 import { motion } from "motion/react";
 
-import { formatCount, formatPlural } from "../../../ui";
-import { countryName, formatDay, inPeriod } from "../format";
+import { countryInText, countryName } from "../../../services/countries";
+import { formatPlural } from "../../../ui";
+import { formatSpan, inPeriod } from "../format";
 import { fitText } from "../story/fitText";
 import { EASE, Rise, units, useStill, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
@@ -24,7 +25,7 @@ export const travel: SlideDefinition<"travel"> = {
       `${formatPlural(days, "day")}, ${formatPlural(plays, "play")}`,
     ]),
   }),
-  View: function Travel({ slide, recap }) {
+  View: function Travel({ slide }) {
     const still = useStill();
     const { trip, home } = slide;
     const abroad = slide.countries.filter(({ code }) => code !== home);
@@ -35,17 +36,18 @@ export const travel: SlideDefinition<"travel"> = {
           <Words
             as="h2"
             text={
-              abroad.length === 1
-                ? "Your music crossed a border"
-                : `Your music crossed ${abroad.length} borders`
+              !home
+                ? `Your music was at home in ${abroad.length} countries`
+                : abroad.length === 1
+                  ? "Your music crossed a border"
+                  : `Your music crossed ${abroad.length} borders`
             }
             fit={{ width: 88, height: 40, max: 14 }}
           />
           <Rise at={0.8} className={l.text}>
-            The longest stay: {countryName(trip.code)}, from{" "}
-            {formatDay(trip.from)} to{" "}
-            {formatDay(trip.to, recap.kind === "all" ? "full" : "date")}. It
-            sounded like <strong>{trip.artist.name}</strong>.
+            The longest stay was in {countryInText(trip.code)},{" "}
+            {formatSpan(trip.from, trip.to)}. It sounded like{" "}
+            <strong>{trip.artist.name}</strong>.
           </Rise>
         </div>
         <div className={s.page} data-count={Math.min(stamps.length, 5)}>
@@ -72,7 +74,7 @@ export const travel: SlideDefinition<"travel"> = {
                   }}>
                   {name}
                 </strong>
-                <span>{formatCount(plays)} plays</span>
+                <span>{formatPlural(plays, "play")}</span>
               </motion.div>
             );
           })}

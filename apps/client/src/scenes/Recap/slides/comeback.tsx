@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import { formatCount, formatPlural } from "../../../ui";
 import { formatDate, periodTitle, times } from "../format";
 import { Count, Cover, EASE, Rise, useStill, Words } from "../story/kit";
@@ -69,7 +70,7 @@ export const comeback: SlideDefinition<"comeback"> = {
                 }}
               />
             )}
-            <span>{artist.name}</span>
+            <span dir={directionOf(artist.name)}>{artist.name}</span>
           </div>
           <div className={s.gap}>
             <motion.i

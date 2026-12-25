@@ -16,19 +16,24 @@ import s from "./ClockRidges.module.css";
 const ROW = 40;
 /** A busy hour may reach into the row above. */
 const RIDGE = 58;
-const START_HOUR = 5;
 const LABEL_WIDTH = 40;
-const HOURS = Array.from(
-  { length: 24 },
-  (_, index) => (index + START_HOUR) % 24,
-);
+const DAY_MINUTES = 24 * 60;
 
-/** How much of the day has passed, from 0 at the start hour to 1. */
-const dayPart = (minute: number) =>
-  ((minute - START_HOUR * 60 + 24 * 60) % (24 * 60)) / (24 * 60);
-
-/** One hill per year over the hours of the day. */
-export function ClockRidges({ years }: { years: RhythmYear[] }) {
+/** One hill per year over the hours of the day, from the hour `dayStart`. */
+export function ClockRidges({
+  years,
+  dayStart,
+}: {
+  years: RhythmYear[];
+  dayStart: number;
+}) {
+  const hours = Array.from(
+    { length: 24 },
+    (_, index) => (index + dayStart) % 24,
+  );
+  /** How much of the day has passed, from 0 to 1. */
+  const dayPart = (minute: number) =>
+    ((minute - dayStart * 60 + DAY_MINUTES) % DAY_MINUTES) / DAY_MINUTES;
   const [box, width] = useWidth();
   const inner = width - LABEL_WIDTH;
   const height = years.length * ROW + RIDGE - ROW + 4;
@@ -37,7 +42,7 @@ export function ClockRidges({ years }: { years: RhythmYear[] }) {
     return {
       year,
       middle,
-      shares: HOURS.map(
+      shares: hours.map(
         (hour) =>
           week.reduce(
             (sum, minutes, index) =>
@@ -100,7 +105,7 @@ export function ClockRidges({ years }: { years: RhythmYear[] }) {
             <ChartTip
               x={x(index)}
               width={width}
-              title={`${HOURS[index]}:00 – ${(HOURS[index]! + 1) % 24}:00`}>
+              title={`${formatClock(hours[index]! * 60)} – ${formatClock(((hours[index]! + 1) % 24) * 60)}`}>
               {rows.map(({ year, shares }) => (
                 <TipRow key={year} value={formatShare(shares[index]!)}>
                   {year}
@@ -112,11 +117,11 @@ export function ClockRidges({ years }: { years: RhythmYear[] }) {
             className={s.hours}
             style={{ marginLeft: LABEL_WIDTH }}
             aria-hidden>
-            {["5:00", "11:00", "17:00", "23:00", "5:00"].map(
-              (hour, position) => (
-                <span key={position}>{hour}</span>
-              ),
-            )}
+            {[0, 6, 12, 18, 24].map((passed) => (
+              <span key={passed}>
+                {formatClock(((dayStart + passed) % 24) * 60)}
+              </span>
+            ))}
           </div>
         </>
       )}

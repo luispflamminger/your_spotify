@@ -13,6 +13,7 @@ import {
   CountUp,
   ErrorState,
   formatCount,
+  formatDecimal,
   formatListening,
   formatShare,
   Hero,
@@ -27,6 +28,7 @@ interface ListeningHeroProps {
   interval: Interval;
   /** "week", "month" and so on. */
   unit: string;
+  firstListenedAt: string;
 }
 
 async function load({ start, end, timesplit }: Interval) {
@@ -50,7 +52,7 @@ async function load({ start, end, timesplit }: Interval) {
   };
 }
 
-function comparison(total: number, before: number, unit: string) {
+export function comparison(total: number, before: number, unit: string) {
   if (before === 0) {
     return undefined;
   }
@@ -59,11 +61,15 @@ function comparison(total: number, before: number, unit: string) {
     return `About as much as in the ${unit} before`;
   }
   return change > 0
-    ? `${change >= 0.95 ? `${Number((change + 1).toFixed(1))} times as much as` : `${formatShare(change)} more than`} in the ${unit} before`
+    ? `${change >= 0.95 ? `${formatDecimal(change + 1)} times as much as` : `${formatShare(change)} more than`} in the ${unit} before`
     : `${formatShare(-change)} less than in the ${unit} before`;
 }
 
-export function ListeningHero({ interval, unit }: ListeningHeroProps) {
+export function ListeningHero({
+  interval,
+  unit,
+  firstListenedAt,
+}: ListeningHeroProps) {
   const { data, error, refetch } = useQuery(
     `hero-${interval.start.getTime()}-${interval.end.getTime()}`,
     () => load(interval),
@@ -76,6 +82,10 @@ export function ListeningHero({ interval, unit }: ListeningHeroProps) {
     return <Skeleton height={300} />;
   }
 
+  const { start, end } = interval;
+  // If the first play came later, the time before was not silent, but unknown.
+  const isComparable =
+    new Date(firstListenedAt) <= getPreviousInterval(start, end).start;
   const inHours = data.total >= 10 * HOUR_MS;
   const periods = fillPeriods(data.perPeriod, interval);
   const largest = Math.max(...periods.map(({ entry }) => entry?.count ?? 0));
@@ -91,7 +101,9 @@ export function ListeningHero({ interval, unit }: ListeningHeroProps) {
         />
       }
       unit={inHours ? "hours of music" : "minutes of music"}
-      detail={comparison(data.total, data.before, unit)}
+      detail={
+        isComparable ? comparison(data.total, data.before, unit) : undefined
+      }
       facts={
         <>
           <Stat label="Plays" value={formatCount(data.plays)} />

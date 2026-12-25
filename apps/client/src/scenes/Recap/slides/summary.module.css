@@ -50,6 +50,7 @@
 
 .lists ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: calc(0.7 * var(--u));
   margin: 0;
   padding: 0;
@@ -58,17 +59,22 @@
 }
 
 .lists li {
-  overflow: hidden;
+  display: flex;
+  gap: 0.3em;
   font-size: calc(4 * var(--t));
   font-weight: 550;
   line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   counter-increment: place;
 }
 
+.lists li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lists li::before {
-  content: counter(place) " ";
+  content: counter(place);
   font-variant-numeric: tabular-nums;
 }
 

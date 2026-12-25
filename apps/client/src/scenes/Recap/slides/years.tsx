@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import { motion } from "motion/react";
 
-import { formatCount, formatListening } from "../../../ui";
+import { directionOf } from "../../../services/bidi";
+import { formatListening, formatPlural } from "../../../ui";
 import { formatMinutes } from "../format";
 import { ROLE_TEXTS } from "../roles";
 import { EASE, Rise, useStill, Words } from "../story/kit";
@@ -36,7 +37,7 @@ export const years: SlideDefinition<"years"> = {
     text: "One ring for each year with enough plays, the oldest in the middle. The wider the ring, the more listening time. The role is what made the year different from your others.",
     rows: list.map((year): [string, string] => [
       `${year.year}${year.running ? " (so far)" : ""}: ${year.topArtist.name}`,
-      `${formatListening(year.ms)}, ${formatCount(year.plays)} plays, ${ROLE_TEXTS[year.role].name}`,
+      `${formatListening(year.ms)}, ${formatPlural(year.plays, "play")}, ${ROLE_TEXTS[year.role].name}`,
     ]),
   }),
   View: function Years({ slide }) {
@@ -90,7 +91,9 @@ export const years: SlideDefinition<"years"> = {
                 <Rise at={0.6 + (list.length - 1 - index) * 0.28}>
                   <i style={{ background: year.color }} aria-hidden />
                   <b>{year.year}</b>
-                  <span>{year.topArtist.name}</span>
+                  <span dir={directionOf(year.topArtist.name)}>
+                    {year.topArtist.name}
+                  </span>
                   <em>{ROLE_TEXTS[year.role].name}</em>
                 </Rise>
               </li>

@@ -1,5 +1,6 @@
 import clsx from "clsx";
 
+import { directionOf } from "../../../services/bidi";
 import { formatPlural } from "../../../ui";
 import { inPeriod } from "../format";
 import { Cover, Rise, useStage, Words } from "../story/kit";
@@ -9,6 +10,8 @@ import l from "./layout.module.css";
 import s from "./quiz.module.css";
 
 const SHOW = "show";
+/** Under a cover, there is no place for more letters. */
+const LONG_TITLE = 34;
 
 export const quiz: SlideDefinition<"quiz"> = {
   seconds: 4,
@@ -26,6 +29,7 @@ export const quiz: SlideDefinition<"quiz"> = {
   View: function Quiz({ slide, recap }) {
     const { answers, answer } = useStage();
     const chosen = answers.quiz;
+    const isLong = slide.options.some(({ name }) => name.length > LONG_TITLE);
     const right = slide.options.find((option) => option.id === slide.answer)!;
     return (
       <div className={l.split}>
@@ -67,7 +71,7 @@ export const quiz: SlideDefinition<"quiz"> = {
             </Rise>
           )}
         </div>
-        <div className={s.options}>
+        <div className={clsx(s.options, { [s.long!]: isLong })}>
           {slide.options.map((option, index) => (
             <Rise key={option.id} at={0.7 + index * 0.12} y={40}>
               <button
@@ -79,8 +83,10 @@ export const quiz: SlideDefinition<"quiz"> = {
                 })}
                 onClick={() => answer("quiz", option.id)}>
                 <Cover images={option.images} name={option.name} />
-                <strong>{option.name}</strong>
-                <span>{option.artist.name}</span>
+                <strong dir={directionOf(option.name)}>{option.name}</strong>
+                <span dir={directionOf(option.artist.name)}>
+                  {option.artist.name}
+                </span>
               </button>
             </Rise>
           ))}

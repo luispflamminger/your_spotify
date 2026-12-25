@@ -2,6 +2,7 @@ import { useSelector } from "react-redux";
 
 import { Listening } from "../../services/apis/api";
 import { DateFormatter } from "../../services/date";
+import { getWeekdays } from "../../services/locale";
 import { selectStatMeasurement } from "../../services/redux/modules/user/selector";
 import { formatPlays } from "../../services/timeline";
 import { HeatGrid, Section } from "../../ui";
@@ -36,28 +37,29 @@ export function Habits({ listening }: { listening: Listening }) {
   const hourSums = HOURS.map((hour) =>
     sum(WEEKDAYS.map((day) => `${day}-${hour}`)),
   );
+  const inOrder = getWeekdays().map((day) => day + 1);
   const bestDay = 1 + weekdaySums.indexOf(Math.max(...weekdaySums));
   const bestHour = hourSums.indexOf(Math.max(...hourSums));
 
   return (
     <Section
       title="When you listen"
-      description={`Most of all on ${DateFormatter.fromNumberToWeekday(bestDay)}s, and around ${DateFormatter.fromNumberToHour(bestHour)}`}>
+      description={`Most of all on ${DateFormatter.fromNumberToWeekday(bestDay)}, and around ${DateFormatter.fromNumberToTime(bestHour)}`}>
       <HeatGrid
         label="Listening per weekday and hour"
-        rowLabels={WEEKDAYS.map((day) =>
+        rowLabels={inOrder.map((day) =>
           DateFormatter.fromNumberToWeekday(day, "short"),
         )}
         columnLabels={HOURS.map((hour) =>
           hour % 6 === 0 ? DateFormatter.fromNumberToHour(hour) : undefined,
         )}
-        rows={WEEKDAYS.map((day) =>
+        rows={inOrder.map((day) =>
           HOURS.map((hour) => {
             const key = `${day}-${hour}`;
             return {
               key,
               value: value(key),
-              title: `${DateFormatter.fromNumberToWeekday(day)}, ${DateFormatter.fromNumberToHour(hour)}: ${formatPlays(cells.get(key) ?? { count: 0, duration_ms: 0 })}`,
+              title: `${DateFormatter.fromNumberToWeekday(day)}, ${DateFormatter.fromNumberToTime(hour)}: ${formatPlays(cells.get(key) ?? { count: 0, duration_ms: 0 })}`,
             };
           }),
         )}

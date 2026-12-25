@@ -113,6 +113,7 @@ export function Concerts() {
     );
   }
 
+  const country = data.place?.country;
   const everything = [...data.concerts, ...data.suggestions];
   const filters = (Object.keys(FILTERS) as Filter[]).filter(
     (name) => name === "all" || everything.some(FILTERS[name].has),
@@ -139,7 +140,9 @@ export function Concerts() {
             ))}
           </div>
         )}
-        {own.length > 0 && <Timeline concerts={own} onMark={mark} />}
+        {own.length > 0 && (
+          <Timeline concerts={own} country={country} onMark={mark} />
+        )}
         {own.length === 0 && filter === "all" && (
           <NoConcerts page={data} refetch={refetch} />
         )}
@@ -148,7 +151,7 @@ export function Concerts() {
         <Section
           title="Might interest you"
           description="Artists that you play now and then, or that are close to your favourites.">
-          <Timeline concerts={suggestions} onMark={mark} />
+          <Timeline concerts={suggestions} country={country} onMark={mark} />
         </Section>
       )}
       <div>

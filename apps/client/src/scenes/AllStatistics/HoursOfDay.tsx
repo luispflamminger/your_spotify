@@ -65,7 +65,7 @@ export function HoursOfDay({ interval }: { interval: Interval }) {
                         : "",
                     value: counts[value]!,
                     highlighted: value === hour,
-                    title: `${DateFormatter.fromNumberToHour(value)}: ${formatPlural(counts[value]!, "play")}, ${formatShare(counts[value]! / total)}`,
+                    title: `${DateFormatter.fromNumberToTime(value)}: ${formatPlural(counts[value]!, "play")}, ${formatShare(counts[value]! / total)}`,
                   }))}
                 />
                 <Range
@@ -73,7 +73,7 @@ export function HoursOfDay({ interval }: { interval: Interval }) {
                   value={hour}
                   min={0}
                   max={23}
-                  display={DateFormatter.fromNumberToHour(hour)}
+                  display={DateFormatter.fromNumberToTime(hour)}
                   onChange={setChosen}
                 />
               </div>
@@ -100,7 +100,7 @@ function BestOfHour({ interval, hour }: { interval: Interval; hour: number }) {
   return (
     <div>
       <div className={s.hourhead}>
-        <h3>Around {DateFormatter.fromNumberToHour(hour)}</h3>
+        <h3>Around {DateFormatter.fromNumberToTime(hour)}</h3>
         <Segmented
           size="sm"
           label="What to show"

@@ -31,6 +31,16 @@ h6 {
 a {
   color: inherit;
   text-underline-offset: 3px;
+  /* A name in Arabic or Hebrew must not reorder the words around it. */
+  unicode-bidi: isolate;
+}
+
+/* A shortened name must lose its end, which is on the left in Arabic and
+   Hebrew. In our lists, such names stand on the left like all others. */
+:root [dir="rtl"] {
+  text-align: left;
+  /* The letters of an Arabic word are joined, closer ones would overlap. */
+  letter-spacing: 0;
 }
 
 * {

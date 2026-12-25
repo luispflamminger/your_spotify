@@ -1,6 +1,8 @@
 // Opens every page of the built app in both colour schemes, on a computer and
 // on a phone. It fails if a page has an error in the console, a request that
-// fails, an error message, or horizontal scrolling.
+// fails, an error message, or horizontal scrolling. Then people who listen in
+// very different ways open the pages about their music on a phone, in their
+// language and time zone: no text may be cut off or contain "NaN".
 //
 //   pnpm -r --if-present build && pnpm --filter @your_spotify/e2e smoke
 //
@@ -27,7 +29,9 @@ if (await fetch(BASE).catch(() => undefined)) {
 }
 
 const failures = [];
-const ids = await seed(`${MONGO}/${DATABASE}`);
+// Few plays, right-to-left names, Asian names, no home country, long titles.
+const PERSONAS = ["newcomer", "rtl", "kpop", "traveller", "classical"];
+const ids = await seed(`${MONGO}/${DATABASE}`, PERSONAS);
 
 const OWNER_PAGES = [
   "/",
@@ -72,6 +76,21 @@ const OWNER_PAGES = [
   "/benchmarks",
   "/no-such-page",
 ];
+const PERSONA_PAGES = [
+  "/",
+  "/?gname=All",
+  "/insights",
+  "/insights/rhythm",
+  "/insights/places",
+  "/insights/genres",
+  "/insights/discovery",
+  "/insights/records",
+  "/recap",
+  "/library",
+  "/playlists",
+  "/radar",
+];
+const INSIGHT_REPORTS = ["life", "rhythm", "places", "discovery", "records"];
 const GUEST_PAGES = [
   "/login",
   "/registrations-disabled",
@@ -109,11 +128,102 @@ async function waitForServer() {
     if (answer?.ok) {
       return;
     }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 250);
-    });
+    await sleep(250);
   }
   throw new Error("The server did not start");
+}
+
+const sleep = (ms) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/** Texts that nobody can read, or that a program wrote by mistake. */
+function findBadTexts() {
+  const root = document.querySelector("[role=dialog]") ?? document.body;
+  const problems = [];
+  const [mistake] =
+    /\b(NaN|undefined|Infinity|null|Invalid Date)\b/.exec(root.innerText) ?? [];
+  if (mistake) {
+    problems.push(`shows "${mistake}"`);
+  }
+  const isCut = (node) => {
+    // On the back of a book, a line goes from top to bottom.
+    if (getComputedStyle(node.parentElement).writingMode !== "horizontal-tb") {
+      return false;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const { left, right, width, height } = range.getBoundingClientRect();
+    if (width === 0 || height === 0) {
+      return false;
+    }
+    for (let box = node.parentElement; box; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      if (
+        style.visibility === "hidden" ||
+        style.opacity === "0" ||
+        // Only for screen readers.
+        style.clipPath !== "none" ||
+        // These may be longer than their box.
+        style.textOverflow === "ellipsis" ||
+        style.webkitLineClamp !== "none" ||
+        ["auto", "scroll"].includes(style.overflowX)
+      ) {
+        return false;
+      }
+      if (style.overflowX !== "visible") {
+        const edge = box.getBoundingClientRect();
+        if (left < edge.left - 2 || right > edge.right + 2) {
+          return true;
+        }
+      }
+    }
+    // The slides of a recap have margins, except for what is only decoration.
+    const margin =
+      root === document.body || node.parentElement.closest("[aria-hidden=true]")
+        ? -2
+        : 6;
+    return left < margin || right > innerWidth - margin;
+  };
+  // The letters of an Arabic word are joined: closer together, they overlap.
+  const isSqueezed = ({ data, parentElement }) => {
+    const { letterSpacing, fontSize, clipPath } =
+      getComputedStyle(parentElement);
+    return (
+      /(?=\p{L})\p{Script=Arabic}/u.test(data) &&
+      clipPath === "none" &&
+      parseFloat(letterSpacing) < -0.025 * parseFloat(fontSize)
+    );
+  };
+  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const { currentNode: node } = texts;
+    if (node.data.trim() && isCut(node)) {
+      problems.push(`cuts off "${node.data.trim().slice(0, 40)}"`);
+    }
+    if (isSqueezed(node)) {
+      problems.push(`squeezes "${node.data.trim().slice(0, 40)}"`);
+    }
+  }
+  // The words of a large headline are boxes with a space between them.
+  const words = [...root.querySelectorAll("[class*=mask]")].map((word) => ({
+    text: word.textContent,
+    size: parseFloat(getComputedStyle(word).fontSize),
+    box: word.getBoundingClientRect(),
+  }));
+  for (const { text, size, box } of words) {
+    const isStuck = words.some(
+      (next) =>
+        Math.abs(next.box.top - box.top) < size / 2 &&
+        next.box.left > box.left &&
+        next.box.left - box.right < 0.1 * size,
+    );
+    if (isStuck) {
+      problems.push(`has no space after "${text}"`);
+    }
+  }
+  return problems;
 }
 
 /** A browser tab that writes down everything that goes wrong in it. */
@@ -151,8 +261,40 @@ async function openTab(browser, options, name) {
     },
   );
 
+  let pending = 0;
+  page.on("request", () => {
+    pending += 1;
+  });
+  for (const end of ["requestfinished", "requestfailed"]) {
+    page.on(end, () => {
+      pending -= 1;
+    });
+  }
+  /** Much faster than waiting for half a second without a request. */
+  const settle = async () => {
+    for (let quiet = 0, step = 0; quiet < 3 && step < 400; step += 1) {
+      await sleep(25);
+      const isLoading =
+        pending > 0 ||
+        (await page
+          .evaluate(() =>
+            // A long list keeps a placeholder below the visible part.
+            [
+              ...document.querySelectorAll(
+                "[aria-label=Loading], [class*=skeleton]",
+              ),
+            ].some((box) => box.getBoundingClientRect().top < innerHeight),
+          )
+          // The page went to another address.
+          .catch(() => true));
+      quiet = isLoading ? 0 : quiet + 1;
+    }
+  };
+
   const visit = async (path) => {
-    await page.goto(BASE + path, { waitUntil: "networkidle" });
+    pending = 0;
+    await page.goto(BASE + path);
+    await settle();
     await page
       .locator("h1")
       .first()
@@ -172,58 +314,7 @@ async function openTab(browser, options, name) {
       fail("shows an error message");
     }
   };
-  /** Goes through all slides of a recap. No text may touch the edges. */
-  const watchRecap = async (path) => {
-    await visit(path);
-    const seen = new Set();
-    for (;;) {
-      const slide = new URL(page.url()).searchParams.get("slide") ?? "";
-      if (seen.has(slide)) {
-        break;
-      }
-      seen.add(slide);
-      const cut = await page.evaluate(() => {
-        const hasText = (element) =>
-          [...element.childNodes].some(
-            (node) => node.nodeType === Node.TEXT_NODE && node.data.trim(),
-          );
-        /** A long line that ends with dots. */
-        const isShortened = (element) =>
-          getComputedStyle(element).textOverflow === "ellipsis" ||
-          (element.parentElement !== null &&
-            isShortened(element.parentElement));
-        const margin = 6;
-        return [...document.querySelectorAll("[role=dialog] section *")]
-          .filter(
-            (element) =>
-              hasText(element) &&
-              !element.closest("[aria-hidden=true]") &&
-              !isShortened(element),
-          )
-          .filter((element) => {
-            const { left, right, width } = element.getBoundingClientRect();
-            // Hidden text for screen readers has a width of 1 pixel.
-            return (
-              width > 1 && (left < margin || right > window.innerWidth - margin)
-            );
-          })
-          .map((element) => element.textContent.slice(0, 40));
-      });
-      if (cut.length > 0) {
-        fail(`slide "${slide}" cuts off: ${cut.join(" | ")}`);
-      }
-      await page.keyboard.press("ArrowRight");
-      // The slide before fades out.
-      await page.waitForTimeout(100);
-      await page.waitForFunction(
-        () => document.querySelectorAll("[role=dialog] section").length === 1,
-      );
-    }
-    if (seen.size < 5) {
-      fail(`${path} has only ${seen.size} slides`);
-    }
-  };
-  return { context, page, visit, watchRecap };
+  return { context, page, visit, settle, fail };
 }
 
 async function check(browser, options, name) {
@@ -232,7 +323,7 @@ async function check(browser, options, name) {
   for (const path of OWNER_PAGES) {
     await owner.visit(path);
   }
-  await owner.watchRecap("/recap/all");
+  await watchRecap(owner, "all");
   // One way through the popups: from the charts to a new playlist.
   await owner.visit("/top/songs");
   await owner.page
@@ -252,10 +343,85 @@ async function check(browser, options, name) {
   await guest.context.close();
 }
 
+async function findProblems(tab, place) {
+  const problems = await tab.page.evaluate(findBadTexts);
+  problems.forEach((problem) => tab.fail(`${place} ${problem}`));
+}
+
+/** Goes through all slides of a recap and reads them. */
+async function watchRecap(tab, period) {
+  const answer = await tab.page.request.get(`${BASE}/api/recap/${period}`);
+  const { slides } = await answer.json();
+  await tab.page.goto(`${BASE}/recap/${period}?slide=opening`);
+  await tab.settle();
+  for (const { kind } of slides) {
+    await tab.page.waitForURL((url) => url.searchParams.get("slide") === kind);
+    // The address changes first, then comes the new slide, then the old leaves.
+    await tab.page.waitForFunction(() => {
+      const [slide, ...others] = document.querySelectorAll(
+        "[role=dialog] > section",
+      );
+      if (!slide || others.length > 0 || slide.dataset.read) {
+        return false;
+      }
+      slide.dataset.read = "yes";
+      return true;
+    });
+    await findProblems(tab, kind);
+    await tab.page.keyboard.press("ArrowRight");
+  }
+}
+
+/** One of the people of apps/server/test/personas.ts, on a phone. */
+async function checkPersona(browser, { name, timezone, locale, token }, index) {
+  const get = async (path) => {
+    const response = await fetch(`${BASE}/api${path}`, {
+      headers: { cookie: `token=${token}` },
+    });
+    return response.json();
+  };
+  // The first visit starts these in the background.
+  while (
+    (
+      await Promise.all(
+        INSIGHT_REPORTS.map((report) => get(`/insights/${report}`)),
+      )
+    ).some(({ updating }) => updating)
+  ) {
+    await sleep(200);
+  }
+  const tab = await openTab(
+    browser,
+    {
+      viewport: { width: 390, height: 844 },
+      colorScheme: index % 2 ? "light" : "dark",
+      timezoneId: timezone,
+      locale,
+    },
+    name,
+  );
+  await tab.context.addCookies([{ name: "token", value: token, url: BASE }]);
+  for (const path of PERSONA_PAGES) {
+    await tab.visit(path);
+    await findProblems(tab, path);
+  }
+
+  const { years } = await get("/recap/periods");
+  await watchRecap(tab, years[0].period);
+  await tab.context.close();
+}
+
 let browser;
 try {
   await waitForServer();
   browser = await chromium.launch();
+  const personas = Promise.all(
+    ids.personas.map((persona, index) =>
+      checkPersona(browser, persona, index).catch((error) =>
+        failures.push(`${persona.name}: ${error.message}`),
+      ),
+    ),
+  );
   await Promise.all(
     ["dark", "light"].flatMap((colorScheme) =>
       [1440, 390].map((width) =>
@@ -267,6 +433,7 @@ try {
       ),
     ),
   );
+  await personas;
 } catch (error) {
   failures.push(error.message);
 } finally {

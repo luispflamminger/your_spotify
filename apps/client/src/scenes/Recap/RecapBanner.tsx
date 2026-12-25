@@ -20,11 +20,7 @@ function Banner({ year, daysLeft }: { year: RecapPeriod; daysLeft: number }) {
       />
       <div className={s.words}>
         <h2>{year.period}</h2>
-        <p>
-          {year.running
-            ? `The year that sounds like ${year.topArtist.name}, so far. ${describeDaysLeft(daysLeft)}`
-            : `The year that sounded like ${year.topArtist.name}. Your recap is ready.`}
-        </p>
+        <p>{describeYear(year, daysLeft)}</p>
         <div className={s.actions}>
           <LinkButton to={`/recap/${year.period}`} className={s.watch}>
             {year.running ? "Watch the year so far" : "Watch the recap"}
@@ -33,6 +29,20 @@ function Banner({ year, daysLeft }: { year: RecapPeriod; daysLeft: number }) {
       </div>
     </section>
   );
+}
+
+/** With fewer plays, the top artist is only chance. */
+const MIN_TOP_PLAYS = 3;
+
+function describeYear(year: RecapPeriod, daysLeft: number) {
+  const { running, topArtist, topArtistPlays } = year;
+  const end = running ? describeDaysLeft(daysLeft) : "Your recap is ready.";
+  if (topArtistPlays < MIN_TOP_PLAYS) {
+    return end;
+  }
+  return running
+    ? `The year that sounds like ${topArtist.name}, so far. ${end}`
+    : `The year that sounded like ${topArtist.name}. ${end}`;
 }
 
 const describeDaysLeft = (days: number) =>
