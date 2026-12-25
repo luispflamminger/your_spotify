@@ -32,6 +32,7 @@ interface MenuProps {
 const WIDTH = 220;
 const ITEM_HEIGHT = 44;
 const GAP = 4;
+const SCROLL_TOLERANCE = 24;
 
 /** Places the menu at the button, on the side that has space. */
 function placeAt(button: Element, itemCount: number): CSSProperties {
@@ -59,10 +60,16 @@ export function Menu({ label, actions, size = "sm" }: MenuProps) {
       return undefined;
     }
     ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
-    // The menu would stay behind while the page moves.
-    const close = () => ref.current?.hidePopover();
-    window.addEventListener("scroll", close, { passive: true });
-    return () => window.removeEventListener("scroll", close);
+    // The menu would stay behind while the page moves. The end of a scroll that
+    // began before the menu opened must not close it.
+    const from = window.scrollY;
+    const onScroll = () => {
+      if (Math.abs(window.scrollY - from) > SCROLL_TOLERANCE) {
+        ref.current?.hidePopover();
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, [open]);
 
   function onBeforeToggle(event: ToggleEvent<HTMLDivElement>) {
