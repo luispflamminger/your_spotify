@@ -1,6 +1,7 @@
 import { EventOutlined } from "@mui/icons-material";
 import { useState } from "react";
 
+import { StepProgress } from "../../components/JobProgress";
 import {
   Concert,
   ConcertsPage,
@@ -15,9 +16,11 @@ import {
   LinkButton,
   Section,
   SkeletonRows,
+  usePolling,
   useQuery,
 } from "../../ui";
 import { formatCountdown } from "./dates";
+import { NoArtists } from "./NoArtists";
 import { RadarPage } from "./RadarPage";
 import { Sources } from "./Sources";
 import { Timeline } from "./Timeline";
@@ -42,6 +45,8 @@ const FILTERS: Record<Filter, { label: string; has: (c: Concert) => boolean }> =
     hidden: { label: "Hidden", has: ({ mark }) => mark === "hidden" },
   };
 
+const POLL_MS = 5000;
+
 const withMark = (
   concerts: Concert[],
   id: string,
@@ -57,10 +62,48 @@ function describe({ concerts, place }: ConcertsPage) {
   return `${formatPlural(shown.length, "concert")} of your artists near ${place.city}. Next: ${next.reasons[0]?.artist ?? next.title}, ${formatCountdown(next.day)}.`;
 }
 
+function NoConcerts({ page, read }: { page: ConcertsPage; read: number }) {
+  const { place, sources } = page;
+  return read < sources.length ? (
+    <EmptyState
+      icon={<EventOutlined />}
+      title={`Looking for concerts near ${place.city}`}
+      action={
+        <StepProgress
+          label={`${read} of ${formatPlural(sources.length, "source")} read`}
+          value={read / sources.length}
+          detail="usually a minute or two"
+        />
+      }>
+      Radar reads the calendars of several sources and looks for your artists in
+      them. Concerts appear here by themselves. Later, it looks once a day.
+    </EmptyState>
+  ) : (
+    <EmptyState
+      icon={<EventOutlined />}
+      title={`No concerts found near ${place.city}`}
+      action={
+        <LinkButton to="/radar/settings">Change place or distance</LinkButton>
+      }>
+      Radar looks for the artists that you play most, once a day. The sources
+      below do not list all concerts.
+    </EmptyState>
+  );
+}
+
 export function Concerts() {
   const { data, error, refetch, setData } = useQuery(
     "radar-concerts",
     radarApi.concerts,
+  );
+  const read =
+    data?.sources.filter(
+      ({ checkedAt, failingSince }) => checkedAt || failingSince,
+    ).length ?? 0;
+  usePolling(
+    data !== undefined && (read < data.sources.length || data.choosingArtists),
+    refetch,
+    POLL_MS,
   );
   const [chosen, setChosen] = useState<Filter>("all");
   const showMessage = useMessage();
@@ -120,18 +163,11 @@ export function Concerts() {
           </div>
         )}
         {own.length > 0 && <Timeline concerts={own} onMark={mark} />}
-        {own.length === 0 && filter === "all" && (
-          <EmptyState
-            icon={<EventOutlined />}
-            title={`No concerts found near ${data.place.city}`}
-            action={
-              <LinkButton to="/radar/settings">
-                Change place or distance
-              </LinkButton>
-            }>
-            Radar looks for the artists that you play most, once a day. The
-            sources below do not list all concerts.
-          </EmptyState>
+        {own.length === 0 && filter === "all" && data.choosingArtists && (
+          <NoArtists choosing />
+        )}
+        {own.length === 0 && filter === "all" && !data.choosingArtists && (
+          <NoConcerts page={data} read={read} />
         )}
       </div>
       {suggestions.length > 0 && (

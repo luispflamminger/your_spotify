@@ -17,10 +17,12 @@ import {
   LinkButton,
   Section,
   SkeletonRows,
+  usePolling,
   useQuery,
 } from "../../../ui";
 import { Dock } from "../../Library/Dock";
 import { Notice, requestFailed } from "../../Library/notice";
+import { NothingLearned } from "../NothingLearned";
 import { BulkDialog } from "./BulkDialog";
 import { Proposals } from "./Proposals";
 import { SongCard } from "./SongCard";
@@ -28,6 +30,7 @@ import { SongCard } from "./SongCard";
 import s from "./Inbox.module.css";
 
 const PAGE_LENGTH = 40;
+const LEARNING_MS = 2000;
 /** Loads more when so few are left. */
 const REFILL_AT = 8;
 
@@ -75,6 +78,17 @@ export function Inbox() {
   const chosenOf = ({ track, targets }: InboxItem) =>
     choices[track.id] ?? [targets[0]!.playlistId];
   const reload = () => setVersion((previous) => previous + 1);
+
+  // The inbox is empty until the app has learned the playlists.
+  const learned = sorting.data && sorting.data.playlists.length > 0;
+  usePolling(learned === false, sorting.refetch, LEARNING_MS);
+  const hadLearned = useRef(learned);
+  useEffect(() => {
+    if (learned && hadLearned.current === false) {
+      reload();
+    }
+    hadLearned.current = learned;
+  }, [learned]);
 
   /** Takes songs out of the list at once. The server follows. */
   function takeOut(trackIds: string[]) {
@@ -236,13 +250,12 @@ export function Inbox() {
         }>
         {items.length === 0 ? (
           sorting.data.playlists.length === 0 ? (
-            <EmptyState
-              title="The app has not learned your playlists yet"
+            <NothingLearned
+              sorting={sorting.data}
               action={
                 <LinkButton to="/playlists/learning">Learn them now</LinkButton>
-              }>
-              It needs a few seconds to find out what belongs where.
-            </EmptyState>
+              }
+            />
           ) : (
             <EmptyState title="The inbox is empty">
               Like a song in Spotify, and it appears here with the playlists

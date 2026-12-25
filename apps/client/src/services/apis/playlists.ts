@@ -177,6 +177,8 @@ export interface SortingSettings {
 export interface Sorting {
   settings: SortingSettings;
   updating: boolean;
+  /** How many playlists the app can learn. */
+  learnable: number;
   playlists: LearnedPlaylist[];
 }
 

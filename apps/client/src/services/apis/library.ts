@@ -9,6 +9,16 @@ export interface LibraryStatus {
   /** The library was read completely at least once. */
   ready: boolean;
   syncing: boolean;
+  /** What the server reads at the moment. */
+  reading?: {
+    list: LibraryList;
+    done: number;
+    /** Unset until Spotify said how many there are. */
+    total?: number;
+    secondsLeft?: number;
+  };
+  /** Parts of the library that were read completely. */
+  complete: LibraryList[];
   syncedAt?: string;
   /** Parts of the library whose last read failed. */
   failed: LibraryList[];

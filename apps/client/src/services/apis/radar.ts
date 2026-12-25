@@ -1,6 +1,7 @@
 import { getApiEndpoint } from "../tools";
 import { SpotifyImage } from "../types";
 import { get, post, put } from "./api";
+import { Progress } from "./progress";
 
 export type EventMark = "interested" | "going" | "hidden";
 export type ArtistChoice = "pinned" | "muted";
@@ -70,6 +71,8 @@ export interface ConcertsPage {
   sources: ConcertSource[];
   concerts: Concert[];
   suggestions: Concert[];
+  /** The server still works out which artists to watch. */
+  choosingArtists: boolean;
 }
 
 export interface Release {
@@ -99,10 +102,11 @@ export interface Release {
 
 export interface ReleasesPage {
   releases: Release[];
-  /** Watched artists, and how many of them were checked at least once. */
-  artists: number;
-  checked: number;
+  /** The watched artists that were checked at least once. */
+  progress: Progress;
   checkedAt?: string;
+  /** The server still works out which artists to watch. */
+  choosingArtists: boolean;
   canSave: boolean;
   canAddToPlaylist: boolean;
 }
@@ -162,7 +166,10 @@ export const radarApi = {
   teaser: () =>
     get<{ concerts: Concert[]; releases: Release[] }>("/radar/teaser"),
 
-  artists: () => get<{ artists: WatchedArtist[] }>("/radar/artists"),
+  artists: () =>
+    get<{ artists: WatchedArtist[]; choosingArtists: boolean }>(
+      "/radar/artists",
+    ),
   ofArtist: (id: string) =>
     get<{ concerts: Concert[]; releases: Release[] }>(
       `/radar/artist/${encodeURIComponent(id)}`,

@@ -1,6 +1,11 @@
 import { AutoAwesome } from "@mui/icons-material";
 import { Link } from "react-router-dom";
 
+import {
+  GenresState,
+  JobProgress,
+  useGenresProgress,
+} from "../../../components/JobProgress";
 import { playlistsApi, SmartPlaylist } from "../../../services/apis/playlists";
 import {
   EmptyState,
@@ -48,6 +53,7 @@ function LoadingGrid() {
 export function Overview() {
   const playlists = useQuery("smart-playlists", playlistsApi.list);
   const genres = useQuery("playlists-genres", playlistsApi.genres);
+  const progress = useGenresProgress(genres.refetch);
 
   return (
     <>
@@ -91,26 +97,34 @@ export function Overview() {
         description="Each one can become a playlist that grows with every new like. Open one to see and change its songs first.">
         {genres.data ? (
           genres.data.suggestions.length > 0 ? (
-            <div className={s.grid}>
-              {genres.data.suggestions.map(
-                ({ name, definition, total, images }) => (
-                  <Link
-                    key={name}
-                    className={s.tile}
-                    to="/playlists/rules"
-                    state={{ name, definition } satisfies RuleBuilderState}>
-                    <Collage images={images} name={name} />
-                    <strong>{name}</strong>
-                    <span>{formatPlural(total, "song")}</span>
-                  </Link>
-                ),
+            <>
+              {progress && (
+                <JobProgress progress={progress} unit="artists looked up" />
               )}
-            </div>
+              <div className={s.grid}>
+                {genres.data.suggestions.map(
+                  ({ name, definition, total, images }) => (
+                    <Link
+                      key={name}
+                      className={s.tile}
+                      to="/playlists/rules"
+                      state={{ name, definition } satisfies RuleBuilderState}>
+                      <Collage images={images} name={name} />
+                      <strong>{name}</strong>
+                      <span>{formatPlural(total, "song")}</span>
+                    </Link>
+                  ),
+                )}
+              </div>
+            </>
           ) : (
-            <EmptyState title="The genres are still being collected">
-              The app looks up your artists in public music databases, a few
-              hundred every hour. Your most-played artists come first.
-            </EmptyState>
+            <GenresState progress={progress}>
+              {() => (
+                <EmptyState title="No genre has enough songs yet">
+                  A genre appears here when you have liked about 15 songs of it.
+                </EmptyState>
+              )}
+            </GenresState>
           )
         ) : genres.error ? (
           <ErrorState what="your genres" onRetry={genres.refetch} />

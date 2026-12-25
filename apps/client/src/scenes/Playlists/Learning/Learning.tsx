@@ -1,5 +1,5 @@
 import { Refresh } from "@mui/icons-material";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
   LearnedPlaylist,
@@ -8,7 +8,6 @@ import {
 } from "../../../services/apis/playlists";
 import {
   Button,
-  EmptyState,
   ErrorState,
   formatPlural,
   formatRelative,
@@ -16,8 +15,10 @@ import {
   Range,
   Section,
   SkeletonRows,
+  usePolling,
   useQuery,
 } from "../../../ui";
+import { NothingLearned } from "../NothingLearned";
 import { PlaylistCard } from "./PlaylistCard";
 
 import s from "./Learning.module.css";
@@ -56,13 +57,12 @@ export function Learning() {
   const [failed, setFailed] = useState(false);
   const updating = data?.updating ?? false;
 
-  useEffect(() => {
-    if (!updating) {
-      return undefined;
-    }
-    const timer = setInterval(() => void refetch(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [updating, refetch]);
+  usePolling(
+    // The server learns new playlists by itself after the first sync.
+    updating || data?.playlists.length === 0,
+    refetch,
+    POLL_MS,
+  );
 
   async function run(action: () => Promise<unknown>) {
     setFailed(false);
@@ -92,13 +92,7 @@ export function Learning() {
     </Button>
   );
   if (playlists.length === 0) {
-    return (
-      <EmptyState title="Nothing learned yet" action={learnButton}>
-        The app looks at the playlists that you made yourself: their artists,
-        genres and years, and what you play together. Nothing changes in
-        Spotify.
-      </EmptyState>
-    );
+    return <NothingLearned sorting={data} action={learnButton} />;
   }
   const setMode = (playlist: LearnedPlaylist, mode: LearnedPlaylist["mode"]) =>
     run(async () => {

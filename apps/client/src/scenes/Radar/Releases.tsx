@@ -1,6 +1,7 @@
 import { AlbumOutlined, DoneAll } from "@mui/icons-material";
 import { useState } from "react";
 
+import { JobProgress } from "../../components/JobProgress";
 import { radarApi, Release, ReleasesPage } from "../../services/apis/radar";
 import {
   Button,
@@ -12,9 +13,11 @@ import {
   Section,
   Segmented,
   Skeleton,
+  usePolling,
   useQuery,
 } from "../../ui";
 import { groupByWeek } from "./dates";
+import { NoArtists } from "./NoArtists";
 import { RadarPage } from "./RadarPage";
 import { ReleaseCover } from "./ReleaseCover";
 import { ReleaseDialog } from "./ReleaseDialog";
@@ -33,13 +36,12 @@ const FILTERS = {
 } satisfies Record<string, { label: string; has: (r: Release) => boolean }>;
 type Filter = keyof typeof FILTERS;
 
-function describe({ artists, checked, checkedAt }: ReleasesPage) {
-  if (artists === 0) {
-    return "New music by the artists that you play most.";
-  }
-  return checked < artists
-    ? `${checked} of ${formatPlural(artists, "artist")} checked so far. The most important ones come first.`
-    : `New music by ${formatPlural(artists, "artist")}${checkedAt ? `, checked ${formatRelative(checkedAt)}` : ""}.`;
+const POLL_MS = 10_000;
+
+function describe({ progress: { done, total }, checkedAt }: ReleasesPage) {
+  return done === 0 || done < total
+    ? "New music by the artists that you play most."
+    : `New music by ${formatPlural(total, "artist")}${checkedAt ? `, checked ${formatRelative(checkedAt)}` : ""}.`;
 }
 
 export function Releases() {
@@ -51,6 +53,10 @@ export function Releases() {
     `radar-releases-${days}`,
     () => radarApi.releases(Number(days)),
   );
+  const checking =
+    data !== undefined && data.progress.done < data.progress.total;
+  const nobody = data?.progress.total === 0;
+  usePolling(checking || nobody, refetch, POLL_MS);
 
   const change = (ids: string[], changes: Partial<Release>) =>
     setData((page) => ({
@@ -93,6 +99,30 @@ export function Releases() {
     );
   }
 
+  if (nobody) {
+    return (
+      <RadarPage description={describe(data)}>
+        <NoArtists choosing={data.choosingArtists} />
+      </RadarPage>
+    );
+  }
+  if (checking && data.releases.length === 0) {
+    return (
+      <RadarPage description={describe(data)}>
+        <EmptyState
+          icon={<AlbumOutlined />}
+          title="Looking for new releases"
+          action={
+            <JobProgress progress={data.progress} unit="artists checked" />
+          }>
+          Radar asks Deezer for the releases of each artist, your favourites
+          first. What it finds appears here by itself. Later, it looks once a
+          day.
+        </EmptyState>
+      </RadarPage>
+    );
+  }
+
   const shown = data.releases.filter(FILTERS[filter].has);
   const unseen = data.releases.filter(({ seen }) => !seen);
   const opened = data.releases.find(({ id }) => id === openId);
@@ -112,7 +142,8 @@ export function Releases() {
           ]}
         />
       }>
-      <div className={s.lists} aria-busy={loading}>
+      <div className={s.lists} aria-busy={loading && !checking}>
+        <JobProgress progress={data.progress} unit="artists checked" />
         <div className={s.filters}>
           {(Object.keys(FILTERS) as Filter[]).map((name) => (
             <Chip
