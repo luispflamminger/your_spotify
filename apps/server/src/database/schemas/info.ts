@@ -69,6 +69,9 @@ export const InfosSchema = new Schema<Infos>(
   { toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
 
+// All plays of a user in a time range.
+InfosSchema.index({ owner: 1, played_at: 1 });
+
 InfosSchema.virtual("track", {
   ref: "Track",
   localField: "id",

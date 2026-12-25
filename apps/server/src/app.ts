@@ -15,6 +15,7 @@ import { router as importRouter } from "./routes/importer";
 import { router as jobsRouter } from "./routes/jobs";
 import { router as metricsRouter } from "./routes/metrics";
 import { router as oauthRouter } from "./routes/oauth";
+import { router as recapRouter } from "./routes/recap";
 import { router as searchRouter } from "./routes/search";
 import { router as spotifyRouter } from "./routes/spotify";
 import { router as trackRouter } from "./routes/track";
@@ -103,6 +104,7 @@ app.use("/track", trackRouter);
 app.use("/search", searchRouter);
 app.use("/activity", activityRouter);
 app.use("/jobs", jobsRouter);
+app.use("/recap", recapRouter);
 app.use("/", importRouter);
 app.use("/", metricsRouter);
 
