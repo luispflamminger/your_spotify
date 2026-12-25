@@ -11,7 +11,7 @@ function comparable(text: string) {
 }
 
 /** Removes additions such as "(feat. X)", "[Remix]" or "- Remastered 2011". */
-function mainTitle(title: string) {
+export function mainTitle(title: string) {
   return (
     title
       .replace(/\s*[([].*$/, "")
@@ -29,33 +29,34 @@ export function isSameTitle(a: string, b: string) {
   return comparable(mainTitle(a)) === comparable(mainTitle(b));
 }
 
-// Words that German song titles often have and English ones do not.
-const GERMAN_WORDS = new Set(
+// Common words of English titles that other languages rarely have.
+const ENGLISH_WORDS = new Set(
   (
-    "ich du er wir ihr nicht nichts und oder der das den dem des ein eine " +
-    "einen einer ist bin bist sind mein meine meinen dein deine deinen kein " +
-    "keine auf für fur mit ohne zu zum zur im vom von aus bei nach wie wenn " +
-    "wer wo nur noch immer nie alles mehr schon jetzt heute morgen nacht " +
-    "liebe leben welt zeit geld herz mir mich dir dich uns es auch weil " +
-    "bis hab habe hast hat kann kannst will willst geht komm mann frau " +
-    "junge jungs mädchen straße strasse sterne himmel wieder bleib gut"
+    "the you your my of and is are it i'm don't can't won't what when where " +
+    "why how with for from this that these love heart night girl world " +
+    "never always down out away back like feel know want need take make " +
+    "gonna wanna without through about everything nothing something"
   ).split(" "),
 );
 
-function isGermanTitle(title: string) {
-  const text = title.toLowerCase();
-  return (
-    /[äöüß]/.test(text) ||
-    text.split(/[^\p{L}]+/u).some((word) => GERMAN_WORDS.has(word))
-  );
-}
+const MIN_ENGLISH_TITLES = 3;
+const MIN_ENGLISH_SHARE = 0.3;
 
 /**
- * The share of titles that are clearly German. One-word titles often do not
- * show their language, so 0.25 is already a lot.
+ * Whether an artist sings in English, from the titles. Many titles have only
+ * one word, which often does not show the language, so a third of them is
+ * already a lot. Too few titles say nothing.
  */
-export function germanTitleShare(titles: string[]) {
-  return titles.length === 0
-    ? 0
-    : titles.filter(isGermanTitle).length / titles.length;
+export function hasEnglishTitles(titles: string[]) {
+  const english = titles.filter((title) =>
+    mainTitle(title)
+      .toLowerCase()
+      .replace(/’/g, "'")
+      .split(/[^\p{L}']+/u)
+      .some((word) => ENGLISH_WORDS.has(word)),
+  ).length;
+  return (
+    english >= MIN_ENGLISH_TITLES &&
+    english / titles.length >= MIN_ENGLISH_SHARE
+  );
 }
