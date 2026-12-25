@@ -1,44 +1,99 @@
 .root {
-  height: 100vh;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: grid;
   align-items: center;
-  justify-content: center;
+  min-height: 100dvh;
   padding: var(--page-padding);
+  overflow: hidden;
 }
 
-.title {
-  margin-bottom: 12px;
-  text-align: center;
+.content {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: 620px;
 }
 
-.welcome {
-  margin-bottom: 16px;
-  text-align: center;
+.content h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-hero);
+  font-weight: 750;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.content p {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-lg);
+}
+
+.content .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 700;
 }
 
 .link {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  min-height: 52px;
+  margin-top: var(--space-3);
+  padding: 0 var(--space-6);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
   text-decoration: none;
-  background-color: #1bd760;
-  color: white;
-  height: 40px;
-  border-radius: 20px;
-  padding: 0px 58px;
-  font-weight: bold;
-  margin-top: 12px;
+  transition: transform var(--fast) var(--ease-out);
 }
 
-.rememberMe {
-  margin-top: 8px;
-  cursor: pointer;
+.link:hover {
+  transform: translateY(-2px);
+}
+
+.bars {
+  position: absolute;
+  inset: auto 0 0;
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-end;
+  gap: 1.2%;
+  height: 58%;
+  opacity: 0.2;
+  mask-image: linear-gradient(to right, transparent 10%, black 75%);
 }
 
-.check {
-  padding: 0px !important;
+.bars span {
+  flex: 1;
+  border-radius: 8px 8px 0 0;
+  background: var(--accent);
+  transform-origin: bottom;
+  animation:
+    rise 900ms var(--ease-out) backwards,
+    sway 5s ease-in-out infinite alternate;
+}
+
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes sway {
+  to {
+    transform: scaleY(0.72);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bars span {
+    animation: none;
+  }
 }

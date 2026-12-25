@@ -11,6 +11,10 @@
     "test:watch": "vitest",
     "test:db": "docker run --rm -d --name ys-mongo -p 127.0.0.1:27117:27017 mongo:8",
     "fake-spotify": "node --no-warnings test/fakeSpotify.ts",
+    "dev:build-scripts": "rsbuild build -c scripts/dev/rsbuild.config.ts",
+    "dev:database": "pnpm dev:build-scripts && node --env-file=scripts/dev/dev.env build-dev/createDatabase.js",
+    "dev:images": "pnpm dev:build-scripts && node --env-file=scripts/dev/dev.env build-dev/addImages.js",
+    "dev:benchmark-import": "pnpm dev:build-scripts && node --env-file=scripts/dev/dev.env build-dev/benchmarkImport.js",
     "migrate": "node ./build/index.js --migrate",
     "lint": "oxlint -c ../dev/.oxlintrc.json . && oxfmt -c ../dev/.oxfmtrc.json --check .",
     "lint:fix": "oxlint -c ../dev/.oxlintrc.json --fix . && oxfmt -c ../dev/.oxfmtrc.json ."

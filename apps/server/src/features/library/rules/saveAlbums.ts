@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { isLocalId } from "../../../spotify/localIds";
 import { uniqBy } from "../../../tools/misc";
 import { albumKey, getAlbumCoverage } from "../albumCoverage";
-import { isLocalId } from "../changes";
 import { joinNames } from "../text";
 import { defineRule } from "./types";
 

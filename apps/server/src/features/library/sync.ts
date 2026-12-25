@@ -12,6 +12,10 @@ import {
   LibraryListState,
 } from "../../database/schemas/library";
 import { SpotifyTrack } from "../../database/schemas/track";
+import {
+  isCatalogTrack,
+  upsertArtistsFromSpotify,
+} from "../../spotify/catalog";
 import { HttpError } from "../../tools/apis/queueHttpClient";
 import {
   SavedAlbum,
@@ -21,7 +25,7 @@ import {
 } from "../../tools/apis/spotifyApi";
 import { logger } from "../../tools/logger";
 import { chunk } from "../../tools/misc";
-import { storeArtists, storeCatalog } from "./catalog";
+import { storeCatalog } from "./catalog";
 import { announceNewLikedTracks } from "./events";
 import { isPermissionError } from "./permissions";
 import { getLibraryState, whileSyncing } from "./status";
@@ -192,11 +196,10 @@ async function syncSortedList<T>(
   return { added, removed };
 }
 
-/** Local files and episodes are not in the catalogue. */
-const isCatalogTrack = (
+/** Spotify gives null for a song that is no longer available. */
+const isStorable = (
   track: SpotifyTrack | null | undefined,
-): track is SpotifyTrack =>
-  Boolean(track?.id) && track!.type === "track" && !track!.is_local;
+): track is SpotifyTrack => Boolean(track && isCatalogTrack(track));
 
 const syncTracks = (sync: ListSync) =>
   syncSortedList<SavedTrack>(
@@ -204,13 +207,10 @@ const syncTracks = (sync: ListSync) =>
     "track",
     sync.api.savedTracksPages(REQUEST_CONFIG),
     ({ track, added_at }) =>
-      isCatalogTrack(track)
+      isStorable(track)
         ? { id: track.id, addedAt: new Date(added_at) }
         : undefined,
-    (entries) =>
-      storeCatalog(sync.userId, {
-        tracks: entries.map((entry) => entry.track),
-      }),
+    (entries) => storeCatalog({ tracks: entries.map((entry) => entry.track) }),
   );
 
 const syncAlbums = (sync: ListSync) =>
@@ -221,7 +221,7 @@ const syncAlbums = (sync: ListSync) =>
     ({ album, added_at }) =>
       album?.id ? { id: album.id, addedAt: new Date(added_at) } : undefined,
     (entries) =>
-      storeCatalog(sync.userId, {
+      storeCatalog({
         albums: entries.map((entry) => entry.album),
         tracks: entries.flatMap(({ album: { tracks, ...album } }) =>
           (tracks?.items ?? []).map((track) => ({
@@ -234,7 +234,7 @@ const syncAlbums = (sync: ListSync) =>
 
 async function syncArtists(sync: ListSync) {
   const artists = await sync.api.followedArtists(REQUEST_CONFIG);
-  await storeArtists(artists);
+  await upsertArtistsFromSpotify(artists);
   const items = artists.map(({ id }) => ({ id }));
   const added = await storeItems(sync, "artist", items);
   const foundIds = new Set(items.map((item) => item.id));
@@ -304,7 +304,7 @@ async function markRemovedPlaylists(
 }
 
 /** Reads the tracks of the user's playlists that changed since the last read. */
-async function syncPlaylistItems({ userId, owner, api }: ListSync) {
+async function syncPlaylistItems({ owner, api }: ListSync) {
   const changed = await LibraryPlaylistModel.find(
     {
       owner,
@@ -329,10 +329,10 @@ async function syncPlaylistItems({ userId, owner, api }: ListSync) {
       throw e;
     }
     const items = entries.flatMap(({ item, added_at }) =>
-      isCatalogTrack(item) ? [{ item, added_at }] : [],
+      isStorable(item) ? [{ item, added_at }] : [],
     );
     for (const part of chunk(items, 200)) {
-      await storeCatalog(userId, { tracks: part.map((entry) => entry.item) });
+      await storeCatalog({ tracks: part.map((entry) => entry.item) });
     }
     await LibraryPlaylistModel.updateOne(
       { owner, id },

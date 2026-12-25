@@ -1,11 +1,13 @@
 import { Artist } from "../../database/schemas/artist";
+import { SpotifyImage } from "../../database/schemas/types";
 import { logger } from "../logger";
 import { wait } from "../misc";
 
 // Spotify's oEmbed endpoint is for embedding players in web pages. It needs
 // no access token and does not use the Web API quota. For an artist it gives
 // the name and one picture, which is all that Spotify's Web API still gives
-// for an artist in development mode, apart from more picture sizes.
+// for an artist in development mode, apart from more picture sizes. For a
+// track it gives the cover of the album.
 const OEMBED_URL = "https://open.spotify.com/oembed";
 
 // Spotify publishes no limit for the oEmbed endpoint: stay slow.
@@ -56,13 +58,60 @@ function artistFromOEmbed(id: string, data: OEmbedResponse): Artist {
   };
 }
 
+// The beginning of the image ID says the size of a cover.
+const COVER_ID = /\/ab67616d[0-9a-f]{8}([0-9a-f]{24})$/;
+const COVER_SIZES = [
+  { prefix: "ab67616d0000b273", size: 640 },
+  { prefix: "ab67616d00001e02", size: 300 },
+  { prefix: "ab67616d00004851", size: 64 },
+];
+
+/** Returns the cover in all sizes that albums of the Web API have. */
+function coverFromOEmbed(data: OEmbedResponse): SpotifyImage[] {
+  if (!data.thumbnail_url) {
+    return [];
+  }
+  const image = COVER_ID.exec(data.thumbnail_url)?.[1];
+  if (!image) {
+    return [
+      {
+        url: data.thumbnail_url,
+        width: data.thumbnail_width ?? 0,
+        height: data.thumbnail_height ?? 0,
+      },
+    ];
+  }
+  return COVER_SIZES.map(({ prefix, size }) => ({
+    url: `https://i.scdn.co/image/${prefix}${image}`,
+    width: size,
+    height: size,
+  }));
+}
+
 /**
  * Gets an artist from Spotify's oEmbed endpoint. Returns undefined if
  * Spotify does not know the artist. Throws if the request fails.
  */
 export async function getArtistFromOEmbed(id: string) {
+  const data = await requestOEmbed("artist", id);
+  if (data && !data.title) {
+    throw new Error(`oEmbed gave no name for artist ${id}`);
+  }
+  return data && artistFromOEmbed(id, data);
+}
+
+/** Like getArtistFromOEmbed, for the album cover of a track. */
+export async function getTrackCoverFromOEmbed(trackId: string) {
+  const data = await requestOEmbed("track", trackId);
+  return data && coverFromOEmbed(data);
+}
+
+async function requestOEmbed(
+  type: "artist" | "track",
+  id: string,
+): Promise<OEmbedResponse | undefined> {
   const url = new URL(OEMBED_URL);
-  url.searchParams.set("url", `https://open.spotify.com/artist/${id}`);
+  url.searchParams.set("url", `https://open.spotify.com/${type}/${id}`);
 
   for (let attempt = 1; ; attempt += 1) {
     await waitForRequestSlot();
@@ -74,17 +123,13 @@ export async function getArtistFromOEmbed(id: string) {
       return undefined;
     }
     if (response.ok) {
-      const data = (await response.json()) as OEmbedResponse;
-      if (!data.title) {
-        throw new Error(`oEmbed gave no name for artist ${id}`);
-      }
-      return artistFromOEmbed(id, data);
+      return (await response.json()) as OEmbedResponse;
     }
     await response.body?.cancel();
     const retryable = response.status === 429 || response.status >= 500;
     if (!retryable || attempt >= MAX_ATTEMPTS) {
       throw new Error(
-        `oEmbed request for artist ${id} failed with HTTP ${response.status}`,
+        `oEmbed request for ${type} ${id} failed with HTTP ${response.status}`,
       );
     }
     const retryAfterSeconds = Number(response.headers.get("retry-after"));
@@ -99,7 +144,7 @@ export async function getArtistFromOEmbed(id: string) {
     // Delay all oEmbed requests, not only this one.
     nextRequestAt = Math.max(nextRequestAt, Date.now() + retryAfterMs);
     logger.warn(
-      `oEmbed request for artist ${id} failed with HTTP ${response.status}, retrying in ${Math.ceil(retryAfterMs / 1000)}s`,
+      `oEmbed request for ${type} ${id} failed with HTTP ${response.status}, retrying in ${Math.ceil(retryAfterMs / 1000)}s`,
     );
   }
 }

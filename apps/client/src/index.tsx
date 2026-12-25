@@ -4,6 +4,9 @@ import { Provider } from "react-redux";
 import App from "./App";
 import store from "./services/redux";
 
+import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/geist";
+
 import "./index.css";
 
 const element = document.getElementById("root");

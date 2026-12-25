@@ -6,6 +6,7 @@ import {
   LibraryDismissalModel,
   LibraryItemModel,
 } from "../../database/Models";
+import { isLocalId } from "../../spotify/localIds";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { addActivity } from "../activity";
 import { defineFeatureSettings } from "../settings";
@@ -13,7 +14,6 @@ import {
   ChangeResult,
   changeLibrary,
   dismissSuggestions,
-  isLocalId,
   LibraryEntry,
 } from "./changes";
 import { getRule, RULE_IDS, RuleId } from "./rules";

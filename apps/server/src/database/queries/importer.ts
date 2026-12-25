@@ -36,12 +36,16 @@ export const setImporterStateMetadata = <T extends ImporterState["metadata"]>(
 export const setImporterStateCurrent = (id: string, current: number) =>
   ImporterStateModel.findByIdAndUpdate(id, { current });
 
-/** Sets the play order and the position in that order together. */
-export const setImporterStatePlayOrder = (
+/** Marks the import as a bulk import that is at `current` of `total`. */
+export const setImporterStateBulk = (
   id: string,
-  playOrder: "newest-first",
   current: number,
-) => ImporterStateModel.findByIdAndUpdate(id, { playOrder, current });
+  total: number,
+) =>
+  ImporterStateModel.findByIdAndUpdate(id, {
+    $set: { method: "bulk", current, total },
+    $unset: { playOrder: 1 },
+  });
 
 export const getUserImporterState = async (userId: string) =>
   ImporterStateModel.find({ user: userId }).sort({ createdAt: -1 });

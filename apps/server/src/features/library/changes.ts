@@ -7,6 +7,7 @@ import {
   LibraryStateModel,
 } from "../../database/Models";
 import { LIBRARY_KINDS, LibraryKind } from "../../database/schemas/library";
+import { isLocalId } from "../../spotify/localIds";
 import {
   HttpError,
   NetworkError,
@@ -54,9 +55,6 @@ const MAX_NAMES_IN_DETAIL = 5;
 
 const uriOf = ({ kind, id }: Pick<LibraryEntry, "kind" | "id">) =>
   `spotify:${kind}:${id}`;
-
-/** Local IDs, see docs/ARCHITECTURE.md. Spotify does not know them. */
-export const isLocalId = (id: string) => id.startsWith("local-");
 
 const pendingChanges = new Map<string, Promise<unknown>>();
 

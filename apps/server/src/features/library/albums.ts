@@ -1,11 +1,7 @@
+import { isLocalId } from "../../spotify/localIds";
 import { uniqBy } from "../../tools/misc";
 import { albumKey, getAlbumCoverage } from "./albumCoverage";
-import {
-  changeLibrary,
-  ChangeResult,
-  dismissSuggestions,
-  isLocalId,
-} from "./changes";
+import { changeLibrary, ChangeResult, dismissSuggestions } from "./changes";
 import { AlbumInfo, getAlbumInfos, LikedTrack } from "./queries";
 import { plural } from "./text";
 import { createLibraryView, LibraryView } from "./view";
