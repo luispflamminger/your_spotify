@@ -78,7 +78,8 @@ export function EntityRow({
       )}
       {leading}
       {rank !== undefined && (
-        <span className={s.rank}>
+        <span
+          className={clsx(s.rank, { [s.withchange!]: change !== undefined })}>
           {rank}
           {change !== undefined && <Change value={change} />}
         </span>
@@ -110,6 +111,8 @@ export function EntityRow({
   );
 }
 
+const MAX_CHANGE = 99;
+
 function Change({ value }: { value: number | "new" }) {
   if (value === "new") {
     return <small className={s.new}>New</small>;
@@ -122,6 +125,8 @@ function Change({ value }: { value: number | "new" }) {
     );
   }
   const places = Math.abs(value);
+  // The exact number says nothing in the far end of a long ranking.
+  const short = places > MAX_CHANGE ? `${MAX_CHANGE}+` : places;
   const text = `${places} ${places === 1 ? "place" : "places"} ${value > 0 ? "up" : "down"}`;
   return (
     <small
@@ -129,7 +134,7 @@ function Change({ value }: { value: number | "new" }) {
       title={`${text} since the period before`}
       aria-label={text}>
       {value > 0 ? "▲" : "▼"}
-      {places}
+      {short}
     </small>
   );
 }

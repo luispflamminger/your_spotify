@@ -102,14 +102,17 @@ export interface StackColumn {
 }
 
 interface StackedBarsProps {
-  /** Up to eight names. The rest up to 100% is "Others". */
+  /** Up to eight names. */
   series: string[];
   data: StackColumn[];
   height?: number;
   label: string;
 }
 
-/** Shares of a whole for each column, for example artists per month. */
+/**
+ * Shares of a whole for each column, for example artists per month. The rest of
+ * the whole is not drawn, because it can be much larger than all shares.
+ */
 export function StackedBars({
   series,
   data,
@@ -119,6 +122,9 @@ export function StackedBars({
   const { active, handlers } = useActiveColumn(data.length);
   const current = active === undefined ? undefined : data[active];
   const color = (index: number) => `var(--series-${index + 1})`;
+  const sumOf = (column: StackColumn) =>
+    column.shares.reduce((sum, share) => sum + share, 0);
+  const max = Math.max(...data.map(sumOf), Number.MIN_VALUE);
   const percent = (share: number) => `${Math.round(share * 100)}%`;
   const describe = (column: StackColumn) =>
     series
@@ -135,39 +141,34 @@ export function StackedBars({
             {name}
           </li>
         ))}
-        <li>
-          <i className={s.others} />
-          Others
-        </li>
       </ul>
       <div className={s.plot} style={{ height }} {...handlers}>
+        <span className={s.max}>{percent(max)}</span>
         {data.map((column, columnIndex) => (
           <div
             key={column.key}
             className={clsx(s.stack, {
               [s.dimmed!]: active !== undefined && active !== columnIndex,
             })}>
-            {column.shares.some((share) => share > 0) && (
-              <>
-                <span className={s.others} style={{ flexGrow: 1 }} />
-                {column.shares
-                  .map((share, index) => (
-                    <span
-                      key={index}
-                      style={{
-                        height: `${share * 100}%`,
-                        background: color(index),
-                      }}
-                    />
-                  ))
-                  .reverse()}
-              </>
-            )}
+            {column.shares
+              .map((share, index) => (
+                <span
+                  key={index}
+                  style={{
+                    height: `${(share / max) * 100}%`,
+                    background: color(index),
+                  }}
+                />
+              ))
+              // The first series is at the bottom.
+              .reverse()}
           </div>
         ))}
         {current && (
           <Tip left={(active! + 0.5) / data.length}>
-            <strong>{current.title}</strong>
+            <strong>
+              {current.title}: {percent(sumOf(current))}
+            </strong>
             {describe(current).map(({ name, index, share }) => (
               <span key={name} className={s.tiprow}>
                 <i style={{ background: color(index) }} />
@@ -175,7 +176,6 @@ export function StackedBars({
                 <span>{percent(share)}</span>
               </span>
             ))}
-            {describe(current).length === 0 && " · nothing played"}
           </Tip>
         )}
       </div>

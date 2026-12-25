@@ -24,7 +24,7 @@
   z-index: -1;
   inset: 1px 0;
   border-radius: inherit;
-  background: var(--accent-soft);
+  background: linear-gradient(90deg, transparent, var(--accent-soft));
   transform-origin: left;
 }
 
@@ -98,6 +98,10 @@
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+.withchange {
+  min-width: 2.6em;
 }
 
 .rank small {
@@ -182,4 +186,16 @@
 .detail a:hover {
   color: var(--ink);
   text-decoration: underline;
+}
+
+/* On a phone, the name needs the room more than the gaps do. */
+@media (max-width: 599px) {
+  .root {
+    gap: var(--space-2);
+    padding-inline: var(--space-2) 0;
+  }
+
+  .trailing {
+    gap: 0;
+  }
 }

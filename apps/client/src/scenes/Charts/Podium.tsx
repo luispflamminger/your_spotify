@@ -7,7 +7,7 @@ import { Metric } from "../../services/apis/api";
 import { useIsGuest } from "../../services/hooks/hooks";
 import { playTrack } from "../../services/redux/modules/user/thunk";
 import { useAppDispatch } from "../../services/redux/tools";
-import { Artwork, Button, Reveal } from "../../ui";
+import { Artwork, Button, formatPlural, Reveal } from "../../ui";
 import { ChartEntry, ItemDetail, Values } from "./ChartRow";
 import { ChartKind, PAGES } from "./items";
 
@@ -27,9 +27,11 @@ function changeText(change: ChartEntry["change"]) {
   if (change === "new") {
     return "New since the period before";
   }
-  return change === 0
-    ? "Same place as before"
-    : `${Math.abs(change)} ${Math.abs(change) === 1 ? "place" : "places"} ${change > 0 ? "up" : "down"}`;
+  if (change === 0) {
+    return "Same place as before";
+  }
+  const places = Math.abs(change);
+  return `${places > 99 ? "More than 99 places" : formatPlural(places, "place")} ${change > 0 ? "up" : "down"}`;
 }
 
 /** The first three, the winner largest. */

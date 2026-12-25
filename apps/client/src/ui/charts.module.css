@@ -53,18 +53,15 @@
   flex: 1;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 1px;
   min-width: 0;
   height: 100%;
   transition: opacity var(--fast);
 }
 
-.stack > :first-child {
-  border-radius: 4px 4px 0 0;
-}
-
-.others {
-  background: var(--surface-active);
+.stack > span {
+  flex: none;
+  border-top: 1px solid var(--bg);
+  border-radius: 3px 3px 0 0;
 }
 
 .legend {
@@ -130,6 +127,8 @@
 .min {
   position: absolute;
   left: 0;
+  z-index: 1;
+  padding-right: 4px;
   color: var(--ink-3);
   font-size: var(--text-xs);
 }

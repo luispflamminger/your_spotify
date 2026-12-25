@@ -87,7 +87,7 @@ export function ListeningFacts({
             <Stat
               label="Best month"
               value={DateFormatter.toMonthStringYear(best.date)}
-              detail={`${formatShare(best.share)} of all your listening`}
+              detail={`${formatShare(best.share)} of the total`}
             />
           )}
           <Stat

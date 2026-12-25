@@ -28,6 +28,11 @@ h6 {
   margin: 0;
 }
 
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
 * {
   box-sizing: border-box;
 }

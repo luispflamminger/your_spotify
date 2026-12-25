@@ -38,7 +38,7 @@ import { Podium } from "./Podium";
 
 import s from "./index.module.css";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 30;
 const PODIUM_SIZE = 3;
 
 const TABS = [
