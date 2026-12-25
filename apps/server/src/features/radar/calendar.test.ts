@@ -2,11 +2,14 @@ import { expect, test } from "vitest";
 
 import { createTestUser } from "../../../test/helpers";
 import { concert, createSource, watch } from "../../../test/radar";
+import { RadarEventModel } from "../../database/Models";
+import { RadarEvent } from "../../database/schemas/radar";
 import {
   foldLine,
   getCalendarFeed,
   getCalendarUrl,
   renewCalendarToken,
+  toCalendar,
 } from "./calendar";
 import { getConcertsPage, markEvent } from "./concerts";
 import { readConcertSources } from "./concertSync";
@@ -78,4 +81,27 @@ test("a new address replaces the old one", async () => {
   expect(next).not.toBe(old);
   expect(await getCalendarFeed(old)).toBeUndefined();
   expect(await getCalendarFeed(next)).toContain("BEGIN:VCALENDAR");
+});
+
+test("one event with wrong data does not break the calendar", async () => {
+  // Sources are read only for the places of users.
+  await createTestUser();
+  await readConcertSources(
+    [
+      createSource(() => [
+        concert("Good", "2027-07-12"),
+        concert("Unknown Zone", "2027-07-13", { timeZone: "Mars/Base" }),
+        concert("Wrong Time", "2027-07-14", { time: "99:99" }),
+      ]),
+    ],
+    NOW,
+  );
+  const events = await RadarEventModel.find().lean<RadarEvent[]>();
+  const text = toCalendar(events.map((event) => ({ event, mark: "going" })));
+  expect(text.match(/SUMMARY:.*(?=\r)/g)).toEqual([
+    "SUMMARY:Good",
+    "SUMMARY:Unknown Zone",
+  ]);
+  // The local time, without a zone.
+  expect(text).toContain("DTSTART:20270713T200000\r\n");
 });

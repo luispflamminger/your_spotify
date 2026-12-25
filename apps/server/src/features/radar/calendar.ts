@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { RadarProfileModel } from "../../database/Models";
 import { RadarEvent } from "../../database/schemas/radar";
 import { get } from "../../tools/env";
+import { logger } from "../../tools/logger";
 import {
   findEvents,
   getToday,
@@ -11,7 +12,7 @@ import {
   toObjectId,
 } from "./concerts";
 import { radarSettings } from "./settings";
-import { addDays, toInstant } from "./time";
+import { addDays, isTimeZone, toInstant } from "./time";
 
 /** Lines may have at most 75 bytes, without the line break (RFC 5545, 3.1). */
 const MAX_LINE_BYTES = 75;
@@ -59,7 +60,7 @@ function getTimes({ day, lastDay, time, timeZone }: RadarEvent) {
       `DTEND;VALUE=DATE:${compactDay(addDays(lastDay, 1))}`,
     ];
   }
-  if (timeZone) {
+  if (timeZone && isTimeZone(timeZone)) {
     const start = toInstant(day, time, timeZone);
     const end = new Date(start.getTime() + SHOW_HOURS * 60 * 60 * 1000);
     return [`DTSTART:${compactInstant(start)}`, `DTEND:${compactInstant(end)}`];
@@ -113,6 +114,16 @@ function toEntry({ event, mark }: Pick<MatchedEvent, "event" | "mark">) {
   ];
 }
 
+/** One event with wrong data must not take away the whole calendar. */
+function toSafeEntry(entry: Pick<MatchedEvent, "event" | "mark">) {
+  try {
+    return toEntry(entry);
+  } catch (e) {
+    logger.warn(`Radar: left ${entry.event.title} out of a calendar`, e);
+    return [];
+  }
+}
+
 /** An iCalendar file, see RFC 5545. */
 export const toCalendar = (entries: Pick<MatchedEvent, "event" | "mark">[]) =>
   [
@@ -124,7 +135,7 @@ export const toCalendar = (entries: Pick<MatchedEvent, "event" | "mark">[]) =>
     "X-WR-CALNAME:Radar concerts",
     "REFRESH-INTERVAL;VALUE=DURATION:PT12H",
     "X-PUBLISHED-TTL:PT12H",
-    ...entries.flatMap(toEntry),
+    ...entries.flatMap(toSafeEntry),
     "END:VCALENDAR",
   ]
     .map((line) => `${foldLine(line)}\r\n`)

@@ -4,7 +4,7 @@ import { EventStatus } from "../../../database/schemas/radar";
 import { OpenDataClient } from "../../../tools/apis/openDataClient";
 import { get } from "../../../tools/env";
 import { readTitle } from "../names";
-import { toTime } from "../time";
+import { isTimeZone, toTime } from "../time";
 import { parseEntries } from "./markup";
 import { ConcertSource, SourceEvent, SourceFormatError } from "./types";
 
@@ -20,12 +20,18 @@ const RADIUS_KM = 300;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
+/** An unknown zone is left out, because the rest of the event is still good. */
+const timeZone = z
+  .string()
+  .optional()
+  .transform((name) => (name && isTimeZone(name) ? name : undefined));
+
 const eventSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(1),
   url: z.url({ protocol: /^https?$/ }),
   dates: z.object({
-    timezone: z.string().optional(),
+    timezone: timeZone,
     start: z.object({ localDate: day, localTime: z.string().optional() }),
     end: z.object({ localDate: day.optional() }).optional(),
     status: z.object({ code: z.string() }).optional(),
@@ -39,7 +45,7 @@ const eventSchema = z.object({
         .array(
           z.object({
             name: z.string().optional(),
-            timezone: z.string().optional(),
+            timezone: timeZone,
             city: z.object({ name: z.string() }).optional(),
             location: z
               .object({

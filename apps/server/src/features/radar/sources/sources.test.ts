@@ -6,6 +6,7 @@ import { BERLIN } from "../settings";
 import { landstreicher } from "./landstreicher";
 import { musicbrainzArtists, musicbrainzCity } from "./musicbrainz";
 import { privatclub } from "./privatclub";
+import { ticketmaster } from "./ticketmaster";
 import { trinity } from "./trinity";
 import { SourceFormatError } from "./types";
 
@@ -213,4 +214,36 @@ describe("MusicBrainz", () => {
     expect(entities).toEqual(["event", "place", "event"]);
     expect(search.mock.calls[0]![1]).toContain("arid:(mbid-foxes)");
   });
+});
+
+test("Ticketmaster leaves out an unknown time zone", async () => {
+  const entry = (id: string, timezone: string, venueZone?: string) => ({
+    id,
+    name: "Neon Foxes",
+    url: `https://example.org/${id}`,
+    dates: { timezone, start: { localDate: "2027-03-12", localTime: "20:00" } },
+    _embedded: { venues: [{ name: "Kulturhalle", timezone: venueZone }] },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        page: { totalPages: 1 },
+        _embedded: {
+          events: [
+            entry("1", "Europe/Berlin"),
+            entry("2", "Mars/Base"),
+            entry("3", "Mars/Base", "Europe/Vienna"),
+          ],
+        },
+      }),
+    ),
+  );
+  const events = await ticketmaster.fetch({ ...request, place: BERLIN });
+  vi.unstubAllGlobals();
+  expect(events.map(({ timeZone }) => timeZone)).toEqual([
+    "Europe/Berlin",
+    undefined,
+    "Europe/Vienna",
+  ]);
 });

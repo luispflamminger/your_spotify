@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { defineFeatureSettings } from "../settings";
+import { isTimeZone } from "./time";
 
 export const placeSchema = z.object({
   city: z.string().trim().min(1).max(100),
@@ -8,14 +9,7 @@ export const placeSchema = z.object({
   country: z.string().length(2).optional(),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
-  timeZone: z.string().refine((timeZone) => {
-    try {
-      new Intl.DateTimeFormat("en", { timeZone });
-      return true;
-    } catch {
-      return false;
-    }
-  }, "Unknown time zone"),
+  timeZone: z.string().refine(isTimeZone, "Unknown time zone"),
 });
 export type Place = z.infer<typeof placeSchema>;
 

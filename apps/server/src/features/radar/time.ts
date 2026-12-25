@@ -20,6 +20,15 @@ function getFormatter(timeZone: string) {
   return formatter;
 }
 
+export function isTimeZone(text: string) {
+  try {
+    getFormatter(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What a calendar and a clock show in a time zone. */
 export function toLocal(date: Date, timeZone: string) {
   const parts = Object.fromEntries(
