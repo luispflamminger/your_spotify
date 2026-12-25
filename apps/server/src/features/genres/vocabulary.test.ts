@@ -37,6 +37,8 @@ test("reads the spellings of all sources", () => {
     ["R&B", "r&b"],
     ["drum 'n' bass", "drum and bass"],
     ["obscure cabaret pop", "pop"],
+    // Also a name for Bulgarian chalga, but most taggers mean this.
+    ["pop folk", "indie folk"],
     ["seen live", undefined],
   ] as const;
   for (const [tag, genre] of spellings) {

@@ -279,7 +279,7 @@ blues = blues music, contemporary blues, blues guitar, modern blues
 #folk
 folk = folk music, contemporary folk, sea shanty, european folk, folk pop music, anti-folk, protest song, neofolk, troubadour song, dark folk, filk, barbershop, yodeling, skiffle, american primitive guitar, industrial folk song, work song, drinking song, bardcore
   traditional folk = traditional, traditional folk music, trad, american folk, american folk music, folk revival, scottish country dance music, waulking song, military cadence, schottische, mazurka, hornpipe, white voice, west coast swing, whistling, change ringing, chicago bop
-  indie folk = folk pop, folk-pop, chamber folk, freak folk, psychedelic folk, alternative folk, stomp and holler, progressive folk, rustic stomp
+  indie folk = folk pop, folk-pop, pop-folk, chamber folk, freak folk, psychedelic folk, alternative folk, stomp and holler, progressive folk, rustic stomp
   celtic = irish folk, celtic music, irish traditional, scottish folk, british folk, celtic chant, sean-nós, pìobaireachd, puirt à beul, bagad, breton folk, celtic folk, english folk, welsh folk, kan ha diskan, cape breton fiddling, pipe band music, country and irish, gaelic psalm singing, scrumpy and western, concertina band, nóta, shanty, james bay fiddling, métis fiddling
   volksmusik = blasmusik, german folk, bavarian folk, austrian folk, alpine folk, alpenrock, gstanzl, ländlermusik, guggenmusik, fahrtenlied, swiss folk
   nordic folk = swedish folk, norwegian folk, finnish folk, danish folk, viking folk, icelandic folk, joik, hambo, humppa, runo song, nordic folk music, seto leelo, hopepunk
@@ -379,7 +379,7 @@ world = world music, worldbeat, musique du monde, ethnic, world fusion, ethnic f
     turkish = turkish music, arabesque, arabesk, turkish folk, türk halk müziği, turkish classical, fantezi, özgün müzik, halay, ottoman classical, bozlak, zeybek, turkish sanat, türk sanat müziği, turku, türkü, kanto
     persian = persian pop, iranian pop, persian classical, persian traditional, dastgah, bandari, afghan pop
   greek = greek pop, laiko, laïko, rebetiko, greek folk, modern laiko, entekhno, éntekhno, skiladiko, neo kyma, greek music, dimotiko, rizitika
-  balkan = balkan brass, turbo-folk, turbofolk, balkan pop, balkan folk, gypsy, romani, manele, chalga, pop-folk, sevdalinka, croatian pop, serbian pop, bulgarian pop, romanian pop, albanian pop, bulgarian folk, romanian folk, doina, klapa, čalgija, csárdás, hungarian folk, tallava, verbunkos, narodnozabavna glasba, macedonian folk, ex-yu, slovenian pop, bocet, colindă, mulatós, pásztordal
+  balkan = balkan brass, turbo-folk, turbofolk, balkan pop, balkan folk, gypsy, romani, manele, chalga, sevdalinka, croatian pop, serbian pop, bulgarian pop, romanian pop, albanian pop, bulgarian folk, romanian folk, doina, klapa, čalgija, csárdás, hungarian folk, tallava, verbunkos, narodnozabavna glasba, macedonian folk, ex-yu, slovenian pop, bocet, colindă, mulatós, pásztordal
   jewish = klezmer, yiddish, jewish music, israeli folk, chazzanut, nigun, piyyut, muzika yehudit mekorit, sephardic, hasidic, ladino, ashkenazi cantorial music, zemirot, baqashot, maftirim
   fado = fado de coimbra, portuguese music, portuguese pop, música portuguesa, pimba, portuguese folk, cante alentejano, música de intervenção, portuguese rock, guitarrada, chamarrita açoriana, desgarrada
 #classical
