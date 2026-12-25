@@ -43,13 +43,19 @@ interface RecordBase {
 
 export type PersonalRecord = RecordBase &
   (
-    | { kind: "longest-session"; ms: number; plays: number; start: number }
-    | { kind: "biggest-day"; ms: number; plays: number }
+    | {
+        kind: "longest-session";
+        ms: number;
+        plays: number;
+        start: number;
+        artistPlays: number;
+      }
+    | { kind: "biggest-day"; ms: number; plays: number; artistPlays: number }
     | { kind: "song-in-a-day"; plays: number }
     | { kind: "song-in-a-row"; plays: number }
     | { kind: "artist-in-a-day"; plays: number; ms: number }
     | { kind: "most-artists"; artists: number }
-    | { kind: "most-new-artists"; artists: number }
+    | { kind: "most-new-artists"; artists: number; artistPlays: number }
     | { kind: "longest-streak"; days: number; until: string }
     | { kind: "longest-silence"; days: number; until: string }
     | { kind: "latest-night"; minute: number; startMinute: number }
@@ -118,13 +124,16 @@ function longestSession(sessions: Session[]): PersonalRecord {
     (play) => play.artist,
     (play) => play.ms,
   ).ranked();
+  const artistId = artist![0];
   return {
     kind: "longest-session",
     day: dayKey(first!.day),
     start: Math.round(first!.at - first!.ms),
     ms: Math.round(session.ms),
     plays: session.plays.length,
-    artistId: artist![0],
+    artistId,
+    artistPlays: session.plays.filter((play) => play.artist === artistId)
+      .length,
   };
 }
 
@@ -195,6 +204,9 @@ function dayRecords({ plays, start }: History): PersonalRecord[] {
     ([, found]) => found.length,
   );
   const allTime = tallyBy(plays, (play) => play.artist);
+  // Of the new artists, the one that was played most since then.
+  const discovery =
+    discoveryDay && maxBy(discoveryDay[1], (id) => allTime.get(id)!)!;
 
   return [
     {
@@ -203,6 +215,7 @@ function dayRecords({ plays, start }: History): PersonalRecord[] {
       ms: Math.round(biggest.ms),
       plays: biggest.plays.length,
       artistId: top(biggest.artists)[0],
+      artistPlays: top(biggest.artists)[1],
     },
     ...(songPlays >= MIN.songRepeats
       ? [
@@ -243,8 +256,8 @@ function dayRecords({ plays, start }: History): PersonalRecord[] {
             kind: "most-new-artists" as const,
             day: dayKey(discoveryDay[0]),
             artists: discoveryDay[1].length,
-            // Of the new artists, the one that was played most since then.
-            artistId: maxBy(discoveryDay[1], (id) => allTime.get(id)!),
+            artistId: discovery!,
+            artistPlays: allTime.get(discovery!)!,
           },
         ]
       : []),

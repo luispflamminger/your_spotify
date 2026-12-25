@@ -315,11 +315,23 @@ const EXPECTED: Record<PersonaName, (results: Results) => void> = {
     }
   },
   background: ({ recaps }) => {
+    // From evening to morning: no three hours are the peak of the day.
+    expect(find(recaps[CURRENT_YEAR], "clock")).toBeUndefined();
     expect(find(recaps[CURRENT_YEAR], "skips")).toBeUndefined();
   },
   parent: () => {},
-  explorer: ({ recaps }) => {
+  explorer: ({ reports, recaps }) => {
     // Nothing is repeated, so there are no favourites.
+    for (const { slides } of Object.values(recaps)) {
+      const kinds = slides.map(({ kind }) => kind);
+      expect(kinds).not.toContain("chapters");
+      expect(kinds).not.toContain("versus");
+    }
+    for (const record of reports.records.records) {
+      if ("artistPlays" in record) {
+        expect(record.artistPlays, record.kind).toBe(1);
+      }
+    }
     const recap = recaps[CURRENT_YEAR];
     expect(find(recap, "topSongs")).toBeUndefined();
     expect(find(recap, "quiz")).toBeUndefined();
@@ -359,6 +371,9 @@ const EXPECTED: Record<PersonaName, (results: Results) => void> = {
   podcasts: ({ reports, recaps }) => {
     expect(reports.discovery.release.coverage).toBe(0);
     for (const recap of Object.values(recaps)) {
+      expect(
+        find(recap, "albums")?.albums.map(({ name }) => name) ?? [],
+      ).not.toContain("Unknown album");
       expect(find(recap, "genres")).toBeUndefined();
       expect(find(recap, "earAge")).toBeUndefined();
     }

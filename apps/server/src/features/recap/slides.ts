@@ -7,6 +7,7 @@ import {
   dayparts,
   findLateNight,
   findPeak,
+  hasPeak,
   findStandingDate,
   hoursOfDay,
   longestArtistStreak,
@@ -120,7 +121,11 @@ export function bigDay(c: RecapContext): SlideOf<"bigDay"> | undefined {
 }
 
 export function clock(c: RecapContext): SlideOf<"clock"> | undefined {
-  if (!c.hasClock || new Set(c.atHome.map((play) => play.day)).size < 5) {
+  if (
+    !c.hasClock ||
+    !hasPeak(c.hours) ||
+    new Set(c.atHome.map((play) => play.day)).size < 5
+  ) {
     return undefined;
   }
   const peak = findPeak(c.hours);
@@ -295,7 +300,11 @@ export function albums(c: RecapContext): SlideOf<"albums"> | undefined {
   const best = rankAlbums(
     c.plays,
     c.byKind({ month: 4, year: 5, all: 6 }),
-  ).filter((entry) => entry.plays >= c.byKind({ month: 6, year: 10, all: 15 }));
+  ).filter(
+    ({ album, plays }) =>
+      c.history.albums.has(album) &&
+      plays >= c.byKind({ month: 6, year: 10, all: 15 }),
+  );
   if (best.length < 3) {
     return undefined;
   }
@@ -452,6 +461,8 @@ export function obsession(
 
 const MIN_CHAPTERS_PLAYS = 200;
 const MIN_CHAPTER_PLAYS = 25;
+/** Somebody who never plays an artist again has no chapters. */
+const MIN_LEAD_PLAYS = 3;
 
 export function chapters(c: RecapContext): SlideOf<"chapters"> | undefined {
   if (c.period.kind === "month" || c.plays.length < MIN_CHAPTERS_PLAYS) {
@@ -474,7 +485,14 @@ export function chapters(c: RecapContext): SlideOf<"chapters"> | undefined {
     characteristic(plays, c.plays, artistOf).slice(0, 3),
   );
   // Without a name of its own, a chapter says nothing.
-  if (new Set(artists.map(([first]) => first)).size < found.length) {
+  if (
+    new Set(artists.map(([first]) => first)).size < found.length ||
+    artists.some(
+      ([first], index) =>
+        found[index]!.plays.filter(({ artist }) => artist === first).length <
+        MIN_LEAD_PLAYS,
+    )
+  ) {
     return undefined;
   }
   return {
@@ -564,7 +582,13 @@ const otherYears = (c: RecapContext, year: number) =>
 
 export function versus(c: RecapContext): SlideOf<"versus"> | undefined {
   const before = c.previous;
-  if (!before || before.plays.length < 50 || c.plays.length < 50) {
+  if (
+    !before ||
+    before.plays.length < 50 ||
+    c.plays.length < 50 ||
+    // Nobody can stay or go if no artist came back at all.
+    rankArtists(c).length === 0
+  ) {
     return undefined;
   }
   const summarize = (plays: Play[]) => ({

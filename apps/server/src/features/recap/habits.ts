@@ -37,6 +37,24 @@ export function findPeak(hours: number[]) {
   return { hour: best.hour, share: sum === 0 ? 0 : best.ms / sum };
 }
 
+/** How much stronger than an ordinary active hour the peak must be. */
+const MIN_PEAK = 1.25;
+/** Hours with less of the time are exceptions. */
+const MIN_ACTIVE_SHARE = 0.01;
+
+/**
+ * Whether the three strongest hours stand out. Somebody with music from
+ * morning to night has them too, but only by chance.
+ */
+export function hasPeak(hours: number[]) {
+  const sum = hours.reduce((a, b) => a + b, 0);
+  const active = hours.filter((ms) => ms >= sum * MIN_ACTIVE_SHARE).length;
+  return (
+    active <= 2 * PEAK_HOURS ||
+    findPeak(hours).share >= (MIN_PEAK * PEAK_HOURS) / active
+  );
+}
+
 export function weekdays(plays: Play[]) {
   const result = Array.from({ length: 7 }, () => 0);
   for (const play of plays) {
