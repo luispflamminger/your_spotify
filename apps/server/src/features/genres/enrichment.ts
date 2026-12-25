@@ -421,11 +421,13 @@ export async function checkArtists(
     }
   }
 
-  // One by one, because Deezer has no lookup for many artists.
-  for (const artist of artists.filter((entry) => !entry.deezerId)) {
+  // One by one, because Deezer has no lookup for many artists. The links of
+  // the databases above sometimes lead to a namesake, so a song decides.
+  for (const artist of artists) {
     await step("Deezer search", [artist], async () => {
-      artist.deezerId = await findInDeezer(api, artist);
-      if (artist.deezerId) {
+      const deezerId = await findInDeezer(api, artist);
+      if (deezerId) {
+        artist.deezerId = deezerId;
         artist.identity ??= "deezer-title";
       }
     });
