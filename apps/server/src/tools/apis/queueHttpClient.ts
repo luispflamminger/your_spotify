@@ -13,7 +13,8 @@ export interface HttpClientRequestConfig {
   // Retries after a rate limit (HTTP 429 without a reason).
   retry429MaxAttempts?: number;
   // If false, fail at once when the quota of the request's bucket is used
-  // up, instead of waiting until Spotify accepts requests again.
+  // up or when Spotify asks to wait for more than a few seconds, instead of
+  // waiting until Spotify accepts requests again.
   waitForQuota?: boolean;
 }
 
@@ -80,6 +81,8 @@ export class ReadOnlyError extends Error {
 
 const DEFAULT_RETRY_429_MAX_ATTEMPTS = 5;
 const DEFAULT_RETRY_AFTER_MS = 1000;
+// Longest wait after a rate limit with `waitForQuota: false`.
+const MAX_SHORT_WAIT_MS = 5000;
 // Wait for a used-up quota when Spotify gives no Retry-After. Spotify asks
 // not to retry soon, and the quota blocks for hours.
 const DEFAULT_QUOTA_RETRY_AFTER_MS = 15 * 60 * 1000;
@@ -339,10 +342,12 @@ export class QueuedHttpClient {
         );
       }
 
+      const mayWait =
+        queueItem.config.waitForQuota !== false ||
+        (!quotaExceeded && retryAfterMs <= MAX_SHORT_WAIT_MS);
       if (
-        quotaExceeded
-          ? queueItem.config.waitForQuota === false
-          : queueItem.retry429AttemptCount >= maxAttempts
+        !mayWait ||
+        (!quotaExceeded && queueItem.retry429AttemptCount >= maxAttempts)
       ) {
         throw new HttpError({
           status: response.status,
