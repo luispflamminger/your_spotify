@@ -1,4 +1,5 @@
-import { AlbumInfo } from "./queries";
+import { AlbumModel } from "../../database/Models";
+import { AlbumInfo, getArtistNames } from "./queries";
 import { simplify } from "./recordings";
 import { createLikedMatcher, getSongs, Song } from "./songs";
 import { LibraryView } from "./view";
@@ -13,26 +14,51 @@ export interface AlbumCoverage {
   lastPlayedAt?: Date;
 }
 
+/** Finds all stored editions of the albums, by `albumKey`. */
+async function findEditions(albums: AlbumInfo[]) {
+  const wanted = new Set(albums.map(albumKey));
+  const stored = await AlbumModel.find(
+    { artists: { $in: albums.flatMap(({ artists }) => artists[0]?.id ?? []) } },
+    { _id: 0, id: 1, name: 1, artists: { $slice: 1 } },
+  ).lean();
+  const names = await getArtistNames(stored.flatMap((album) => album.artists));
+  const keyByAlbumId = new Map(
+    albums.map((album) => [album.id, albumKey(album)]),
+  );
+  for (const { id, name, artists } of stored) {
+    const artist = names.get(artists[0]!);
+    const key = albumKey({ name, artists: artist ? [artist] : [] });
+    if (wanted.has(key)) {
+      keyByAlbumId.set(id, key);
+    }
+  }
+  return keyByAlbumId;
+}
+
 /**
- * How much of each album the user likes and has heard. The catalogue has only
- * the songs that were played or are in a library, so compare the numbers with
- * the total of the album to know what is left.
+ * How much of each album the user likes and has heard, by `albumKey`. A song
+ * counts on any release, and all editions of an album are one album here.
+ *
+ * The catalogue has only the songs that were played or are in a library, so
+ * compare the numbers with the total of the album to know what is left.
  */
-export async function getAlbumCoverage(view: LibraryView, albumIds: string[]) {
-  const [tracks, liked, playedSongs] = await Promise.all([
-    getSongs({ album: { $in: albumIds } }),
+export async function getAlbumCoverage(view: LibraryView, albums: AlbumInfo[]) {
+  const [keyByAlbumId, liked, playedSongs] = await Promise.all([
+    findEditions(albums),
     view.liked(),
     view.playedSongs(),
   ]);
+  const tracks = await getSongs({ album: { $in: [...keyByAlbumId.keys()] } });
   const isLiked = createLikedMatcher(liked);
   const songsByAlbum = new Map<string, Map<string, Song[]>>();
   for (const track of tracks) {
-    const songs = songsByAlbum.get(track.album) ?? new Map();
+    const key = keyByAlbumId.get(track.album)!;
+    const songs = songsByAlbum.get(key) ?? new Map<string, Song[]>();
     songs.set(track.song, [...(songs.get(track.song) ?? []), track]);
-    songsByAlbum.set(track.album, songs);
+    songsByAlbum.set(key, songs);
   }
   const coverage = new Map<string, AlbumCoverage>();
-  for (const [albumId, songs] of songsByAlbum) {
+  for (const [key, songs] of songsByAlbum) {
     const entry: AlbumCoverage = { liked: 0, heard: 0, plays: 0 };
     for (const [song, releases] of songs) {
       const likesSong = releases.some(isLiked);
@@ -46,7 +72,7 @@ export async function getAlbumCoverage(view: LibraryView, albumIds: string[]) {
         }
       }
     }
-    coverage.set(albumId, entry);
+    coverage.set(key, entry);
   }
   return coverage;
 }

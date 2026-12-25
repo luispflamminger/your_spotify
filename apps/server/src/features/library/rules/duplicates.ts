@@ -1,9 +1,10 @@
 import { z } from "zod";
 
+import { albumKey } from "../albumCoverage";
+import { PlayCount } from "../playHistory";
 import { LikedTrack } from "../queries";
 import { groupSameRecordings } from "../recordings";
 import { joinNames } from "../text";
-import { PlayCount } from "../view";
 import { defineRule, SongVersion } from "./types";
 
 const ALBUM_TYPES = ["album", "single", "compilation"];
@@ -18,6 +19,9 @@ function explain(best: LikedTrack, others: LikedTrack[]) {
   const times = count === 2 ? "twice" : `${count} times`;
   if (others.every((track) => track.album.id === best.album.id)) {
     return `Liked ${times} on the same release`;
+  }
+  if (others.every((track) => albumKey(track.album) === albumKey(best.album))) {
+    return `Liked ${times}, on different editions of the same release`;
   }
   if (
     best.album.type === "album" &&

@@ -1,3 +1,4 @@
+import { PlayCount } from "./playHistory";
 import {
   getLikedTracksWithoutPlaylist,
   LikedTrack,
@@ -5,7 +6,7 @@ import {
 } from "./queries";
 import { songKey } from "./recordings";
 import { createLikedMatcher, getSongs } from "./songs";
-import { createLibraryView, LibraryView, PlayCount } from "./view";
+import { createLibraryView, LibraryView } from "./view";
 
 const LIST_LENGTH = 12;
 const HOUR_MS = 60 * 60 * 1000;
@@ -56,13 +57,13 @@ function countByMonth(dates: Date[], timezone: string) {
 
 /** How much of the listening time went to liked songs and saved albums. */
 async function getShareInLibrary(view: LibraryView) {
-  const [plays, playsOfYear, liked, saved] = await Promise.all([
+  const [songs, plays, playsOfYear, liked, saved] = await Promise.all([
+    view.playedTracks(),
     view.plays(),
     view.playsOfYear(),
     view.liked(),
     view.saved(),
   ]);
-  const songs = await getSongs({ id: { $in: [...plays.keys()] } });
   const isLiked = createLikedMatcher(liked);
   const savedIds = new Set(saved.map((album) => album.id));
   const inLibrary = new Set(

@@ -31,16 +31,21 @@ const isReleaseNote = (text: string) => {
   );
 };
 
+const HAS_NOTES = /[([]|\s[-–—]\s|\s(?:feat|ft)\./i;
+
 /** Makes titles of the same song on different releases equal. */
 export function normaliseTitle(title: string) {
-  const plain = title
-    .replace(FEATURED_ARTISTS, " ")
-    .replace(/[([]([^)\]]*)[)\]]/g, (whole, note: string) =>
-      isReleaseNote(note) ? " " : whole,
-    )
-    .split(/\s[-–—]\s/)
-    .filter((part, i) => i === 0 || !isReleaseNote(part))
-    .join(" ");
+  // Most titles have no notes, and this runs for all played songs.
+  const plain = !HAS_NOTES.test(title)
+    ? title
+    : title
+        .replace(FEATURED_ARTISTS, " ")
+        .replace(/[([]([^)\]]*)[)\]]/g, (whole, note: string) =>
+          isReleaseNote(note) ? " " : whole,
+        )
+        .split(/\s[-–—]\s/)
+        .filter((part, i) => i === 0 || !isReleaseNote(part))
+        .join(" ");
   const words = simplify(plain);
   // A title without letters, for example "?", must not match all others.
   return words || title.trim().toLowerCase();
@@ -48,7 +53,8 @@ export function normaliseTitle(title: string) {
 
 /** Lower case without accents and punctuation. */
 export const simplify = (text: string) =>
-  removeDiacritics(text)
+  // Plain text needs no slow replacements.
+  (/^[a-z0-9 ]*$/i.test(text) ? text : removeDiacritics(text))
     .toLowerCase()
     .replace(/['’]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -57,6 +63,13 @@ export const simplify = (text: string) =>
 /** Equal for all releases of a song by the same main artist. */
 export const songKey = (track: Pick<Recording, "name" | "artists">) =>
   `${simplify(track.artists[0]?.name ?? "")}|${normaliseTitle(track.name)}`;
+
+/** A version with a guest is another recording than the one without. */
+const artistsKey = ({ artists }: Recording) =>
+  artists
+    .map(({ name }) => simplify(name))
+    .sort()
+    .join("|");
 
 /** Finds the tracks that are the same recording. Groups have two or more. */
 export function groupSameRecordings<T extends Recording>(tracks: T[]) {
@@ -79,7 +92,7 @@ export function groupSameRecordings<T extends Recording>(tracks: T[]) {
         join(first, i);
       }
     }
-    const key = songKey(track);
+    const key = `${songKey(track)}|${artistsKey(track)}`;
     const sameSong = bySong.get(key) ?? [];
     for (const other of sameSong) {
       const difference = Math.abs(tracks[other]!.durationMs - track.durationMs);
