@@ -6,6 +6,8 @@ const genreNames = new Set(allGenres().map((genre) => genre.name));
 const genre = z
   .string()
   .refine((name) => genreNames.has(name), "This genre is not known");
+/** The most genres of one rule. An older version of the app has it, too. */
+export const MAX_RULE_GENRES = 40;
 const year = z.number().int().min(1900).max(2100);
 const days = z.number().int().min(1).max(3650);
 
@@ -42,7 +44,7 @@ export const rulesSchema = z.object({
   /** Only liked songs, or everything in the library and the history. */
   source: z.enum(["liked", "all"]).default("liked"),
   /** Songs with any of these genres, narrower genres included. */
-  genres: z.array(genre).max(40).default([]),
+  genres: z.array(genre).max(MAX_RULE_GENRES).default([]),
   releasedFrom: year.optional(),
   releasedTo: year.optional(),
   minPlays: z.number().int().min(1).max(10_000).optional(),

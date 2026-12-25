@@ -44,12 +44,15 @@ export interface Song {
   lastPlayedAt?: Date;
   /** Genres with their wider genres, length 1. `UNKNOWN` without a genre. */
   genres: GenreVector;
+  /** Region of the primary artist, for example "nordic". */
+  region?: string;
 }
 
 export interface Artist {
   id: string;
   name: string;
   genres: StoredGenre[];
+  region?: string;
   /** See `Song.genres`. */
   vector: GenreVector;
   /** Similar artists and artists that the user plays together with it. */
@@ -140,14 +143,14 @@ async function loadArtists(ids: string[]) {
     ArtistModel.find({ id: { $in: ids } }, { _id: 0, id: 1, name: 1 }).lean(),
     ArtistGenresModel.find(
       { artistId: { $in: ids } },
-      { _id: 0, artistId: 1, genres: 1 },
+      { _id: 0, artistId: 1, genres: 1, region: 1 },
     ).lean(),
     ArtistSimilarityModel.find(
       { artistId: { $in: ids } },
       { _id: 0, artistId: 1, similar: 1, together: 1 },
     ).lean(),
   ]);
-  const genresById = new Map(genres.map((g) => [g.artistId, g.genres]));
+  const genresById = new Map(genres.map((g) => [g.artistId, g]));
   const similarById = new Map(similarities.map((s) => [s.artistId, s]));
   const weigh = rarity(genres);
   return new Map(
@@ -162,10 +165,17 @@ async function loadArtists(ids: string[]) {
         const personal = Math.min(1, score * TOGETHER_FACTOR);
         neighbours.set(artistId, 1 - (1 - known) * (1 - personal));
       }
-      const own = genresById.get(id) ?? [];
+      const { genres: own = [], region } = genresById.get(id) ?? {};
       return [
         id,
-        { id, name, genres: own, vector: genreVector(own, weigh), neighbours },
+        {
+          id,
+          name,
+          genres: own,
+          region,
+          vector: genreVector(own, weigh),
+          neighbours,
+        },
       ];
     }),
   );
@@ -250,6 +260,7 @@ async function loadContext(userId: string): Promise<MusicContext> {
           plays: played?.plays ?? 0,
           lastPlayedAt: played && new Date(played.last),
           genres: songGenres(track.artists, artists),
+          region: artists.get(track.artists[0]!)?.region,
         },
       ];
     }),

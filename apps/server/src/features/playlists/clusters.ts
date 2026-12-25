@@ -1,10 +1,11 @@
 import { ancestorsOf, genreLabel, getGenre } from "../genres/vocabulary";
 import { MusicContext, Song } from "./context";
+import { MAX_RULE_GENRES } from "./definitions";
 
 export interface GenreCluster {
   /** For example "Dream Pop & Bedroom Pop". */
   name: string;
-  /** Most frequent first. */
+  /** Most frequent first, as many as a rule can have. */
   genres: string[];
   songs: Song[];
 }
@@ -131,7 +132,7 @@ export function clusterByGenre(
       );
       return {
         name: nameOf(sorted),
-        genres: sorted.map(([genre]) => genre),
+        genres: sorted.slice(0, MAX_RULE_GENRES).map(([genre]) => genre),
         songs: own,
       };
     });
