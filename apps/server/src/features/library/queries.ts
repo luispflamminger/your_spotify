@@ -102,7 +102,7 @@ export const getLibraryItems = (userId: string, kind: LibraryKind) =>
     .sort({ addedAt: -1, _id: 1 })
     .lean<LibraryItem[]>();
 
-async function getArtistNames(ids: Iterable<string>) {
+export async function getArtistNames(ids: Iterable<string>) {
   const artists = await ArtistModel.find(
     { id: { $in: [...new Set(ids)] } },
     { _id: 0, id: 1, name: 1 },

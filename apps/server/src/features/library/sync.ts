@@ -23,6 +23,7 @@ import { logger } from "../../tools/logger";
 import { chunk } from "../../tools/misc";
 import { storeArtists, storeCatalog } from "./catalog";
 import { announceNewLikedTracks } from "./events";
+import { isPermissionError } from "./permissions";
 import { getLibraryState, whileSyncing } from "./status";
 
 const MINUTE_MS = 60 * 1000;
@@ -366,10 +367,6 @@ const LIST_SYNCS = {
   artists: { run: syncArtists, sorted: false },
   playlists: { run: syncPlaylists, sorted: false },
 } as const;
-
-/** Spotify's answer when the access token lacks a permission. */
-export const isPermissionError = (e: unknown) =>
-  e instanceof HttpError && e.status === 403 && /scope/i.test(e.body);
 
 const isOver = (since: Date | undefined, intervalMs: number) =>
   !since || Date.now() - since.getTime() >= intervalMs;
