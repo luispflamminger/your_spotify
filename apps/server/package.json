@@ -15,6 +15,7 @@
     "dev:database": "pnpm dev:build-scripts && node --env-file=scripts/dev/dev.env build-dev/createDatabase.js",
     "dev:images": "pnpm dev:build-scripts && node --env-file=scripts/dev/dev.env build-dev/addImages.js",
     "dev:benchmark-import": "pnpm dev:build-scripts && node --env-file=scripts/dev/dev.env build-dev/benchmarkImport.js",
+    "dev:genres": "pnpm dev:build-scripts && node --env-file=scripts/dev/dev.env build-dev/moveGenres.js",
     "migrate": "node ./build/index.js --migrate",
     "lint": "oxlint -c ../dev/.oxlintrc.json . && oxfmt -c ../dev/.oxfmtrc.json --check .",
     "lint:fix": "oxlint -c ../dev/.oxlintrc.json --fix . && oxfmt -c ../dev/.oxfmtrc.json ."

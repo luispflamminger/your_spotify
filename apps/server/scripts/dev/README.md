@@ -33,3 +33,11 @@ Keep personal data out of this repository.
 imports a synthetic history into a temporary database, and prints the time and
 the peak memory. Use `NODE_OPTIONS=--max-old-space-size=200` to see that it
 works with little memory.
+
+## Genres of artists
+
+The genres come from public databases with one request per second, so it takes
+hours to collect them for a whole library. This copies them:
+
+    pnpm dev:genres export --source <database> --file genres.jsonl.gz
+    pnpm dev:genres import --target <database> --file genres.jsonl.gz
