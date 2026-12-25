@@ -14,7 +14,9 @@ import {
   getFollowedArtists,
   getLikedTracks,
   getSavedAlbums,
+  getPlaylistsWithItems,
   LikedTrack,
+  PlaylistWithItems,
   SavedAlbum,
 } from "./queries";
 import { simplify } from "./recordings";
@@ -22,6 +24,8 @@ import { getSongs } from "./songs";
 
 export interface PlayCount {
   plays: number;
+  /** Listening time in milliseconds. */
+  time: number;
   lastPlayedAt: Date;
 }
 
@@ -47,9 +51,11 @@ function lazy<T>(load: () => PromiseLike<T>) {
  */
 export interface LibraryView {
   userId: string;
+  timezone: () => Promise<string>;
   liked: () => Promise<LikedTrack[]>;
   saved: () => Promise<SavedAlbum[]>;
   followed: () => Promise<FollowedArtist[]>;
+  playlists: () => Promise<PlaylistWithItems[]>;
   /** Artists whose plays the user does not want to see. */
   hiddenArtists: () => Promise<Set<string>>;
   /** Entries that the user removed from the library. */
@@ -58,11 +64,14 @@ export interface LibraryView {
   firstPlayedAt: () => Promise<Date | undefined>;
   /** Plays per track ID of the last 12 months, without skipped ones. */
   playsOfYear: () => Promise<Map<string, PlayStats>>;
-  /** Number of plays and the last play per track ID, of all time. */
+  /** Plays per track ID of all time. */
   plays: () => Promise<Map<string, PlayCount>>;
   /** The same as `plays`, but per song: see `songKey`. */
   playedSongs: () => Promise<Map<string, PlayCount>>;
 }
+
+/** Plays without a known listening time count as complete. */
+const LISTENING_TIME = { $sum: { $ifNull: ["$msPlayed", "$durationMs"] } };
 
 const toMap = <T extends { _id: string }>(rows: T[]) =>
   new Map(rows.map((row) => [row._id, row]));
@@ -72,6 +81,9 @@ export function createLibraryView(userId: string): LibraryView {
   const user = lazy(() =>
     UserModel.findById(owner, { settings: 1, firstListenedAt: 1 }).lean(),
   );
+  const getTimezone = async () =>
+    (await user())?.settings.timezone ??
+    getWithDefault("TIMEZONE", "Europe/Paris");
   const dismissals = lazy(async () => {
     const keysByRule = new Map<string, Set<string>>();
     const entries = await LibraryDismissalModel.find({ owner }).lean();
@@ -89,6 +101,7 @@ export function createLibraryView(userId: string): LibraryView {
           $group: {
             _id: "$id",
             plays: { $sum: 1 },
+            time: LISTENING_TIME,
             lastPlayedAt: { $max: "$played_at" },
           },
         },
@@ -98,9 +111,11 @@ export function createLibraryView(userId: string): LibraryView {
 
   return {
     userId,
+    timezone: getTimezone,
     liked: lazy(() => getLikedTracks(userId)),
     saved: lazy(() => getSavedAlbums(userId)),
     followed: lazy(() => getFollowedArtists(userId)),
+    playlists: lazy(() => getPlaylistsWithItems(userId)),
     hiddenArtists: lazy(
       async () => new Set((await user())?.settings.blacklistedArtists ?? []),
     ),
@@ -116,9 +131,7 @@ export function createLibraryView(userId: string): LibraryView {
     dismissed: async (rule) => (await dismissals()).get(rule) ?? new Set(),
     firstPlayedAt: async () => (await user())?.firstListenedAt,
     playsOfYear: lazy(async () => {
-      const timezone =
-        (await user())?.settings.timezone ??
-        getWithDefault("TIMEZONE", "Europe/Paris");
+      const timezone = await getTimezone();
       const rows = await InfosModel.aggregate<
         PlayCount & { _id: { id: string; day: Date } }
       >([
@@ -138,16 +151,18 @@ export function createLibraryView(userId: string): LibraryView {
               },
             },
             plays: { $sum: 1 },
+            time: LISTENING_TIME,
             lastPlayedAt: { $max: "$played_at" },
           },
         },
         { $sort: { "_id.day": 1 } },
       ]);
       const stats = new Map<string, PlayStats>();
-      for (const { _id, plays: count, lastPlayedAt } of rows) {
+      for (const { _id, plays: count, time, lastPlayedAt } of rows) {
         const track = stats.get(_id.id);
         stats.set(_id.id, {
           plays: (track?.plays ?? 0) + count,
+          time: (track?.time ?? 0) + time,
           days: (track?.days ?? new Set()).add(_id.day.getTime()),
           lastPlayedAt,
         });
@@ -164,6 +179,7 @@ export function createLibraryView(userId: string): LibraryView {
         const other = songs.get(song);
         songs.set(song, {
           plays: track.plays + (other?.plays ?? 0),
+          time: track.time + (other?.time ?? 0),
           lastPlayedAt:
             other && other.lastPlayedAt > track.lastPlayedAt
               ? other.lastPlayedAt

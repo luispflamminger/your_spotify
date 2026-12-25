@@ -6,7 +6,7 @@ import { LibraryView } from "./view";
 export interface AlbumCoverage {
   /** Different songs of the album that the user likes. */
   liked: number;
-  /** Different songs of the album that the user has played. */
+  /** Different songs of the album that the user has played or likes. */
   heard: number;
   /** Plays of the songs of the album, also of other releases of them. */
   plays: number;
@@ -35,10 +35,11 @@ export async function getAlbumCoverage(view: LibraryView, albumIds: string[]) {
   for (const [albumId, songs] of songsByAlbum) {
     const entry: AlbumCoverage = { liked: 0, heard: 0, plays: 0 };
     for (const [song, releases] of songs) {
-      entry.liked += releases.some(isLiked) ? 1 : 0;
+      const likesSong = releases.some(isLiked);
       const played = playedSongs.get(song);
+      entry.liked += likesSong ? 1 : 0;
+      entry.heard += likesSong || played ? 1 : 0;
       if (played) {
-        entry.heard += 1;
         entry.plays += played.plays;
         if (!entry.lastPlayedAt || played.lastPlayedAt > entry.lastPlayedAt) {
           entry.lastPlayedAt = played.lastPlayedAt;
