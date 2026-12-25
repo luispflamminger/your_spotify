@@ -19,6 +19,12 @@ import {
 import { MigrationSchema } from "./schemas/migration";
 import { PrivateDataSchema } from "./schemas/privateData";
 import { SkipSchema } from "./schemas/skip";
+import {
+  PopularTracksSchema,
+  SmartPlaylistSchema,
+  SortingPlaylistSchema,
+  SortingSuggestionSchema,
+} from "./schemas/smartPlaylists";
 import { TrackSchema } from "./schemas/track";
 import { UserSchema } from "./schemas/user";
 
@@ -60,3 +66,13 @@ export const ArtistSimilarityModel = model(
   "ArtistSimilarity",
   ArtistSimilaritySchema,
 );
+export const SortingPlaylistModel = model(
+  "SortingPlaylist",
+  SortingPlaylistSchema,
+);
+export const SortingSuggestionModel = model(
+  "SortingSuggestion",
+  SortingSuggestionSchema,
+);
+export const SmartPlaylistModel = model("SmartPlaylist", SmartPlaylistSchema);
+export const PopularTracksModel = model("PopularTracks", PopularTracksSchema);

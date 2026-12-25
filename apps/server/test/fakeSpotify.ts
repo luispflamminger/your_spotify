@@ -521,7 +521,11 @@ export class FakeSpotify {
           .toLowerCase()
           .split(/\s+/)
           .filter(Boolean);
+        const isrc = /\bisrc:(\w+)/.exec(query.q ?? "")?.[1];
         const matches = (entry: any) => {
+          if (isrc) {
+            return entry.external_ids?.isrc === isrc;
+          }
           const text = [
             entry.name,
             ...(entry.artists ?? []).map((a: any) => a.name),

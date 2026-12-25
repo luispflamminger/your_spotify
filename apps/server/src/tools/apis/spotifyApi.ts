@@ -229,27 +229,55 @@ export class SpotifyAPI {
     }
   }
 
-  private async handleAddIdsToPlaylist(id: string, ids: string[]) {
+  /** Undefined when the playlist does not exist. */
+  public async playlist(id: string, config?: SpotifyRequestConfig) {
+    try {
+      const client = await this.checkToken();
+      const { data } = await client.get<SpotifyPlaylist>(
+        `/playlists/${id}`,
+        config,
+      );
+      return data;
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) {
+        return undefined;
+      }
+      throw e;
+    }
+  }
+
+  private async handleAddIdsToPlaylist(
+    id: string,
+    ids: string[],
+    config?: SpotifyRequestConfig,
+  ) {
     for (const part of chunk(ids, MAX_PLAYLIST_ITEMS)) {
       const client = await this.checkToken();
       await client.post(`/playlists/${id}/items`, {
+        ...config,
         data: { uris: part.map((trackId) => `spotify:track:${trackId}`) },
       });
     }
   }
 
-  public async addToPlaylist(id: string, ids: string[]) {
+  public async addToPlaylist(
+    id: string,
+    ids: string[],
+    config?: SpotifyRequestConfig,
+  ) {
     await this.checkToken();
-    return this.handleAddIdsToPlaylist(id, ids);
+    return this.handleAddIdsToPlaylist(id, ids, config);
   }
 
   public async createPlaylist(
     name: string,
     ids: string[],
     options: { description?: string; public?: boolean } = {},
+    config?: SpotifyRequestConfig,
   ) {
     const client = await this.checkToken();
     const { data } = await client.post<SpotifyPlaylist>(`/me/playlists`, {
+      ...config,
       data: {
         name,
         public: options.public ?? true,
@@ -257,14 +285,19 @@ export class SpotifyAPI {
         description: options.description ?? "",
       },
     });
-    await this.handleAddIdsToPlaylist(data.id, ids);
+    await this.handleAddIdsToPlaylist(data.id, ids, config);
     return data;
   }
 
-  public async removeFromPlaylist(id: string, trackIds: string[]) {
+  public async removeFromPlaylist(
+    id: string,
+    trackIds: string[],
+    config?: SpotifyRequestConfig,
+  ) {
     for (const part of chunk(trackIds, MAX_PLAYLIST_ITEMS)) {
       const client = await this.checkToken();
       await client.delete(`/playlists/${id}/items`, {
+        ...config,
         data: {
           items: part.map((trackId) => ({ uri: `spotify:track:${trackId}` })),
         },
@@ -328,6 +361,16 @@ export class SpotifyAPI {
 
   async getArtists(spotifyIds: string[], config?: SpotifyRequestConfig) {
     return this.getSeveral<SpotifyArtist>("artists", spotifyIds, config);
+  }
+
+  /** Finds a recording by its international code. */
+  public async searchByIsrc(isrc: string, config?: SpotifyRequestConfig) {
+    const client = await this.checkToken();
+    const { data } = await client.get<{ tracks: { items: SpotifyTrack[] } }>(
+      "/search",
+      { ...config, params: { q: `isrc:${isrc}`, type: "track", limit: "1" } },
+    );
+    return data.tracks.items[0];
   }
 
   public async search(track: string, artist: string) {

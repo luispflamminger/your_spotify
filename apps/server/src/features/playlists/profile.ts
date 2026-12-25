@@ -13,7 +13,9 @@ import {
 /** What one playlist is about, learned from its songs and its name. */
 export interface PlaylistProfile {
   id: string;
-  songs: Set<Song>;
+  songs: Map<string, Song>;
+  /** See `Song.key`. */
+  keys: Set<string>;
   /** Number of songs per artist. Guests count, too. */
   artistCounts: Map<string, number>;
   albumCounts: Map<string, number>;
@@ -90,13 +92,13 @@ export function buildProfile(
   playlist: { id: string; name: string; items: { id: string }[] },
   songs: Map<string, Song>,
 ): PlaylistProfile {
+  const members = playlist.items
+    .map((item) => songs.get(item.id))
+    .filter((song) => song !== undefined);
   const profile: PlaylistProfile = {
     id: playlist.id,
-    songs: new Set(
-      playlist.items
-        .map((item) => songs.get(item.id))
-        .filter((song) => song !== undefined),
-    ),
+    songs: new Map(members.map((song) => [song.id, song])),
+    keys: new Set(members.map((song) => song.key)),
     artistCounts: new Map(),
     albumCounts: new Map(),
     genreSum: emptyVector(),
@@ -110,7 +112,7 @@ export function buildProfile(
       () => 1,
     ),
   };
-  for (const song of profile.songs) {
+  for (const song of profile.songs.values()) {
     count(profile, song, 1);
   }
   return profile;
@@ -141,23 +143,23 @@ export function withoutSong<T>(
   song: Song,
   work: () => T,
 ): T {
-  if (!profile.songs.has(song)) {
+  if (!profile.songs.has(song.id)) {
     return work();
   }
-  profile.songs.delete(song);
+  profile.songs.delete(song.id);
   count(profile, song, -1);
   try {
     return work();
   } finally {
     count(profile, song, 1);
-    profile.songs.add(song);
+    profile.songs.set(song.id, song);
   }
 }
 
 /** Number of songs in all playlists per artist, without `song` itself. */
 export function countSorted(profiles: PlaylistProfile[], song: Song) {
   const containing = profiles.filter((profile) =>
-    profile.songs.has(song),
+    profile.songs.has(song.id),
   ).length;
   return new Map(
     song.artistIds.map((id) => [

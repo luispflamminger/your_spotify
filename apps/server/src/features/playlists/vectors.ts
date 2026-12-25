@@ -53,3 +53,12 @@ export function cosine(a: GenreVector, b: GenreVector) {
   const size = Math.sqrt(dot(a, a) * dot(b, b));
   return size < 1e-6 ? 0 : dot(a, b) / size;
 }
+
+/** The genres with the biggest weights, without those that have none. */
+export function strongestGenres(vector: GenreVector, limit: number) {
+  return [...vector.entries()]
+    .filter(([, weight]) => weight > 1e-6)
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .slice(0, limit)
+    .map(([index]) => names[index]!);
+}

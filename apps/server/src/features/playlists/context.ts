@@ -7,14 +7,18 @@ import {
   ArtistSimilarityModel,
   InfosModel,
   TrackModel,
+  UserModel,
 } from "../../database/Models";
 import { StoredGenre } from "../../database/schemas/genres";
+import { getWithDefault } from "../../tools/env";
+import { logger } from "../../tools/logger";
 import { ancestorsOf } from "../genres/vocabulary";
 import {
   getLikedTracks,
   getPlaylistsWithItems,
   PlaylistWithItems,
 } from "../library";
+import { songKey } from "../library/recordings";
 import {
   addGenre,
   addScaled,
@@ -26,6 +30,8 @@ import {
 
 export interface Song {
   id: string;
+  /** Equal for the same song on another release. */
+  key: string;
   name: string;
   durationMs: number;
   /** The primary artist is the first one. */
@@ -62,6 +68,7 @@ export interface Plays {
 /** Everything that playlists are made from. */
 export interface MusicContext {
   userId: string;
+  timezone: string;
   songs: Map<string, Song>;
   artists: Map<string, Artist>;
   plays: Plays;
@@ -180,8 +187,9 @@ function songGenres(artistIds: string[], artists: Map<string, Artist>) {
 const yearOf = (releaseDate: string | undefined) =>
   Number(releaseDate?.slice(0, 4)) || undefined;
 
-export async function loadContext(userId: string): Promise<MusicContext> {
-  const [plays, liked, allPlaylists] = await Promise.all([
+async function loadContext(userId: string): Promise<MusicContext> {
+  const [user, plays, liked, allPlaylists] = await Promise.all([
+    UserModel.findById(userId, { "settings.timezone": 1 }).lean(),
     loadPlays(userId),
     getLikedTracks(userId),
     getPlaylistsWithItems(userId),
@@ -227,6 +235,12 @@ export async function loadContext(userId: string): Promise<MusicContext> {
         track.id,
         {
           id: track.id,
+          key: songKey({
+            name: track.name,
+            artists: track.artists
+              .slice(0, 1)
+              .map((id) => ({ id, name: artists.get(id)?.name ?? "" })),
+          }),
           name: track.name,
           durationMs: track.duration_ms,
           artistIds: track.artists,
@@ -240,14 +254,66 @@ export async function loadContext(userId: string): Promise<MusicContext> {
       ];
     }),
   );
-  return { userId, songs, artists, plays, playlists };
+  return {
+    userId,
+    timezone: user?.settings.timezone ?? getWithDefault("TIMEZONE", "UTC"),
+    songs,
+    artists,
+    plays,
+    playlists,
+  };
 }
 
-/** From 0 to 1, how much two artists belong together. */
-export function artistSimilarity(
-  artists: Map<string, Artist>,
-  a: string,
-  b: string,
-) {
-  return a === b ? 1 : (artists.get(a)?.neighbours.get(b) ?? 0);
+const FRESH_MS = 5 * 60 * 1000;
+const KEPT_MS = 60 * 60 * 1000;
+
+interface CachedContext {
+  loadedAt: number;
+  context: Promise<MusicContext>;
+  refresh?: Promise<unknown>;
+  forget: NodeJS.Timeout;
+}
+
+const cache = new Map<string, CachedContext>();
+
+function store(userId: string, context: Promise<MusicContext>) {
+  clearTimeout(cache.get(userId)?.forget);
+  // It needs tens of megabytes, so keep it only while somebody uses it.
+  const forget = setTimeout(() => cache.delete(userId), KEPT_MS);
+  forget.unref();
+  cache.set(userId, { loadedAt: Date.now(), context, forget });
+}
+
+/**
+ * The user's music. Loading takes a second or two, so it is kept in memory.
+ * An older copy is returned at once and replaced in the background, unless
+ * `fresh` is set.
+ */
+export function getContext(
+  userId: string,
+  { fresh = false } = {},
+): Promise<MusicContext> {
+  const cached = cache.get(userId);
+  if (!cached || fresh) {
+    const context = loadContext(userId);
+    store(userId, context);
+    context.catch(() => cache.delete(userId));
+    return context;
+  }
+  if (Date.now() - cached.loadedAt > FRESH_MS && !cached.refresh) {
+    const context = loadContext(userId);
+    cached.refresh = context
+      .then(() => store(userId, context))
+      .catch((e) => {
+        cached.refresh = undefined;
+        logger.error("Could not refresh the music context", e);
+      });
+  }
+  return cached.context;
+}
+
+/** After a change that the next request must see. */
+export function forgetContext(userId: string) {
+  clearTimeout(cache.get(userId)?.forget);
+  cache.delete(userId);
 }

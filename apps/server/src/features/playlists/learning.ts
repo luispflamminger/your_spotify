@@ -25,16 +25,23 @@ export interface TestResult {
   hidden: number;
 }
 
+/** One hidden song and one playlist. */
+export interface SongTest {
+  songId: string;
+  confidence: number;
+  /** The song was really in the playlist. */
+  matches: boolean;
+}
+
 export interface Learned {
   model: Model;
-  profiles: Map<string, PlaylistProfile>;
   /** Makes the scores of each playlist honest, see `calibrate`. */
   offsets: Map<string, number>;
-  /** The tests of each playlist: the confidence, and if it was right. */
-  tests: Map<string, { confidence: number; matches: boolean }[]>;
+  tests: Map<string, SongTest[]>;
 }
 
 interface Row {
+  songId: string;
   playlistId: string;
   signals: number[];
   matches: boolean;
@@ -42,20 +49,35 @@ interface Row {
   score: number;
 }
 
-type LearnablePlaylist = MusicContext["playlists"][number];
+type LearnablePlaylist = Pick<
+  MusicContext["playlists"][number],
+  "id" | "name" | "items"
+>;
+
+/** The profiles of all playlists with enough songs. */
+export const buildProfiles = (
+  songs: Map<string, Song>,
+  playlists: LearnablePlaylist[],
+) =>
+  playlists
+    .map((playlist) => buildProfile(playlist, songs))
+    .filter((profile) => profile.songs.size >= MIN_SONGS);
 
 /** Songs whose playlists are known: sorted liked songs and some members. */
 function testSongs(songs: Map<string, Song>, profiles: PlaylistProfile[]) {
   const tests = new Set<Song>();
   for (const profile of profiles) {
-    const members = [...profile.songs];
+    const members = [...profile.songs.values()];
     const step = Math.max(1, members.length / MAX_TESTS_PER_PLAYLIST);
     for (let i = 0; i < members.length; i += step) {
       tests.add(members[Math.floor(i)]!);
     }
   }
   for (const song of songs.values()) {
-    if (song.likedAt && profiles.some((profile) => profile.songs.has(song))) {
+    if (
+      song.likedAt &&
+      profiles.some((profile) => profile.songs.has(song.id))
+    ) {
       tests.add(song);
     }
   }
@@ -95,19 +117,17 @@ const pause = () => new Promise((resolve) => setImmediate(resolve));
  * it belongs.
  */
 export async function learn(
-  context: MusicContext,
-  playlists: LearnablePlaylist[],
+  context: Pick<MusicContext, "songs" | "artists">,
+  profiles: PlaylistProfile[],
 ): Promise<Learned> {
-  const profiles = playlists
-    .map((playlist) => buildProfile(playlist, context.songs))
-    .filter((profile) => profile.songs.size >= MIN_SONGS);
   const rows: Row[] = [];
   for (const [index, song] of testSongs(context.songs, profiles).entries()) {
     const sorted = countSorted(profiles, song);
     for (const profile of profiles) {
       rows.push({
+        songId: song.id,
         playlistId: profile.id,
-        matches: profile.songs.has(song),
+        matches: profile.songs.has(song.id),
         fold: index % FOLDS,
         score: 0,
         signals: withoutSong(profile, song, () =>
@@ -143,25 +163,18 @@ export async function learn(
         return own
           .filter((row) => row.fold === fold)
           .map((row) => ({
+            songId: row.songId,
             confidence: sigmoid(row.score + offset),
             matches: row.matches,
           }));
       }).flat(),
     );
   }
-  return {
-    model: trainModel(rows),
-    profiles: new Map(profiles.map((profile) => [profile.id, profile])),
-    offsets,
-    tests,
-  };
+  return { model: trainModel(rows), offsets, tests };
 }
 
 /** How the tests of a playlist went for a confidence threshold. */
-export function testResult(
-  tests: { confidence: number; matches: boolean }[],
-  threshold: number,
-): TestResult {
+export function testResult(tests: SongTest[], threshold: number): TestResult {
   const suggested = tests.filter((test) => test.confidence >= threshold);
   return {
     suggested: suggested.length,
@@ -171,31 +184,34 @@ export function testResult(
 }
 
 export interface Fit {
-  playlistId: string;
+  profile: PlaylistProfile;
   /** From 0 to 1, how likely the user would add the song. */
   confidence: number;
-  signals: number[];
 }
 
 /** How well a song fits into each playlist that does not have it, best first. */
 export function findPlaylists(
   context: Pick<MusicContext, "artists">,
   learned: Learned,
+  profiles: PlaylistProfile[],
   song: Song,
 ): Fit[] {
-  const profiles = [...learned.profiles.values()];
   const sorted = countSorted(profiles, song);
-  return profiles
-    .filter((profile) => !profile.songs.has(song))
-    .map((profile) => {
-      const signals = measure(context, profile, song, sorted);
-      return {
-        playlistId: profile.id,
-        signals,
-        confidence: sigmoid(
-          score(learned.model, signals) + learned.offsets.get(profile.id)!,
-        ),
-      };
-    })
-    .sort((a, b) => b.confidence - a.confidence);
+  return (
+    profiles
+      // Another release of the song counts, too.
+      .filter((profile) => !profile.keys.has(song.key))
+      .map((profile) => {
+        const signals = measure(context, profile, song, sorted);
+        return {
+          profile,
+          confidence: sigmoid(
+            // A playlist that is new since the last tests has no offset.
+            score(learned.model, signals) +
+              (learned.offsets.get(profile.id) ?? 0),
+          ),
+        };
+      })
+      .sort((a, b) => b.confidence - a.confidence)
+  );
 }
