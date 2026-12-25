@@ -185,6 +185,7 @@ export async function buildRecap(
     end: period.end.toISOString(),
     running: period.running,
     timezone: history.zone.name,
+    metric: metricUsed,
     cover: buildCover(history, context.plays, period.buckets, metricUsed),
     slides: await buildSlides(user, context),
   };

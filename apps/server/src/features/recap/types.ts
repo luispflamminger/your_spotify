@@ -336,6 +336,8 @@ export interface Recap {
   running: boolean;
   /** IANA name. All dates of the slides are shown in this time zone. */
   timezone: string;
+  /** What decides the order of songs and artists. */
+  metric: "number" | "duration";
   cover: RecapCover;
   slides: RecapSlide[];
 }
