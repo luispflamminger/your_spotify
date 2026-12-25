@@ -8,6 +8,7 @@ import {
   NotificationsNoneOutlined,
   PeopleOutlined,
   PersonOutlined,
+  QueueMusicOutlined,
   SettingsOutlined,
   TimerOutlined,
 } from "@mui/icons-material";
@@ -59,6 +60,12 @@ export const navigation: NavigationGroup[] = [
         label: "Library",
         icon: <LibraryMusicOutlined />,
         tab: true,
+        ownerOnly: true,
+      },
+      {
+        to: "/playlists",
+        label: "Playlists",
+        icon: <QueueMusicOutlined />,
         ownerOnly: true,
       },
     ],
