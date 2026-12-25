@@ -1,0 +1,25 @@
+.root {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.value {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  background: var(--line-strong);
+  border-radius: var(--radius-full);
+}
+
+.track > div {
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}

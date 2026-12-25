@@ -16,8 +16,10 @@ import { selectImportStates } from "../../../services/redux/modules/import/selec
 import { getImports } from "../../../services/redux/modules/import/thunk";
 import { ImporterStateType } from "../../../services/redux/modules/import/types";
 import { useAppDispatch } from "../../../services/redux/tools";
+import { formatCount, formatPlural } from "../../../ui";
 import FullPrivacy from "./FullPrivacy";
 import ImportHistory from "./ImportHistory";
+import MetadataStatus from "./MetadataStatus";
 import Privacy from "./Privacy";
 
 import s from "./index.module.css";
@@ -38,7 +40,7 @@ export default function Importer() {
   const dispatch = useAppDispatch();
   const imports = useSelector(selectImportStates);
   const [importType, setImportType] = useState<ImporterStateType>(
-    ImporterStateType.privacy,
+    ImporterStateType.fullPrivacy,
   );
   const [rateLimitedUntil, setRateLimitedUntil] = useState<Date | null>(null);
 
@@ -90,7 +92,9 @@ export default function Importer() {
     };
   }, [fetch, isAtLeastOneImportRunning]);
 
+  // Only this import needs requests to Spotify.
   const showRateLimit =
+    running?.type === ImporterStateType.privacy &&
     rateLimitedUntil !== null &&
     rateLimitedUntil.getTime() - Date.now() > MIN_RATE_LIMIT_NOTICE_MS;
 
@@ -104,7 +108,8 @@ export default function Importer() {
         {running && (
           <div>
             <Text className={s.progress} size="normal">
-              Importing {running.current} of {running.total}
+              Importing {formatCount(running.current)} of{" "}
+              {formatPlural(running.total, "play")}
             </Text>
             <LinearProgress
               style={{ width: "100%" }}
@@ -143,6 +148,7 @@ export default function Importer() {
           {Component && <Component />}
         </div>
       )}
+      <MetadataStatus importRunning={isAtLeastOneImportRunning} />
       {imports.length > 0 && <ImportHistory />}
     </TitleCard>
   );
