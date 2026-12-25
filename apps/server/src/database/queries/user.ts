@@ -1,10 +1,15 @@
-import { Types } from "mongoose";
+import { Model, Types } from "mongoose";
 
 import { NoResult } from "../../tools/errors/Database";
 import {
   AlbumModel,
   ArtistModel,
   InfosModel,
+  LibraryBacklogModel,
+  LibraryDismissalModel,
+  LibraryItemModel,
+  LibraryPlaylistModel,
+  LibraryStateModel,
   TrackModel,
   UserModel,
 } from "../Models";
@@ -271,6 +276,32 @@ export const deleteAllInfosFromUserId = (userId: string) =>
 export const deleteUser = (userId: string) =>
   UserModel.findByIdAndDelete(userId);
 
+/** Tracks that the library of a user needs, also when nobody played them. */
+const getLibraryTrackIds = async () => {
+  const [liked, inPlaylists, savedAlbums] = await Promise.all([
+    LibraryItemModel.distinct("id", { kind: "track" }),
+    LibraryPlaylistModel.distinct("items.id"),
+    LibraryItemModel.distinct("id", { kind: "album" }),
+  ]);
+  const onSavedAlbums = await TrackModel.distinct("id", {
+    album: { $in: savedAlbums },
+  });
+  return [...new Set([...liked, ...inPlaylists, ...onSavedAlbums])];
+};
+
+export const deleteAllLibraryData = (owner: string) =>
+  Promise.all(
+    [
+      LibraryItemModel,
+      LibraryPlaylistModel,
+      LibraryStateModel,
+      LibraryDismissalModel,
+      LibraryBacklogModel,
+    ].map((model: Model<any>) =>
+      model.deleteMany({ owner: new Types.ObjectId(owner) }),
+    ),
+  );
+
 export const deleteAllOrphanTracks = async () => {
   const tracks = await TrackModel.aggregate([
     {
@@ -281,7 +312,12 @@ export const deleteAllOrphanTracks = async () => {
         foreignField: "id",
       },
     },
-    { $match: { $expr: { $eq: [{ $size: "$infos" }, 0] } } },
+    {
+      $match: {
+        $expr: { $eq: [{ $size: "$infos" }, 0] },
+        id: { $nin: await getLibraryTrackIds() },
+      },
+    },
   ]);
 
   const tracksToDelete = tracks.map((tr) => tr._id);
@@ -303,6 +339,11 @@ export const deleteAllOrphanTracks = async () => {
   await AlbumModel.deleteMany({ _id: { $in: albumsToDelete } });
 
   const artists = await ArtistModel.aggregate([
+    {
+      $match: {
+        id: { $nin: await LibraryItemModel.distinct("id", { kind: "artist" }) },
+      },
+    },
     {
       $lookup: {
         as: "albums",
