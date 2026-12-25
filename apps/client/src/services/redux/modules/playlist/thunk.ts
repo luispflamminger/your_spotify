@@ -1,36 +1,37 @@
 import { api } from "../../../apis/api";
 import { myAsyncThunk } from "../../tools";
-import { Playlist, PlaylistContext } from "./types";
+import { alertMessage } from "../message/reducer";
+import { PlaylistContext } from "./types";
 
-export const fetchPlaylists = myAsyncThunk<Playlist[] | null, void>(
-  "@playlist/fetch",
-  async () => {
-    try {
-      const { data } = await api.getPlaylists();
-      return data;
-    } catch (e) {
-      console.error(e);
-    }
-    return null;
-  },
-);
-
-type AddToPlaylistPayload =
-  | { id: string; context: PlaylistContext }
-  | { id: undefined; name: string; context: PlaylistContext };
+interface AddToPlaylistPayload {
+  /** An existing playlist. Without it, a new one with the name is created. */
+  id?: string;
+  name: string;
+  context: PlaylistContext;
+}
 
 export const addToPlaylist = myAsyncThunk<void, AddToPlaylistPayload>(
   "@playlist/add",
-  async (payload, tapi) => {
+  async ({ id, name, context }, tapi) => {
     try {
-      await api.addToPlaylist(
-        payload.id,
-        "name" in payload ? payload.name : undefined,
-        payload.context,
+      await api.addToPlaylist(id, id ? undefined : name, context);
+      tapi.dispatch(
+        alertMessage({
+          level: "success",
+          message: id ? `Added to “${name}”` : `Created “${name}” in Spotify`,
+        }),
       );
-      tapi.dispatch(fetchPlaylists()).catch(console.error);
     } catch (e) {
       console.error(e);
+      tapi.dispatch(
+        alertMessage({
+          level: "error",
+          message: id
+            ? `Could not add the songs to “${name}”`
+            : "Could not create the playlist",
+        }),
+      );
+      throw e;
     }
   },
 );

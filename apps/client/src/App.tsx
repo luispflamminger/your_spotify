@@ -1,70 +1,55 @@
-import { useMediaQuery } from "@mui/material";
-import { ThemeProvider } from "@mui/system";
-import { useEffect } from "react";
-import { useSelector } from "react-redux";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { Suspense, useEffect } from "react";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import Layout from "./components/Layout";
-import Message from "./components/Message";
-import PlaylistDialog from "./components/PlaylistDialog";
-import PrivateRoute from "./components/PrivateRoute";
-import Wrapper from "./components/Wrapper";
-import { privateRoutes } from "./routes";
-import Login from "./scenes/Account/Login";
-import ApiEndpointSetToFronted from "./scenes/Error/ApiEndpointSetToFronted";
-import RegistrationsDisabled from "./scenes/Error/RegistrationsDisabled";
-import Logout from "./scenes/Logout";
-import { useDetectPointerType } from "./services/pointer";
-import { selectDarkMode } from "./services/redux/modules/user/selector";
+import { PageSkeleton } from "./components/PageSkeleton";
+import { PlaylistDialog } from "./components/PlaylistDialog";
+import { PrivateRoute, useSession } from "./components/Session";
+import { Toast } from "./components/Toast";
+import { privateRoutes, publicRoutes } from "./routes";
+import { useIsDark } from "./services/hooks/hooks";
 import { ShortcutsContextProvider } from "./services/shortcuts";
-import { useTheme } from "./services/theme";
 
-import "./App.css";
-
-function App() {
-  const dark = useSelector(selectDarkMode);
-  const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
-  const theme = useTheme();
-
-  useDetectPointerType();
+export default function App() {
+  const isDark = useIsDark();
 
   useEffect(() => {
-    const isDark = dark === "dark" || (dark === "follow" && prefersDarkMode);
     document.body.className = isDark ? "dark-vars" : "light-vars";
-  }, [dark, prefersDarkMode]);
+  }, [isDark]);
 
   return (
     <ShortcutsContextProvider>
-      <ThemeProvider theme={theme}>
-        <BrowserRouter>
-          <Wrapper />
-          <Message />
-          <PlaylistDialog />
-          <Layout>
-            <Routes>
-              {privateRoutes.map(({ path, element }) => (
-                <Route
-                  key={path}
-                  path={path}
-                  element={<PrivateRoute>{element}</PrivateRoute>}
-                />
-              ))}
-              <Route path="/logout" element={<Logout />} />
-              <Route path="/login" element={<Login />} />
-              <Route
-                path="/registrations-disabled"
-                element={<RegistrationsDisabled />}
-              />
-              <Route
-                path="/oauth/spotify" // Error page when someone accidentally configures their API_ENDPOINT to point to the frontend instead of the backend
-                element={<ApiEndpointSetToFronted />}
-              />
-            </Routes>
-          </Layout>
-        </BrowserRouter>
-      </ThemeProvider>
+      <BrowserRouter>
+        <Pages />
+        <PlaylistDialog />
+        <Toast />
+      </BrowserRouter>
     </ShortcutsContextProvider>
   );
 }
 
-export default App;
+function Pages() {
+  const { pathname } = useLocation();
+  useSession();
+  return (
+    <Layout>
+      <ErrorBoundary resetKey={pathname}>
+        <Suspense fallback={<PageSkeleton />}>
+          <Routes>
+            {privateRoutes.map(({ path, element }) => (
+              <Route
+                key={path}
+                path={path}
+                element={<PrivateRoute>{element}</PrivateRoute>}
+              />
+            ))}
+            {publicRoutes.map((route) => (
+              <Route key={route.path} {...route} />
+            ))}
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
+    </Layout>
+  );
+}
