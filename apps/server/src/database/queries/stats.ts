@@ -550,15 +550,30 @@ export const getBestOfHour = async (
         from: itemType.collection,
         localField: "items.itemId",
         foreignField: "id",
-        pipeline: [{ $project: { _id: 0, id: 1, name: 1, images: 1 } }],
+        pipeline: [
+          { $project: { _id: 0, id: 1, name: 1, images: 1, album: 1 } },
+        ],
         as: "full_items",
       },
     },
     { $sort: { _id: 1 } },
   ]);
+  // Songs have the picture of their album. One query for all hours is faster
+  // than a second $lookup.
+  const albumIds = bestOfHour.flatMap((hour: any) =>
+    hour.full_items.flatMap((item: any) => item.album ?? []),
+  );
+  const albums = await AlbumModel.find(
+    { id: { $in: albumIds } },
+    { _id: 0, id: 1, images: 1 },
+  ).lean();
+  const imagesOf = new Map(albums.map(({ id, images }) => [id, images]));
   bestOfHour.forEach((hour: any) => {
     hour.full_items = Object.fromEntries(
-      hour.full_items.map((e: any) => [e.id, e]),
+      hour.full_items.map(({ album, ...item }: any) => [
+        item.id,
+        album ? { ...item, images: imagesOf.get(album) } : item,
+      ]),
     );
   });
   return bestOfHour;
