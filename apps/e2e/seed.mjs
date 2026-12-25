@@ -69,9 +69,9 @@ const user = (id, username, settings = {}) => ({
 async function seedLibrary(db, owner, tracks) {
   const firstSeenAt = new Date();
   const liked = tracks.slice(0, 12).map(({ id }) => ({ kind: "track", id }));
-  const saved = [
-    ...new Set([tracks.at(0).album, tracks.at(-1).album]),
-  ].map((id) => ({ kind: "album", id }));
+  const saved = [...new Set([tracks.at(0).album, tracks.at(-1).album])].map(
+    (id) => ({ kind: "album", id }),
+  );
   const followed = [{ kind: "artist", id: tracks[0].artists[0] }];
   await db
     .collection("libraryitems")
@@ -96,9 +96,7 @@ async function seedLibrary(db, owner, tracks) {
       itemsSnapshotId: "1",
       total: 5,
       position: 0,
-      items: tracks
-        .slice(0, 5)
-        .map(({ id }) => ({ id, addedAt: firstSeenAt })),
+      items: tracks.slice(0, 5).map(({ id }) => ({ id, addedAt: firstSeenAt })),
       firstSeenAt,
     });
   const synced = { syncedAt: firstSeenAt, fullSyncedAt: firstSeenAt };
@@ -130,10 +128,12 @@ async function seedPersona(db, name, index, key) {
   const id = `5f00000000000000000001${String(index).padStart(2, "0")}`;
   const persona = createPersona(name, Date.now());
   const { timezone, locale, plays, tracks } = persona;
-  await db.collection("users").insertOne({
-    ...user(id, name, { timezone }),
-    firstListenedAt: plays[0].played_at,
-  });
+  await db
+    .collection("users")
+    .insertOne({
+      ...user(id, name, { timezone }),
+      firstListenedAt: plays[0].played_at,
+    });
   const owner = new ObjectId(id);
   await storePersona(db, persona, owner);
   await seedLibrary(db, owner, tracks);
@@ -206,9 +206,12 @@ export async function seed(endpoint, personas = []) {
     // Has not listened to anything yet.
     user("5f0000000000000000000002", "ben"),
   ]);
-  // A migration creates this key on a real server.
+  // Migrations create the key and the preferences on a real server.
   const key = randomBytes(32).toString("hex");
   await db.collection("privatedatas").insertOne({ jwtPrivateKey: key });
+  await db
+    .collection("globalpreferences")
+    .insertOne({ allowRegistrations: true, allowAffinity: true });
 
   const owner = new ObjectId(OWNER_ID);
   const firstSeenAt = new Date();
