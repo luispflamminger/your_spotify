@@ -2,8 +2,11 @@ import { Model, Types } from "mongoose";
 
 import { NoResult } from "../../tools/errors/Database";
 import {
+  ActivityModel,
   AlbumModel,
   ArtistModel,
+  FeatureSettingsModel,
+  ImporterStateModel,
   InfosModel,
   LibraryBacklogModel,
   LibraryDismissalModel,
@@ -13,7 +16,11 @@ import {
   RadarArtistModel,
   RadarMarkModel,
   RadarProfileModel,
+  RecapModel,
   SkipModel,
+  SmartPlaylistModel,
+  SortingPlaylistModel,
+  SortingSuggestionModel,
   TrackModel,
   UserModel,
 } from "../Models";
@@ -301,6 +308,22 @@ export const deleteAllRadarData = (owner: string) =>
         model.deleteMany({ owner: new Types.ObjectId(owner) }),
     ),
   );
+
+/** What the other features store for a user. */
+export const deleteAllFeatureData = async (user: string) => {
+  const owner = new Types.ObjectId(user);
+  await Promise.all(
+    [
+      ActivityModel,
+      FeatureSettingsModel,
+      RecapModel,
+      SmartPlaylistModel,
+      SortingPlaylistModel,
+      SortingSuggestionModel,
+    ].map((model: Model<any>) => model.deleteMany({ owner })),
+  );
+  await ImporterStateModel.deleteMany({ user: owner });
+};
 
 /** Deletes the tracks without plays, and the albums and artists without tracks. */
 export const deleteAllOrphanTracks = async () => {
