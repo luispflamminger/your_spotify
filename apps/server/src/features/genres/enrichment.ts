@@ -18,38 +18,46 @@ import {
   searchDeezerTracks,
 } from "../../tools/apis/deezerApi";
 import {
+  findListenBrainzRecordings,
   getListenBrainzArtists,
+  getListenBrainzCountries,
   getListenBrainzSimilarArtists,
+  LISTENBRAINZ_BATCH,
   ListenBrainzArtist,
 } from "../../tools/apis/listenBrainzApi";
-import {
-  getMusicBrainzArtistsByUrl,
-  searchMusicBrainzRecordings,
-} from "../../tools/apis/musicBrainzApi";
 import {
   getWikidataArtists,
   WikidataArtist,
   WikidataKey,
 } from "../../tools/apis/wikidataApi";
 import { logger } from "../../tools/logger";
-import { chunk, uniq, uniqBy } from "../../tools/misc";
+import { chunk, uniq, uniqBy, wait } from "../../tools/misc";
+import { directGenres, isSpecific } from "./derive";
+import { identifyBySongs } from "./identify";
 import { isSameName, isSameTitle } from "./matching";
+import { toCountry } from "./scenes";
 
 /** The requests that the enrichment makes. Tests replace them. */
 export const sources = {
   getDeezerAlbumGenres,
   getDeezerRelatedArtists,
   searchDeezerTracks,
+  findListenBrainzRecordings,
   getListenBrainzArtists,
+  getListenBrainzCountries,
   getListenBrainzSimilarArtists,
-  getMusicBrainzArtistsByUrl,
-  searchMusicBrainzRecordings,
   getWikidataArtists,
 };
 export type Sources = typeof sources;
 
-const BATCH_SIZE = 25;
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** Increase it when the sources change, so that all artists are asked again. */
+const SOURCES_VERSION = 2;
+const BATCH_SIZE = LISTENBRAINZ_BATCH;
+/** Deezer needs several requests per artist, so results come in small steps. */
+const DEEZER_BATCH_SIZE = 20;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const RECHECK_INCOMPLETE_MS = 3 * HOUR_MS;
 const RECHECK_FOUND_MS = 120 * DAY_MS;
 const RECHECK_MISSED_MS = 7 * DAY_MS;
 const MAX_RECHECK_MISSED_MS = 90 * DAY_MS;
@@ -57,32 +65,22 @@ const TITLES_PER_ARTIST = 3;
 const MAX_EDGES = 60;
 // Deezer gives similar artists in order, but without a score.
 const DEEZER_RELATED_COUNT = 25;
-// Deezer has only wide genres: skip it when other sources have enough.
-const ENOUGH_TAGS = 4;
+/** How long to wait for a source that is down, and how often in one run. */
+const OUTAGE_PAUSE_MS = 5.5 * 60 * 1000;
+const MAX_OUTAGES = 3;
+/** After so many artists in a row without an answer, Deezer is down. */
+const MAX_DEEZER_FAILURES = 3;
 
-const deezerUrl = (id: string) => `https://www.deezer.com/artist/${id}`;
-const spotifyUrl = (id: string) => `https://open.spotify.com/artist/${id}`;
 const isLocal = (artistId: string) => artistId.startsWith("local-");
 
-// English country names, as MusicBrainz writes them, to their codes.
-const countryCodes = new Map<string, string>();
-const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
-const LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
-for (const code of LETTERS.flatMap((a) => LETTERS.map((b) => a + b))) {
-  const name = countryNames.of(code);
-  if (name && name !== code && !countryCodes.has(name)) {
-    countryCodes.set(name, code);
-  }
-}
-
-interface Candidate {
+interface Findings {
   artistId: string;
   name: string;
   /** The most played titles first. */
   titles: string[];
-}
-
-interface Findings extends Candidate {
+  /** What the database has from earlier checks. */
+  stored?: Omit<ArtistGenres, "genres">;
+  storedEdges: SimilarityEdge[];
   mbids: string[];
   deezerId?: string;
   wikidataId?: string;
@@ -95,12 +93,9 @@ interface Findings extends Candidate {
   incomplete: boolean;
 }
 
-/**
- * The artists to check now: unknown ones and those whose data is old. The
- * most played artists come first, then artists of the library and guests.
- */
-export async function getArtistsToCheck(now = new Date()) {
-  const [plays, guests, likedIds, playlists, done] = await Promise.all([
+/** All artists, the most played ones first, then the library and guests. */
+async function getAllArtists() {
+  const [plays, guests, likedIds, playlists] = await Promise.all([
     InfosModel.aggregate<{ _id: string }>([
       { $group: { _id: "$primaryArtistId", plays: { $sum: 1 } } },
       { $sort: { plays: -1, _id: 1 } },
@@ -108,21 +103,44 @@ export async function getArtistsToCheck(now = new Date()) {
     InfosModel.distinct("artistIds"),
     LibraryItemModel.distinct("id", { kind: "track", removedAt: null }),
     LibraryPlaylistModel.distinct("items.id", { removedAt: null }),
-    ArtistGenresModel.distinct("artistId", { nextCheckAt: { $gt: now } }),
   ]);
   const libraryArtists = await TrackModel.distinct("artists", {
     id: { $in: [...likedIds, ...playlists] },
   });
-  const skip = new Set(done);
   return uniq([
     ...plays.map((entry) => entry._id),
     ...libraryArtists,
     ...guests,
-  ]).filter((id) => id && !skip.has(id));
+  ]).filter(Boolean);
 }
 
-async function loadCandidates(artistIds: string[]): Promise<Candidate[]> {
-  const [artists, tracks] = await Promise.all([
+/**
+ * The artists to check now, the most important ones first: unknown ones,
+ * those whose data is old, and those that an older version of the app checked.
+ */
+export async function getArtistsToCheck(now = new Date()) {
+  const [all, done] = await Promise.all([
+    getAllArtists(),
+    ArtistGenresModel.distinct("artistId", {
+      nextCheckAt: { $gt: now },
+      version: SOURCES_VERSION,
+    }),
+  ]);
+  const skip = new Set(done);
+  return all.filter((id) => !skip.has(id));
+}
+
+async function getArtistsForDeezer() {
+  const [all, waiting] = await Promise.all([
+    getAllArtists(),
+    ArtistGenresModel.distinct("artistId", { needsDeezer: true }),
+  ]);
+  const wanted = new Set(waiting);
+  return all.filter((id) => wanted.has(id));
+}
+
+async function loadArtists(artistIds: string[]): Promise<Findings[]> {
+  const [artists, tracks, stored, similarities] = await Promise.all([
     ArtistModel.find(
       { id: { $in: artistIds } },
       { _id: 0, id: 1, name: 1 },
@@ -130,6 +148,11 @@ async function loadCandidates(artistIds: string[]): Promise<Candidate[]> {
     TrackModel.find(
       { artists: { $in: artistIds } },
       { _id: 0, id: 1, name: 1, artists: 1 },
+    ).lean(),
+    ArtistGenresModel.find({ artistId: { $in: artistIds } }).lean(),
+    ArtistSimilarityModel.find(
+      { artistId: { $in: artistIds } },
+      { _id: 0, artistId: 1, edges: 1 },
     ).lean(),
   ]);
   const plays = new Map(
@@ -140,7 +163,17 @@ async function loadCandidates(artistIds: string[]): Promise<Candidate[]> {
       ])
     ).map((entry) => [entry._id, entry.plays]),
   );
+  const tracksByArtist = new Map<string, typeof tracks>();
+  for (const track of tracks) {
+    for (const id of track.artists) {
+      const own = tracksByArtist.get(id) ?? [];
+      own.push(track);
+      tracksByArtist.set(id, own);
+    }
+  }
   const nameById = new Map(artists.map((artist) => [artist.id, artist.name]));
+  const storedById = new Map(stored.map((entry) => [entry.artistId, entry]));
+  const edgesById = new Map(similarities.map((s) => [s.artistId, s.edges]));
   return artistIds.flatMap((artistId) => {
     const name = nameById.get(artistId);
     if (!name) {
@@ -150,119 +183,115 @@ async function loadCandidates(artistIds: string[]): Promise<Candidate[]> {
       // Sources file a song under its main artist.
       (track.artists[0] === artistId ? 1_000_000 : 0) +
       (plays.get(track.id) ?? 0);
-    const titles = tracks
-      .filter((track) => track.artists.includes(artistId))
+    const titles = (tracksByArtist.get(artistId) ?? [])
       .sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id))
       .map((track) => track.name);
     return [
-      { artistId, name, titles: uniq(titles).slice(0, TITLES_PER_ARTIST) },
+      {
+        artistId,
+        name,
+        titles: uniq(titles).slice(0, TITLES_PER_ARTIST),
+        stored: storedById.get(artistId),
+        storedEdges: edgesById.get(artistId) ?? [],
+        mbids: [],
+        tags: {},
+        edges: [],
+        incomplete: false,
+      },
     ];
   });
 }
 
-/** Runs one step for the artists. When its source is down, others go on. */
+/**
+ * Runs one step for the artists. When its source is down, others go on.
+ * Returns whether it worked.
+ */
 async function step(
   name: string,
   artists: Findings[],
   run: () => Promise<void>,
 ) {
   if (artists.length === 0) {
-    return;
+    return true;
   }
   try {
     await run();
+    return true;
   } catch (e) {
     logger.warn(`Genres: ${name} failed: ${e?.message ?? e}`);
     for (const artist of artists) {
       artist.incomplete = true;
     }
+    return false;
   }
 }
 
-function applyWikidata(artist: Findings, entry: WikidataArtist) {
-  artist.wikidataId = entry.wikidataId;
-  artist.deezerId ??= entry.deezerIds[0];
-  artist.mbids = uniq([...artist.mbids, ...entry.mbids]);
-  artist.tags.wikidata = entry.genres.map((name) => ({ name, count: 1 }));
-  // "DD" was East Germany.
-  const countries = uniq(
-    entry.countries.map((code) => (code === "DD" ? "DE" : code)),
-  );
-  // Somebody who sings in German belongs to the German scene, wherever the
-  // passport is from.
-  artist.country ??= entry.languages[0] === "de" ? "DE" : countries[0];
-}
-
-async function findInWikidata(
+/** Finds the entries of the artists, one for each at most. */
+async function askWikidata(
   api: Sources,
   key: WikidataKey,
   artists: Findings[],
-  idsOf: (artist: Findings) => string[],
+  idOf: (artist: Findings) => string,
 ) {
-  const entries = await api.getWikidataArtists(key, artists.flatMap(idsOf));
+  const entries = await api.getWikidataArtists(key, artists.map(idOf));
   const field = {
     spotifyId: "spotifyIds",
     deezerId: "deezerIds",
     mbid: "mbids",
   } as const;
-  for (const artist of artists) {
-    const ids = idsOf(artist);
-    const entry = entries.find((candidate) =>
-      candidate[field[key]].some((id) => ids.includes(id)),
-    );
-    if (entry) {
+  return artists.flatMap((artist) => {
+    const entry = entries.find((e) => e[field[key]].includes(idOf(artist)));
+    return entry ? [{ artist, entry }] : [];
+  });
+}
+
+function applyWikidata(artist: Findings, entry: WikidataArtist) {
+  artist.wikidataId = entry.wikidataId;
+  artist.deezerId ??= entry.deezerIds[0];
+  artist.tags.wikidata = entry.genres.map((name) => ({ name, count: 1 }));
+  artist.country ??= toCountry(entry.countries[0]);
+}
+
+const byMbid = (artist: Findings) => artist.mbids[0]!;
+
+/**
+ * Finds the MusicBrainz IDs: by songs, and by the Spotify ID in Wikidata.
+ * Several songs that agree are the best evidence, because links between the
+ * databases sometimes lead to a namesake.
+ */
+async function identify(api: Sources, artists: Findings[]) {
+  let bySongs: Awaited<ReturnType<typeof identifyBySongs>> = [];
+  let bySpotifyId: Awaited<ReturnType<typeof askWikidata>> = [];
+  const withSpotifyId = artists.filter(({ artistId }) => !isLocal(artistId));
+  const [answered] = await Promise.all([
+    step("ListenBrainz songs", artists, async () => {
+      bySongs = await identifyBySongs(artists, api.findListenBrainzRecordings);
+    }),
+    step("Wikidata", withSpotifyId, async () => {
+      bySpotifyId = await askWikidata(
+        api,
+        "spotifyId",
+        withSpotifyId,
+        (artist) => artist.artistId,
+      );
+    }),
+  ]);
+  const entryOf = new Map(bySpotifyId.map((e) => [e.artist, e.entry]));
+  for (const [index, artist] of artists.entries()) {
+    const song = bySongs[index];
+    const entry = entryOf.get(artist);
+    const agrees =
+      !song || !entry?.mbids.length || entry.mbids.includes(song.mbid);
+    if (entry && (agrees || !song.sure)) {
       applyWikidata(artist, entry);
+      artist.mbids = agrees && song ? [song.mbid] : entry.mbids;
+      artist.identity = "spotify-id";
+    } else if (song) {
+      artist.mbids = [song.mbid];
+      artist.identity = "title";
     }
   }
-}
-
-async function findInMusicBrainz(
-  api: Sources,
-  artists: Findings[],
-  urlOf: (artist: Findings) => string,
-) {
-  const found = await api.getMusicBrainzArtistsByUrl(artists.map(urlOf));
-  for (const artist of artists) {
-    const match = found.get(urlOf(artist));
-    if (match) {
-      artist.mbids = uniq([match.id, ...artist.mbids]);
-      artist.country = match.country ?? artist.country;
-    }
-  }
-}
-
-/** Finds the artist in Deezer by a song, so that namesakes do not match. */
-async function findInDeezer(api: Sources, artist: Findings) {
-  for (const title of artist.titles) {
-    const tracks = await api.searchDeezerTracks(title, artist.name);
-    const match = tracks.find(
-      (track) =>
-        isSameName(track.artist.name, artist.name) &&
-        isSameTitle(track.title, title),
-    );
-    if (match) {
-      return String(match.artist.id);
-    }
-  }
-  return undefined;
-}
-
-/** The same in MusicBrainz, for artists that Deezer does not link to. */
-async function findInMusicBrainzByTitle(api: Sources, artist: Findings) {
-  const title = artist.titles[0];
-  if (!title) {
-    return;
-  }
-  const recordings = await api.searchMusicBrainzRecordings(title, artist.name);
-  const match = recordings
-    .filter((recording) => isSameTitle(recording.title, title))
-    .flatMap((recording) => recording["artist-credit"])
-    .find((credit) => isSameName(credit.artist.name, artist.name));
-  if (match) {
-    artist.mbids = [match.artist.id];
-    artist.country = match.artist.country ?? artist.country;
-    artist.identity ??= "title";
-  }
+  return answered;
 }
 
 function applyListenBrainz(artist: Findings, entries: ListenBrainzArtist[]) {
@@ -284,69 +313,117 @@ function applyListenBrainz(artist: Findings, entries: ListenBrainzArtist[]) {
     count,
   }));
   artist.beginYear = best.begin_year;
-  artist.country ??= best.area ? countryCodes.get(best.area) : undefined;
   artist.deezerId ??= Object.values(best.rels ?? {})
     .map((url) => /deezer\.com\/(?:\w+\/)?artist\/(\d+)/.exec(url)?.[1])
     .find((id) => id !== undefined);
 }
 
-async function addListenBrainzEdges(api: Sources, artists: Findings[]) {
-  const similar = await api.getListenBrainzSimilarArtists(
-    artists.map((artist) => artist.mbids[0]!),
-  );
-  for (const artist of artists) {
-    // The API can give the same artist several times.
-    const own = uniqBy(
-      similar.filter((entry) => entry.reference_mbid === artist.mbids[0]),
-      (entry) => entry.artist_mbid,
-    );
-    const maxScore = Math.max(1, ...own.map((entry) => entry.score));
-    artist.edges.push(
-      ...own.map((entry) => ({
-        name: entry.name,
-        mbid: entry.artist_mbid,
-        // The root keeps the middle of the list, because the counts of a few
-        // very popular artists are far above all others.
-        score: 0.8 * Math.sqrt(entry.score / maxScore),
-        source: "listenbrainz" as const,
-      })),
-    );
-  }
-}
-
-const tagCount = (artist: Findings) =>
-  (artist.tags.musicbrainz?.length ?? 0) + (artist.tags.wikidata?.length ?? 0);
-
-async function addDeezerData(api: Sources, artist: Findings) {
-  const id = artist.deezerId!;
-  const related = await api.getDeezerRelatedArtists(id);
+function addListenBrainzEdges(
+  artist: Findings,
+  similar: Awaited<ReturnType<Sources["getListenBrainzSimilarArtists"]>>,
+) {
+  // The API can give the same artist several times.
+  const own = uniqBy(similar, (entry) => entry.artist_mbid);
+  const maxScore = Math.max(1, ...own.map((entry) => entry.score));
   artist.edges.push(
-    ...related
-      .slice(0, DEEZER_RELATED_COUNT)
-      .map((entry, index) => ({
-        name: entry.name,
-        deezerId: String(entry.id),
-        score: 0.9 * (1 - index / (DEEZER_RELATED_COUNT * 1.5)),
-        source: "deezer" as const,
-      })),
+    ...own.map((entry) => ({
+      name: entry.name,
+      mbid: entry.artist_mbid,
+      // The root keeps the middle of the list, because the counts of a few
+      // very popular artists are far above all others.
+      score: 0.8 * Math.sqrt(entry.score / maxScore),
+      source: "listenbrainz" as const,
+    })),
   );
-  if (tagCount(artist) < ENOUGH_TAGS) {
-    artist.tags.deezer = await api.getDeezerAlbumGenres(id);
-  }
 }
 
-async function save(artist: Findings, now: Date) {
+/** Tags, country and similar artists of all artists with a MusicBrainz ID. */
+async function describe(api: Sources, all: Findings[]) {
+  const artists = all.filter((artist) => artist.mbids.length > 0);
+  const answers = [
+    await step("ListenBrainz", artists, async () => {
+      const entries = await api.getListenBrainzArtists(
+        artists.flatMap((artist) => artist.mbids),
+      );
+      for (const artist of artists) {
+        applyListenBrainz(artist, entries);
+      }
+    }),
+  ];
+  const withoutWikidata = artists.filter((artist) => !artist.wikidataId);
+  answers.push(
+    ...(await Promise.all([
+      step("ListenBrainz countries", artists, async () => {
+        const countries = await api.getListenBrainzCountries(
+          artists.map(byMbid),
+        );
+        for (const artist of artists) {
+          // Where the music is from, and not the passport as in Wikidata.
+          artist.country =
+            toCountry(countries.get(byMbid(artist))) ?? artist.country;
+        }
+      }),
+      step("ListenBrainz similarity", artists, async () => {
+        const similar = Map.groupBy(
+          await api.getListenBrainzSimilarArtists(artists.map(byMbid)),
+          (entry) => entry.reference_mbid,
+        );
+        for (const artist of artists) {
+          addListenBrainzEdges(artist, similar.get(byMbid(artist)) ?? []);
+        }
+      }),
+    ])),
+  );
+  // Not a reason to stop: ListenBrainz has more and better genres.
+  await step("Wikidata", withoutWikidata, async () => {
+    for (const { artist, entry } of await askWikidata(
+      api,
+      "mbid",
+      withoutWikidata,
+      byMbid,
+    )) {
+      applyWikidata(artist, entry);
+    }
+  });
+  return answers.every(Boolean);
+}
+
+/** The new edges, and the old ones of sources that gave nothing new. */
+const mergeEdges = ({ edges, storedEdges }: Findings) => {
+  const renewed = new Set(edges.map((edge) => edge.source));
+  return [...edges, ...storedEdges.filter((edge) => !renewed.has(edge.source))]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_EDGES);
+};
+
+/** Whether the other sources say enough to guess the exact genres. */
+function lacksData(artist: Findings) {
+  const direct = directGenres({
+    tags: { ...artist.stored?.tags, ...artist.tags },
+    isEnglish: false,
+  });
+  return !isSpecific(direct) || mergeEdges(artist).length === 0;
+}
+
+const hasAnswerOfDeezer = ({ stored, storedEdges }: Findings) =>
+  stored?.tags?.deezer !== undefined ||
+  storedEdges.some((edge) => edge.source === "deezer");
+
+async function save(
+  artist: Findings,
+  now: Date,
+  /** Whether to ask Deezer later. */
+  needsDeezer: boolean,
+) {
   const { artistId, name, deezerId, wikidataId, country, beginYear } = artist;
   const mbid = artist.mbids[0];
-  const found = Boolean(mbid || deezerId || wikidataId);
-  const previous = await ArtistGenresModel.findOne(
-    { artistId },
-    { misses: 1 },
-  ).lean();
-  const misses = found ? 0 : (previous?.misses ?? 0) + 1;
-  const wait = artist.incomplete
-    ? DAY_MS
-    : found
+  const isFound = Boolean(mbid || deezerId || wikidataId);
+  const oldMisses = artist.stored?.misses ?? 0;
+  // A source that is down says nothing about the artist.
+  const misses = isFound ? 0 : artist.incomplete ? oldMisses : oldMisses + 1;
+  const recheckMs = artist.incomplete
+    ? RECHECK_INCOMPLETE_MS
+    : isFound
       ? RECHECK_FOUND_MS
       : Math.min(RECHECK_MISSED_MS * 2 ** (misses - 1), MAX_RECHECK_MISSED_MS);
   // Only what was found: a source that is down must not remove older data.
@@ -373,131 +450,198 @@ async function save(artist: Findings, now: Date) {
         name,
         ...facts,
         checkedAt: now,
-        nextCheckAt: new Date(now.getTime() + wait),
+        nextCheckAt: new Date(now.getTime() + recheckMs),
         misses,
+        needsDeezer,
+        version: SOURCES_VERSION,
       },
     },
     { upsert: true },
   );
   if (artist.edges.length > 0) {
-    const edges = artist.edges
-      .sort((a, b) => b.score - a.score)
-      .slice(0, MAX_EDGES);
     await ArtistSimilarityModel.updateOne(
       { artistId },
-      { $set: { edges } },
+      { $set: { edges: mergeEdges(artist) } },
       { upsert: true },
     );
   }
 }
 
-/** Asks all sources about a few artists and stores the answers. */
+/**
+ * Asks the sources that answer for many artists at once, and stores the
+ * answers. `answered` is false when the main source is down.
+ */
 export async function checkArtists(
   artistIds: string[],
   api: Sources = sources,
   now = new Date(),
 ) {
-  const candidates = await loadCandidates(artistIds);
-  const artists = candidates.map(
-    (candidate): Findings => ({
-      ...candidate,
-      mbids: [],
-      tags: {},
-      edges: [],
-      incomplete: false,
-    }),
+  const artists = await loadArtists(artistIds);
+  const identified = await identify(api, artists);
+  const described = await describe(api, artists);
+  await Promise.all(
+    artists.map((artist) =>
+      save(artist, now, lacksData(artist) && !hasAnswerOfDeezer(artist)),
+    ),
   );
+  if (artists.length < artistIds.length) {
+    // Artists without a name in the catalogue get their turn later.
+    logger.debug(
+      `Genres: ${artistIds.length - artists.length} artists have no name yet`,
+    );
+  }
+  return { checked: artists.length, answered: identified && described };
+}
 
-  const spotifyArtists = artists.filter((artist) => !isLocal(artist.artistId));
-  await step("Wikidata", spotifyArtists, () =>
-    findInWikidata(api, "spotifyId", spotifyArtists, (a) => [a.artistId]),
-  );
-  await step("MusicBrainz", spotifyArtists, () =>
-    findInMusicBrainz(api, spotifyArtists, (a) => spotifyUrl(a.artistId)),
-  );
-  for (const artist of artists) {
-    if (artist.mbids.length > 0 || artist.wikidataId) {
-      artist.identity = "spotify-id";
+/** Finds the artist in Deezer by a song, so that namesakes do not match. */
+async function findInDeezer(api: Sources, artist: Findings) {
+  for (const title of artist.titles) {
+    const tracks = await api.searchDeezerTracks(title, artist.name);
+    const match = tracks.find(
+      (track) =>
+        isSameName(track.artist.name, artist.name) &&
+        isSameTitle(track.title, title),
+    );
+    if (match) {
+      return String(match.artist.id);
     }
   }
+  return undefined;
+}
 
-  // One by one, because Deezer has no lookup for many artists. The links of
-  // the databases above sometimes lead to a namesake, so a song decides.
+async function addDeezerData(api: Sources, artist: Findings) {
+  artist.deezerId =
+    artist.stored?.deezerId ?? (await findInDeezer(api, artist));
+  const id = artist.deezerId;
+  if (!id) {
+    return;
+  }
+  artist.identity = artist.stored?.identity ?? "deezer-title";
+  const related = await api.getDeezerRelatedArtists(id);
+  artist.edges.push(
+    ...related
+      .slice(0, DEEZER_RELATED_COUNT)
+      .map((entry, index) => ({
+        name: entry.name,
+        deezerId: String(entry.id),
+        score: 0.9 * (1 - index / (DEEZER_RELATED_COUNT * 1.5)),
+        source: "deezer" as const,
+      })),
+  );
+  artist.tags.deezer = await api.getDeezerAlbumGenres(id);
+}
+
+/**
+ * Asks Deezer about artists for which the others had too little. It needs
+ * several requests for each artist.
+ */
+export async function checkInDeezer(
+  artistIds: string[],
+  api: Sources = sources,
+  now = new Date(),
+) {
+  const artists = await loadArtists(artistIds);
+  const done: Findings[] = [];
+  let failures = 0;
   for (const artist of artists) {
-    await step("Deezer search", [artist], async () => {
-      const deezerId = await findInDeezer(api, artist);
-      if (deezerId) {
-        artist.deezerId = deezerId;
-        artist.identity ??= "deezer-title";
-      }
-    });
-  }
-
-  const viaDeezer = artists.filter((a) => a.deezerId && a.mbids.length === 0);
-  await step("MusicBrainz", viaDeezer, () =>
-    findInMusicBrainz(api, viaDeezer, (a) => deezerUrl(a.deezerId!)),
-  );
-  const wikidataViaDeezer = artists.filter((a) => a.deezerId && !a.wikidataId);
-  await step("Wikidata", wikidataViaDeezer, () =>
-    findInWikidata(api, "deezerId", wikidataViaDeezer, (a) => [a.deezerId!]),
-  );
-  for (const artist of artists.filter((entry) => entry.mbids.length === 0)) {
-    await step("MusicBrainz search", [artist], () =>
-      findInMusicBrainzByTitle(api, artist),
+    const isAnswered = await step("Deezer", [artist], () =>
+      addDeezerData(api, artist),
     );
+    if (isAnswered) {
+      failures = 0;
+      done.push(artist);
+      continue;
+    }
+    failures += 1;
+    if (failures >= MAX_DEEZER_FAILURES) {
+      break;
+    }
   }
-
-  const withMbid = artists.filter((artist) => artist.mbids.length > 0);
-  await step("ListenBrainz", withMbid, async () => {
-    const entries = await api.getListenBrainzArtists(
-      withMbid.flatMap((artist) => artist.mbids),
-    );
-    for (const artist of withMbid) {
-      applyListenBrainz(artist, entries);
+  // The ID in Deezer can lead to the entries in the other databases.
+  const isNew = done.filter(
+    ({ deezerId, stored }) => deezerId && !stored?.mbid && !stored?.wikidataId,
+  );
+  await step("Wikidata", isNew, async () => {
+    for (const { artist, entry } of await askWikidata(
+      api,
+      "deezerId",
+      isNew,
+      (a) => a.deezerId!,
+    )) {
+      applyWikidata(artist, entry);
+      artist.mbids = entry.mbids;
     }
   });
-  await step("ListenBrainz similarity", withMbid, () =>
-    addListenBrainzEdges(api, withMbid),
-  );
-  for (const artist of artists.filter((entry) => entry.deezerId)) {
-    await step("Deezer", [artist], () => addDeezerData(api, artist));
-  }
-
-  await Promise.all(artists.map((artist) => save(artist, now)));
-
-  // Artists without a name in the catalogue get their turn later.
-  const known = new Set(artists.map((artist) => artist.artistId));
-  const unknown = artistIds.filter((id) => !known.has(id));
-  if (unknown.length > 0) {
-    logger.debug(`Genres: ${unknown.length} artists have no name yet`);
-  }
-  return artists.length;
+  await describe(api, isNew);
+  await Promise.all(done.map((artist) => save(artist, now, false)));
+  return { checked: done.length, answered: failures < MAX_DEEZER_FAILURES };
 }
 
 /**
  * Checks artists until all are done or the time is over. Each batch is
- * stored, so the next run goes on after a restart.
+ * stored, so the next run goes on after a restart. `onBatch` runs after each
+ * one.
  */
 export async function enrichArtists({
   maxMs,
-  maxArtists = Infinity,
   api = sources,
+  outagePauseMs = OUTAGE_PAUSE_MS,
   onBatch,
 }: {
   maxMs: number;
-  maxArtists?: number;
   api?: Sources;
-  onBatch?: (checked: number, total: number) => Promise<void> | void;
+  outagePauseMs?: number;
+  onBatch?: () => Promise<void> | void;
 }) {
   const end = Date.now() + maxMs;
-  const queue = (await getArtistsToCheck()).slice(0, maxArtists);
   let checked = 0;
-  for (const batch of chunk(queue, BATCH_SIZE)) {
-    if (Date.now() >= end) {
+  let outages = 0;
+  const run = async (
+    ids: string[],
+    size: number,
+    check: typeof checkArtists,
+  ) => {
+    const batches = chunk(ids, size);
+    while (batches.length > 0) {
+      if (Date.now() >= end) {
+        return false;
+      }
+      const result = await check(batches[0]!, api);
+      await onBatch?.();
+      if (result.answered) {
+        checked += result.checked;
+        batches.shift();
+        continue;
+      }
+      // The same batch again: it has the most played artists of the rest.
+      outages += 1;
+      if (outages > MAX_OUTAGES || Date.now() + outagePauseMs >= end) {
+        return false;
+      }
+      await wait(outagePauseMs);
+    }
+    return true;
+  };
+
+  let goOn = await run(await getArtistsToCheck(), BATCH_SIZE, checkArtists);
+  const known = new Set<string>();
+  while (goOn) {
+    const [next] = chunk(
+      (await getArtistsForDeezer()).filter((id) => !known.has(id)),
+      DEEZER_BATCH_SIZE,
+    );
+    if (!next) {
       break;
     }
-    checked += await checkArtists(batch, api);
-    await onBatch?.(checked, queue.length);
+    // An artist that fails keeps its turn for the next run.
+    next.forEach((id) => known.add(id));
+    goOn = await run(next, DEEZER_BATCH_SIZE, checkInDeezer);
   }
-  return { checked, left: queue.length - checked };
+  return {
+    checked,
+    left: (await getArtistsToCheck()).length,
+    leftForDeezer: await ArtistGenresModel.countDocuments({
+      needsDeezer: true,
+    }),
+  };
 }

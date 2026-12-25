@@ -45,6 +45,8 @@ const GENRE_NAMES: Record<number, string> = {
   75: "brazilian music",
   81: "indian music",
   197: "latin music",
+  95: "children's music",
+  457: "audiobook",
 };
 
 // Deezer answers some errors with status 200 and an error object.
