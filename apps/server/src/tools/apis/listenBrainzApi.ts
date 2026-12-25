@@ -1,13 +1,15 @@
 import { chunk } from "../misc";
 import { OpenDataClient, OpenDataError } from "./openDataClient";
 
-// Both sometimes answer "bad gateway" for a few seconds.
-const LIMITS = { intervalMs: 1000, maxAttempts: 6 };
-const client = new OpenDataClient("https://api.listenbrainz.org/1", LIMITS);
-const labsClient = new OpenDataClient(
-  "https://labs.api.listenbrainz.org",
-  LIMITS,
-);
+const API = "https://api.listenbrainz.org/1";
+const LABS = "https://labs.api.listenbrainz.org";
+// One client for both hosts: an application may send one request per second to
+// the whole service, and a refusal of one host counts for the other, too.
+const client = new OpenDataClient("", {
+  intervalMs: 1000,
+  // It sometimes answers "bad gateway" for a few seconds.
+  maxAttempts: 6,
+});
 
 /** The most IDs or songs in one request of the labs API. */
 export const LISTENBRAINZ_BATCH = 100;
@@ -24,7 +26,7 @@ const SIMILARITY_ALGORITHM =
  * itself is gone, that is a failure and not an answer.
  */
 async function askLabs<T>(path: string, json: unknown) {
-  const rows = await labsClient.get<T[]>(path, { json });
+  const rows = await client.get<T[]>(LABS + path, { json });
   if (!Array.isArray(rows)) {
     throw new OpenDataError(`ListenBrainz labs has no ${path}`);
   }
@@ -109,7 +111,7 @@ export async function getListenBrainzArtists(mbids: string[]) {
   const artists: ListenBrainzArtist[] = [];
   for (const part of chunk(mbids, DETAILS_BATCH)) {
     artists.push(
-      ...((await client.get<ListenBrainzArtist[]>("/metadata/artist/", {
+      ...((await client.get<ListenBrainzArtist[]>(`${API}/metadata/artist/`, {
         params: { artist_mbids: part.join(","), inc: "artist tag" },
       })) ?? []),
     );
