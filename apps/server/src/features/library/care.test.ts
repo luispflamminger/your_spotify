@@ -1,9 +1,16 @@
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { createLibraryUser, daysAgo, play } from "../../../test/library";
 import { spotify } from "../../../test/setup";
-import { LibraryItemModel, UserModel } from "../../database/Models";
+import {
+  ActivityModel,
+  LibraryDismissalModel,
+  LibraryItemModel,
+  UserModel,
+} from "../../database/Models";
+import { SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { getActivities, undoActivity } from "../activity";
+import { getAlbumsPage, restoreAlbums } from "./albums";
 import {
   acceptSuggestions,
   dismissRuleSuggestions,
@@ -21,6 +28,8 @@ let userId: string;
 beforeEach(async () => {
   ({ userId } = await createLibraryUser());
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 const sync = () => syncLibrary(userId, { complete: true });
 
@@ -372,4 +381,202 @@ test("a change is in the local copy at once", async () => {
       removedAt: null,
     }),
   ).toBeTruthy();
+});
+
+/** A song on two releases, played often enough on both to be suggested. */
+async function playTwoReleases() {
+  const artist = spotify.artist("Artist");
+  const { tracks } = addAlbum("Album", artist);
+  const single = spotify.track(
+    "Album song 0",
+    spotify.album("Single", [artist], { album_type: "single" }),
+    { id: "single" },
+  );
+  const album = tracks[0];
+  spotify.playlist("Mine", [single, album]);
+  await sync();
+  const spread = (plays: number) =>
+    Array.from({ length: plays }, (_, i) => daysAgo(1 + (i % 6)));
+  await play(userId, album.id, spread(16));
+  await play(userId, single.id, spread(20));
+  return { album, single };
+}
+
+test("does not like a song again after another release was unliked", async () => {
+  const { album } = await playTwoReleases();
+  await updateRule(userId, "like-played-songs", { mode: "auto" });
+  await updateRule(userId, "like-played-songs", { mode: "suggest" });
+  spotify.like(album);
+  await sync();
+  await updateRule(userId, "like-played-songs", { mode: "auto" });
+  spotify.savedTracks = [];
+  await sync();
+  expect(await runAutomaticRules(userId)).toBe(0);
+  expect(spotify.savedTracks).toEqual([]);
+  expect(await getSuggestions(userId, "like-played-songs")).toEqual({
+    suggestions: [],
+    hidden: 1,
+  });
+});
+
+test("a dismissed song stays away when another release is played more", async () => {
+  const { album } = await playTwoReleases();
+  const { suggestions } = await getSuggestions(userId, "like-played-songs");
+  expect(suggestions).toMatchObject([
+    { key: "artist|album song 0", entry: { id: "single" } },
+  ]);
+  await dismissRuleSuggestions(userId, "like-played-songs", [
+    suggestions[0]!.key,
+  ]);
+  await play(
+    userId,
+    album.id,
+    Array.from({ length: 9 }, (_, i) => daysAgo(10 + i)),
+  );
+  expect(await namesOf("like-played-songs")).toEqual([]);
+  await restoreRuleSuggestions(userId, "like-played-songs");
+  expect(await namesOf("like-played-songs")).toHaveLength(1);
+  // Older versions stored the ID of one release.
+  await dismissRuleSuggestions(userId, "like-played-songs", [album.id]);
+  expect(await namesOf("like-played-songs")).toEqual([]);
+  await restoreRuleSuggestions(userId, "like-played-songs");
+  expect(await namesOf("like-played-songs")).toHaveLength(1);
+});
+
+test("does not save another edition of a removed album", async () => {
+  const artist = spotify.artist("Artist");
+  const { album } = addAlbum("Loved", artist);
+  addAlbum("Loved (Deluxe)", artist, { liked: 5 });
+  spotify.saveAlbum(album);
+  await sync();
+  spotify.savedAlbums = [];
+  await sync();
+  expect(await getSuggestions(userId, "save-liked-albums")).toMatchObject({
+    suggestions: [],
+    hidden: 1,
+  });
+  await restoreRuleSuggestions(userId, "save-liked-albums");
+  expect(await namesOf("save-liked-albums")).toHaveLength(1);
+});
+
+test("removes no duplicate without a valid choice", async () => {
+  const artist = spotify.artist("Artist");
+  const { tracks } = addAlbum("Album", artist, { liked: 1 });
+  const single = spotify.track(
+    "Album song 0",
+    spotify.album("Single", [artist], { album_type: "single" }),
+    { id: "single" },
+  );
+  spotify.like(single);
+  await sync();
+  const [group] = (await getSuggestions(userId, "remove-duplicates"))
+    .suggestions;
+  const { key } = group!;
+  for (const keep of [{}, { [key]: tracks[1].id }]) {
+    await expect(
+      acceptSuggestions(userId, "remove-duplicates", [key], { keep }),
+    ).rejects.toThrow("Choose the version");
+  }
+  expect(spotify.writes).toEqual([]);
+});
+
+test("the automatic mode leaves restored suggestions to the user", async () => {
+  const [artist] = saveAlbumsOf(1);
+  await sync();
+  await dismissRuleSuggestions(userId, "follow-album-artists", [artist.id]);
+  await updateRule(userId, "follow-album-artists", { mode: "auto" });
+  await restoreRuleSuggestions(userId, "follow-album-artists");
+  expect(await runAutomaticRules(userId)).toBe(0);
+  expect(await namesOf("follow-album-artists")).toHaveLength(1);
+  expect(await LibraryDismissalModel.countDocuments()).toBe(0);
+});
+
+test("an album that is suggested again is not saved by a rule", async () => {
+  const { album } = addAlbum("Loved", spotify.artist("Artist"), {
+    songs: 10,
+    liked: 7,
+  });
+  spotify.saveAlbum(album);
+  await sync();
+  spotify.savedAlbums = [];
+  await sync();
+  await updateRule(userId, "save-liked-albums", { mode: "auto" });
+  expect((await getAlbumsPage(userId)).forYou).toEqual([]);
+  await restoreAlbums(userId, [album.id]);
+  expect((await getAlbumsPage(userId)).forYou).toHaveLength(1);
+  expect(await runAutomaticRules(userId)).toBe(0);
+  expect(spotify.savedAlbums).toEqual([]);
+});
+
+test("a change can be undone after the server stopped in the middle", async () => {
+  const artists = saveAlbumsOf(45);
+  await sync();
+  const follow = SpotifyAPI.prototype.addToLibrary;
+  let requests = 0;
+  let restart: () => Promise<void>;
+  vi.spyOn(SpotifyAPI.prototype, "addToLibrary").mockImplementation(
+    async function (this: SpotifyAPI, ...args) {
+      requests += 1;
+      await follow.apply(this, args);
+      if (requests === 2) {
+        // What the database has when the server stops before the answer.
+        const activities = await ActivityModel.find().lean();
+        const items = await LibraryItemModel.find().lean();
+        restart = async () => {
+          await ActivityModel.deleteMany();
+          await ActivityModel.insertMany(activities);
+          await LibraryItemModel.deleteMany();
+          await LibraryItemModel.insertMany(items);
+        };
+      }
+    },
+  );
+  await acceptSuggestions(
+    userId,
+    "follow-album-artists",
+    artists.map(({ id }) => id),
+  );
+  await restart!();
+  expect(spotify.followed).toHaveLength(45);
+  await sync();
+  await undoLast();
+  expect(spotify.followed).toEqual([]);
+});
+
+test("the automatic mode has a limit for 24 hours", async () => {
+  await sync();
+  await updateRule(userId, "follow-album-artists", { mode: "auto" });
+  saveAlbumsOf(20, "First");
+  await sync();
+  expect(await runAutomaticRules(userId)).toBe(20);
+  saveAlbumsOf(8, "Second");
+  await sync();
+  expect(await runAutomaticRules(userId)).toBe(5);
+  expect(spotify.followed).toHaveLength(25);
+  expect(await namesOf("follow-album-artists")).toHaveLength(3);
+
+  // The rest stays with the user, also when the limit is free again.
+  await ActivityModel.collection.updateMany(
+    {},
+    { $set: { createdAt: daysAgo(2) } },
+  );
+  expect(await runAutomaticRules(userId)).toBe(0);
+  saveAlbumsOf(1, "Third");
+  await sync();
+  expect(await runAutomaticRules(userId)).toBe(1);
+});
+
+test("a long rate limit stops a change at once", async () => {
+  const [artist] = saveAlbumsOf(1);
+  await sync();
+  spotify.failNext("PUT", /library/, 429, { headers: { "Retry-After": "60" } });
+  const started = Date.now();
+  const accept = () =>
+    acceptSuggestions(userId, "follow-album-artists", [artist.id]);
+  expect(await accept()).toMatchObject({ error: "rate-limit", changed: [] });
+  expect(Date.now() - started).toBeLessThan(5000);
+  expect(await ActivityModel.countDocuments()).toBe(0);
+  // A short wait is no problem.
+  spotify.failNext("PUT", /library/, 429, { headers: { "Retry-After": "1" } });
+  expect((await accept()).changed).toHaveLength(1);
 });

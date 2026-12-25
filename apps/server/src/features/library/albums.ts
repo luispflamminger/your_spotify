@@ -7,6 +7,7 @@ import {
   dismissSuggestions,
   restoreSuggestions,
 } from "./changes";
+import { createIdentityMatcher } from "./identity";
 import { AlbumInfo, getAlbumInfos } from "./queries";
 import { plural } from "./text";
 import { createLibraryView, LibraryView } from "./view";
@@ -127,6 +128,10 @@ async function findAlbumsForYou(view: LibraryView): Promise<AlbumForYou[]> {
     view.hiddenArtists(),
   ]);
   const savedKeys = new Set(saved.map(albumKey));
+  const findUnwanted = await createIdentityMatcher("album", [
+    ...dismissed,
+    ...removed.album,
+  ]);
   const likedByArtist = new Map<string, number>();
   const likedByAlbum = new Map<string, number>();
   const newestLike = new Map<string, Date>();
@@ -150,8 +155,7 @@ async function findAlbumsForYou(view: LibraryView): Promise<AlbumForYou[]> {
       album.type !== "compilation" &&
       (album.totalTracks ?? 0) >= MIN_TRACKS &&
       !savedKeys.has(albumKey(album)) &&
-      !dismissed.has(album.id) &&
-      !removed.album.has(album.id) &&
+      findUnwanted({ key: albumKey(album) }).length === 0 &&
       !album.artists.some((artist) => hidden.has(artist.id)),
   );
   // Of several editions, show the one with most of the liked songs.

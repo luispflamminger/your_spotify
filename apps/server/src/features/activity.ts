@@ -12,6 +12,7 @@ type NewActivity = Pick<
 type UndoHandler = (
   userId: string,
   undo: Record<string, unknown>,
+  activityId: string,
 ) => Promise<void>;
 
 const undoHandlers = new Map<string, UndoHandler>();
@@ -40,6 +41,23 @@ export async function addActivity(
   );
   return upsertedId?.toString();
 }
+
+/** For an action that is recorded before it is complete. */
+export async function updateActivity(
+  id: string,
+  changes: Partial<NewActivity>,
+) {
+  await ActivityModel.updateOne({ _id: id }, { $set: changes });
+}
+
+/** Removes the entry of an action that did not happen. */
+export async function removeActivity(id: string) {
+  await ActivityModel.deleteOne({ _id: id });
+}
+
+/** How to reverse the action, as it is stored now. */
+export const getUndoData = async (id: string) =>
+  (await ActivityModel.findById(id, { undo: 1 }).lean())?.undo;
 
 export async function getActivities(
   userId: string,
@@ -90,7 +108,7 @@ export async function undoActivity(userId: string, id: string) {
     throw new UndoError("This action cannot be undone");
   }
   try {
-    await handler(userId, activity.undo);
+    await handler(userId, activity.undo, id);
   } catch (e) {
     await ActivityModel.updateOne({ _id }, { $unset: { undoneAt: 1 } });
     throw e;

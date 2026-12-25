@@ -1,15 +1,15 @@
 import {
-  AlbumOutlined,
+  AutoAwesomeMosaicOutlined,
   BarChartOutlined,
+  EmojiEventsOutlined,
   History as HistoryIcon,
   HomeOutlined,
   InsightsOutlined,
   LibraryMusicOutlined,
-  MusicNoteOutlined,
   NotificationsNoneOutlined,
   PeopleOutlined,
-  PersonOutlined,
   QueueMusicOutlined,
+  RadarOutlined,
   SettingsOutlined,
   TimerOutlined,
 } from "@mui/icons-material";
@@ -19,6 +19,8 @@ export interface NavigationLink {
   to: string;
   label: string;
   icon: ReactNode;
+  /** All addresses below this one belong to the link. Default: `to`. */
+  section?: string;
   /** Shown in the bar at the bottom on a phone. At most four links. */
   tab?: boolean;
   /** Only the owner of the data can use the page, not a guest. */
@@ -37,6 +39,7 @@ export const navigation: NavigationGroup[] = [
   {
     links: [
       { to: "/", label: "Home", icon: <HomeOutlined />, tab: true },
+      { to: "/recap", label: "Recap", icon: <AutoAwesomeMosaicOutlined /> },
       {
         to: "/insights",
         label: "Insights",
@@ -44,17 +47,27 @@ export const navigation: NavigationGroup[] = [
         tab: true,
         ownerOnly: true,
       },
+      {
+        to: "/radar",
+        label: "Radar",
+        icon: <RadarOutlined />,
+        tab: true,
+        ownerOnly: true,
+      },
     ],
   },
   {
-    label: "Charts",
+    label: "Your listening",
     links: [
-      { to: "/top/songs", label: "Songs", icon: <MusicNoteOutlined /> },
-      { to: "/top/artists", label: "Artists", icon: <PersonOutlined /> },
-      { to: "/top/albums", label: "Albums", icon: <AlbumOutlined /> },
+      {
+        to: "/top/songs",
+        label: "Charts",
+        icon: <EmojiEventsOutlined />,
+        section: "/top",
+      },
       { to: "/history", label: "History", icon: <HistoryIcon /> },
+      { to: "/all", label: "Statistics", icon: <BarChartOutlined /> },
       { to: "/sessions", label: "Longest sessions", icon: <TimerOutlined /> },
-      { to: "/all", label: "All statistics", icon: <BarChartOutlined /> },
       {
         to: "/collaborative/affinity",
         label: "Affinity",
@@ -94,7 +107,7 @@ export const navigation: NavigationGroup[] = [
         to: "/settings/account",
         label: "Settings",
         icon: <SettingsOutlined />,
-        ownerOnly: true,
+        section: "/settings",
       },
     ],
   },

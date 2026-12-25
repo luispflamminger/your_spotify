@@ -7,8 +7,7 @@ import { FakeSpotify } from "./fakeSpotify";
 // env.ts reads the environment when it is loaded, so all values must be set
 // before the first import of server code. Test files are loaded after this
 // file.
-// The port is below 32768, where Linux starts to take ports for outgoing
-// connections. One of those would sometimes have the port already.
+// Below 32768, where Linux starts to take ports for outgoing connections.
 const fakePort = 10_000 + Math.floor(Math.random() * 22_000);
 const mongo = process.env.MONGO_TEST_ENDPOINT ?? "mongodb://127.0.0.1:27117";
 

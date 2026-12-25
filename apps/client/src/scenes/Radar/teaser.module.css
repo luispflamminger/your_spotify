@@ -1,0 +1,84 @@
+.root {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: var(--space-6);
+}
+
+.concerts,
+.releases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.root a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.root b,
+.root small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.root b {
+  font-weight: 600;
+}
+
+.root small {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.concerts li {
+  border-bottom: 1px solid var(--line);
+}
+
+.concerts a {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+}
+
+.concerts strong {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.concerts a:hover b,
+.releases a:hover b {
+  text-decoration: underline;
+}
+
+.releases {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.releases b,
+.releases small {
+  font-size: var(--text-sm);
+}
+
+.releases b {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 900px) {
+  .concerts a {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .releases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

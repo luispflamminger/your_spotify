@@ -1,11 +1,5 @@
 import clsx from "clsx";
-import {
-  CSSProperties,
-  PointerEvent,
-  ReactNode,
-  useRef,
-  useState,
-} from "react";
+import { CSSProperties, PointerEvent, ReactNode, useState } from "react";
 
 import s from "./charts.module.css";
 
@@ -27,31 +21,50 @@ interface BarsProps {
   onSelect?: (key: string) => void;
 }
 
-/** Vertical bars of one series. Use Recharts for anything more complex. */
-export function Bars({ data, height = 160, label, onSelect }: BarsProps) {
+/**
+ * The column under the pointer. One handler for the whole chart, so that thin
+ * columns are easy to hit.
+ */
+function useActiveColumn(count: number) {
   const [active, setActive] = useState<number>();
-  const ref = useRef<HTMLDivElement>(null);
+  function track(event: PointerEvent) {
+    const box = event.currentTarget.getBoundingClientRect();
+    const index = Math.floor(((event.clientX - box.left) / box.width) * count);
+    setActive(Math.min(count - 1, Math.max(0, index)));
+  }
+  return {
+    // The data can become shorter while the pointer stays.
+    active: active !== undefined && active < count ? active : undefined,
+    handlers: {
+      onPointerMove: track,
+      onPointerDown: track,
+      onPointerLeave: () => setActive(undefined),
+    },
+  };
+}
+
+function Labels({ labels }: { labels: (string | undefined)[] }) {
+  return labels.some(Boolean) ? (
+    <div className={s.labels} aria-hidden>
+      {labels.map((label, index) => (
+        <span key={index}>{label}</span>
+      ))}
+    </div>
+  ) : null;
+}
+
+/** Vertical bars of one series. */
+export function Bars({ data, height = 160, label, onSelect }: BarsProps) {
+  const { active, handlers } = useActiveColumn(data.length);
   const max = Math.max(...data.map((entry) => entry.value), 1);
   const current = active === undefined ? undefined : data[active];
-
-  // One handler for the whole chart, so that thin bars are easy to hit.
-  function track(event: PointerEvent) {
-    const box = ref.current!.getBoundingClientRect();
-    const index = Math.floor(
-      ((event.clientX - box.left) / box.width) * data.length,
-    );
-    setActive(Math.min(data.length - 1, Math.max(0, index)));
-  }
 
   return (
     <figure className={s.bars} aria-label={label}>
       <div
-        ref={ref}
-        className={s.plot}
+        className={clsx(s.plot, { [s.selectable!]: onSelect })}
         style={{ height }}
-        onPointerMove={track}
-        onPointerDown={track}
-        onPointerLeave={() => setActive(undefined)}
+        {...handlers}
         onClick={() => current && onSelect?.(current.key)}>
         {data.map((entry, index) => (
           <div
@@ -73,14 +86,184 @@ export function Bars({ data, height = 160, label, onSelect }: BarsProps) {
           <Tip left={(active! + 0.5) / data.length}>{current.title}</Tip>
         )}
       </div>
-      {data.some((entry) => entry.label) && (
-        <div className={s.labels} aria-hidden>
-          {data.map((entry) => (
-            <span key={entry.key}>{entry.label}</span>
-          ))}
-        </div>
-      )}
+      <Labels labels={data.map((entry) => entry.label)} />
       <DataTable rows={data.map((entry) => entry.title)} label={label} />
+    </figure>
+  );
+}
+
+export interface StackColumn {
+  key: string;
+  label?: string;
+  /** Name of the column in the tooltip, for example "March 2026". */
+  title: string;
+  /** One share (0-1) per series, in the order of `series`. */
+  shares: number[];
+}
+
+interface StackedBarsProps {
+  /** Up to eight names. */
+  series: string[];
+  data: StackColumn[];
+  height?: number;
+  label: string;
+}
+
+/**
+ * Shares of a whole for each column, for example artists per month. The rest of
+ * the whole is not drawn, because it can be much larger than all shares.
+ */
+export function StackedBars({
+  series,
+  data,
+  height = 260,
+  label,
+}: StackedBarsProps) {
+  const { active, handlers } = useActiveColumn(data.length);
+  const current = active === undefined ? undefined : data[active];
+  const color = (index: number) => `var(--series-${index + 1})`;
+  const sumOf = (column: StackColumn) =>
+    column.shares.reduce((sum, share) => sum + share, 0);
+  const max = Math.max(...data.map(sumOf), Number.MIN_VALUE);
+  const percent = (share: number) => `${Math.round(share * 100)}%`;
+  const describe = (column: StackColumn) =>
+    series
+      .map((name, index) => ({ name, index, share: column.shares[index] ?? 0 }))
+      .filter(({ share }) => share > 0)
+      .sort((a, b) => b.share - a.share);
+
+  return (
+    <figure className={s.bars} aria-label={label}>
+      <ul className={s.legend}>
+        {series.map((name, index) => (
+          <li key={name}>
+            <i style={{ background: color(index) }} />
+            {name}
+          </li>
+        ))}
+      </ul>
+      <div className={s.plot} style={{ height }} {...handlers}>
+        <span className={s.max}>{percent(max)}</span>
+        {data.map((column, columnIndex) => (
+          <div
+            key={column.key}
+            className={clsx(s.stack, {
+              [s.dimmed!]: active !== undefined && active !== columnIndex,
+            })}>
+            {column.shares
+              .map((share, index) => (
+                <span
+                  key={index}
+                  style={{
+                    height: `${(share / max) * 100}%`,
+                    background: color(index),
+                  }}
+                />
+              ))
+              // The first series is at the bottom.
+              .reverse()}
+          </div>
+        ))}
+        {current && (
+          <Tip left={(active! + 0.5) / data.length}>
+            <strong>
+              {current.title}: {percent(sumOf(current))}
+            </strong>
+            {describe(current).map(({ name, index, share }) => (
+              <span key={name} className={s.tiprow}>
+                <i style={{ background: color(index) }} />
+                {name}
+                <span>{percent(share)}</span>
+              </span>
+            ))}
+          </Tip>
+        )}
+      </div>
+      <Labels labels={data.map((column) => column.label)} />
+      <DataTable
+        label={label}
+        rows={data.map(
+          (column) =>
+            `${column.title}: ${
+              describe(column)
+                .map(({ name, share }) => `${name} ${percent(share)}`)
+                .join(", ") || "nothing played"
+            }`,
+        )}
+      />
+    </figure>
+  );
+}
+
+export interface LinePoint {
+  key: string;
+  label?: string;
+  /** Without a value, the line has a gap. */
+  value: number | undefined;
+  title: string;
+}
+
+interface LineProps {
+  data: LinePoint[];
+  height?: number;
+  label: string;
+  /** Text for the smallest and the largest value at the side. */
+  format: (value: number) => string;
+}
+
+/** A value that changes over time and does not start at zero. */
+export function Line({ data, height = 160, label, format }: LineProps) {
+  const { active, handlers } = useActiveColumn(data.length);
+  const current = active === undefined ? undefined : data[active];
+  const values = data.flatMap((point) => point.value ?? []);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const xOf = (index: number) => ((index + 0.5) / data.length) * 100;
+  const yOf = (value: number) =>
+    max === min ? 50 : 92 - ((value - min) / (max - min)) * 84;
+
+  const path = data
+    .map(({ value }, index) =>
+      value === undefined
+        ? ""
+        : `${data[index - 1]?.value === undefined ? "M" : "L"}${xOf(index)} ${yOf(value)}`,
+    )
+    .join("");
+  const dots = data.flatMap(({ key, value }, index) =>
+    value !== undefined &&
+    (index === active ||
+      // A single point between two gaps has no line.
+      (data[index - 1]?.value === undefined &&
+        data[index + 1]?.value === undefined))
+      ? { key, left: `${xOf(index)}%`, top: `${yOf(value)}%` }
+      : [],
+  );
+
+  return (
+    <figure className={s.bars} aria-label={label}>
+      <div className={s.plot} style={{ height }} {...handlers}>
+        {values.length > 0 && (
+          <>
+            <span className={s.max}>{format(max)}</span>
+            {min < max && <span className={s.min}>{format(min)}</span>}
+          </>
+        )}
+        <svg
+          className={s.line}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden>
+          <path d={path} />
+        </svg>
+        {dots.map(({ key, ...place }) => (
+          <i key={key} className={s.dot} style={place} />
+        ))}
+        {current && (
+          <Tip left={(active! + 0.5) / data.length}>{current.title}</Tip>
+        )}
+      </div>
+      <Labels labels={data.map((point) => point.label)} />
+      <DataTable rows={data.map((point) => point.title)} label={label} />
     </figure>
   );
 }

@@ -1,0 +1,129 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  padding-top: calc(var(--top) + 2 * var(--u));
+}
+
+.head {
+  display: grid;
+  gap: calc(4 * var(--u));
+  padding: 0 calc(6 * var(--u));
+}
+
+.cover {
+  width: calc(50 * var(--u));
+}
+
+.cover > span {
+  box-shadow: 0 calc(2 * var(--u)) calc(6 * var(--u)) rgb(0 0 0 / 28%);
+}
+
+.artist {
+  margin-top: calc(1.4 * var(--u));
+  font-family: var(--font-display);
+  font-size: calc(6 * var(--u));
+  font-weight: 650;
+  color: var(--pop);
+}
+
+.facts {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(4 * var(--u));
+  padding: 0 calc(6 * var(--u));
+}
+
+.facts strong {
+  font-family: var(--font-display);
+  font-size: calc(21 * var(--u));
+  font-weight: 800;
+  font-stretch: 78%;
+  line-height: 0.8;
+  letter-spacing: -0.05em;
+}
+
+.chart {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Solid ground below the mountain, for the buttons. */
+.chart::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--bottom);
+  background: var(--type);
+  content: "";
+}
+
+.chart svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: calc(100% - var(--bottom) + 1px);
+}
+
+.area {
+  fill: var(--type);
+}
+
+/* On the mountain, above the buttons. */
+.scale {
+  position: absolute;
+  inset: auto calc(6 * var(--u)) calc(var(--bottom) + 1 * var(--u));
+  display: flex;
+  justify-content: space-between;
+  font-size: calc(3.6 * var(--t));
+  font-weight: 650;
+}
+
+.scale span {
+  padding: calc(0.6 * var(--u)) calc(2 * var(--u));
+  border-radius: 999px;
+  background: var(--ground);
+}
+
+/* Short screens and exported pictures: leave room for the mountain. */
+@container stage (min-aspect-ratio: 1/2) and (max-aspect-ratio: 1/1) {
+  .head {
+    grid-template-columns: calc(34 * var(--u)) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .cover {
+    width: 100%;
+  }
+
+  .head h2 {
+    zoom: 0.62;
+  }
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .head {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: calc(8 * var(--u));
+    padding-inline: calc(12 * var(--u));
+  }
+
+  .cover {
+    width: calc(44 * var(--u));
+  }
+
+  .facts {
+    width: calc(120 * var(--u));
+    padding-left: calc(12 * var(--u));
+  }
+
+  .chart {
+    margin-top: calc(-14 * var(--u));
+  }
+}

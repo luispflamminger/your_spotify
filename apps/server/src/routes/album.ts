@@ -1,12 +1,14 @@
 import { Router } from "express";
 import { z } from "zod";
 
-import { getArtists, getRankOf, ItemType } from "../database";
 import {
-  getAlbumSongs,
-  getAlbums,
-  getFirstAndLastListenedAlbum,
-} from "../database/queries/album";
+  getArtists,
+  getListeningOf,
+  getMostListenedOf,
+  getRankOf,
+  ItemType,
+} from "../database";
+import { getAlbums } from "../database/queries/album";
 import { isLoggedOrGuest, validate } from "../tools/middleware";
 import { LoggedRequest } from "../tools/types";
 
@@ -24,6 +26,9 @@ router.get("/:ids", isLoggedOrGuest, async (req, res) => {
   res.status(200).send(albums);
 });
 
+// Some box sets have hundreds of songs.
+const MAX_ALBUM_SONGS = 100;
+
 const getAlbumStats = z.object({ id: z.string() });
 
 router.get("/:id/stats", isLoggedOrGuest, async (req, res) => {
@@ -34,14 +39,16 @@ router.get("/:id/stats", isLoggedOrGuest, async (req, res) => {
     res.status(404).end();
     return;
   }
-  const promises = [
-    getFirstAndLastListenedAlbum(user, id),
-    getAlbumSongs(user, id),
+  const [listening, tracks, artists] = await Promise.all([
+    getListeningOf(ItemType.album, user, id),
+    getMostListenedOf(ItemType.album, user, id, "track", MAX_ALBUM_SONGS),
     getArtists(album.artists),
-    // getTotalListeningOfAlbum(user, id),
-  ];
-  const [firstLast, tracks, artists] = await Promise.all(promises);
-  res.status(200).send({ album, artists, firstLast, tracks });
+  ]);
+  if (!listening) {
+    res.status(200).send({ code: "NEVER_LISTENED" });
+    return;
+  }
+  res.status(200).send({ album, artists, ...listening, tracks });
 });
 
 router.get("/:id/rank", isLoggedOrGuest, async (req, res) => {
@@ -53,5 +60,9 @@ router.get("/:id/rank", isLoggedOrGuest, async (req, res) => {
     return;
   }
   const rank = await getRankOf(ItemType.album, user, id);
+  if (!rank) {
+    res.status(404).end();
+    return;
+  }
   res.status(200).send(rank);
 });

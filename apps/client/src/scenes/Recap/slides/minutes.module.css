@@ -1,0 +1,78 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--top) + 6 * var(--u)) calc(6 * var(--u)) var(--bottom);
+}
+
+/* As wide as the screen: the number is the picture. */
+.number {
+  margin: calc(3 * var(--u)) calc(-4 * var(--u)) 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.84;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.unit {
+  font-family: var(--font-display);
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--pop);
+}
+
+.rest {
+  display: grid;
+  gap: calc(3.5 * var(--u));
+  margin-top: auto;
+}
+
+.blocks {
+  display: grid;
+  /* A little wider than high, whatever the number. */
+  grid-template-columns: repeat(
+    clamp(5, round(up, sqrt(var(--count) * 1.7)), 40),
+    minmax(0, 1fr)
+  );
+  gap: calc(0.7 * var(--u));
+}
+
+.blocks i {
+  aspect-ratio: 1;
+  border: calc(0.35 * var(--u)) solid var(--type);
+  border-radius: 18%;
+  background: var(--type);
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .root {
+    display: grid;
+    grid-template-columns: calc(112 * var(--u)) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto 1fr;
+    column-gap: calc(12 * var(--u));
+    padding-inline: calc(12 * var(--u));
+  }
+
+  .root > :first-child {
+    align-self: end;
+  }
+
+  .number {
+    margin-inline: 0;
+  }
+
+  .unit {
+    grid-row: 3;
+  }
+
+  .rest {
+    grid-area: 1 / 2 / -1 / 3;
+    margin: 0;
+    align-content: center;
+  }
+}

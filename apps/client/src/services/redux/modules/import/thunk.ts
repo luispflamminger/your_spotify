@@ -23,7 +23,7 @@ function importErrorMessage(e: any) {
     return "An import is already running on this account";
   }
   if (code === "IMPORT_INIT_FAILED") {
-    return "The initialization failed, maybe your files are wrongly formatted";
+    return "The server could not read the files. Check that they are the right ones";
   }
   const status = e?.response?.status;
   if (status === 413) {
@@ -39,21 +39,18 @@ export const startImport = myAsyncThunk<
   void,
   {
     type: ImporterStateType;
-    files: FileList;
+    files: File[];
     onUploadProgress?: (fraction: number) => void;
     signal?: AbortSignal;
   }
 >("@import/start", async ({ type, files, onUploadProgress, signal }, tapi) => {
   try {
-    await api.doImport(type, Array.from(files), onUploadProgress, signal);
+    await api.doImport(type, files, onUploadProgress, signal);
     // Wait for the new state, so that the page shows the running import
     // before the upload button can be used again.
     await tapi.dispatch(getImports(true)).catch(console.error);
     tapi.dispatch(
-      alertMessage({
-        level: "success",
-        message: "Successfully started importing",
-      }),
+      alertMessage({ level: "success", message: "The import has started" }),
     );
   } catch (e) {
     if (Axios.isCancel(e)) {
@@ -73,10 +70,7 @@ export const retryImport = myAsyncThunk<void, string>(
       await api.retryImport(id);
       tapi.dispatch(getImports(true)).catch(console.error);
       tapi.dispatch(
-        alertMessage({
-          level: "success",
-          message: "Successfully started importing",
-        }),
+        alertMessage({ level: "success", message: "The import has started" }),
       );
     } catch (e) {
       tapi.dispatch(
@@ -95,7 +89,7 @@ export const cleanupImport = myAsyncThunk<void, string>(
       tapi.dispatch(
         alertMessage({
           level: "success",
-          message: "Successfully cleaned up import",
+          message: "Removed the files of the import",
         }),
       );
       tapi.dispatch(getImports(true)).catch(console.error);
@@ -103,7 +97,7 @@ export const cleanupImport = myAsyncThunk<void, string>(
       tapi.dispatch(
         alertMessage({
           level: "error",
-          message: "Could not clean up your import",
+          message: "Could not remove the files of the import",
         }),
       );
     }

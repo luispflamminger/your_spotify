@@ -1,6 +1,6 @@
-import { CalendarMonthOutlined, ExpandMore } from "@mui/icons-material";
+import { CalendarMonthOutlined } from "@mui/icons-material";
 import { endOfDay, endOfYear, startOfDay, startOfYear } from "date-fns";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useSelector } from "react-redux";
 
 import {
@@ -13,11 +13,11 @@ import {
   IntervalDetail,
 } from "../../services/intervals";
 import { selectUser } from "../../services/redux/modules/user/selector";
-import { Button, Dialog } from "../../ui";
-import RangePicker from "./RangePicker";
-import { Range } from "./RangePicker/RangePicker";
+import { Button, Dialog, Select, Skeleton } from "../../ui";
+import type { Range } from "./RangePicker/RangePicker";
 
-import s from "./index.module.css";
+// The calendar needs a large library, and most visits do not open it.
+const RangePicker = lazy(() => import("./RangePicker"));
 
 interface IntervalSelectorProps {
   value: IntervalDetail;
@@ -91,36 +91,33 @@ export function IntervalSelector({ value, onChange }: IntervalSelectorProps) {
 
   return (
     <>
-      <span className={s.select}>
-        <CalendarMonthOutlined />
-        <select
-          aria-label="Time range"
-          value={selected}
-          onChange={(event) => choose(event.target.value)}>
-          {allIntervals.map((interval, index) => (
-            <option key={interval.name} value={`preset-${index}`}>
-              {interval.name === "All" ? "All time" : interval.name}
-            </option>
-          ))}
-          {pastYears.length > 0 && (
-            <optgroup label="Years">
-              {pastYears.map((pastYear) => (
-                <option key={pastYear} value={`year-${pastYear}`}>
-                  {pastYear}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {selected === CUSTOM && value.type === "custom" && (
-            <option value={CUSTOM}>
-              {DateFormatter.toDayMonthYear(value.interval.start)} –{" "}
-              {DateFormatter.toDayMonthYear(value.interval.end)}
-            </option>
-          )}
-          <option value="pick">Choose dates…</option>
-        </select>
-        <ExpandMore />
-      </span>
+      <Select
+        label="Time range"
+        icon={<CalendarMonthOutlined />}
+        value={selected}
+        onChange={(event) => choose(event.target.value)}>
+        {allIntervals.map((interval, index) => (
+          <option key={interval.name} value={`preset-${index}`}>
+            {interval.name === "All" ? "All time" : interval.name}
+          </option>
+        ))}
+        {pastYears.length > 0 && (
+          <optgroup label="Years">
+            {pastYears.map((pastYear) => (
+              <option key={pastYear} value={`year-${pastYear}`}>
+                {pastYear}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {selected === CUSTOM && value.type === "custom" && (
+          <option value={CUSTOM}>
+            {DateFormatter.toDayMonthYear(value.interval.start)} –{" "}
+            {DateFormatter.toDayMonthYear(value.interval.end)}
+          </option>
+        )}
+        <option value="pick">Choose dates…</option>
+      </Select>
       <Dialog
         title="Choose dates"
         open={open}
@@ -139,7 +136,9 @@ export function IntervalSelector({ value, onChange }: IntervalSelectorProps) {
             Apply
           </Button>
         }>
-        <RangePicker value={range} onChange={setRange} />
+        <Suspense fallback={<Skeleton height={340} />}>
+          <RangePicker value={range} onChange={setRange} />
+        </Suspense>
       </Dialog>
     </>
   );

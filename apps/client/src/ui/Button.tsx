@@ -63,3 +63,22 @@ export function LinkButton({
     </Link>
   );
 }
+
+type AnchorButtonProps = ComponentProps<"a"> & ButtonStyle;
+
+/** Looks like a button, but opens an address outside of the app. */
+export function AnchorButton({
+  variant,
+  size,
+  icon,
+  className,
+  children,
+  ...other
+}: AnchorButtonProps) {
+  return (
+    <a className={classes({ variant, size }, !children, className)} {...other}>
+      {icon}
+      {children}
+    </a>
+  );
+}
