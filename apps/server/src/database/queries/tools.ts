@@ -1,3 +1,4 @@
+import { escapeRegex } from "../../tools/misc";
 import { AlbumModel, InfosModel, TrackModel, UserModel } from "../Models";
 import { Album } from "../schemas/album";
 import { Infos } from "../schemas/info";
@@ -52,3 +53,27 @@ export const getAlbumsWithoutArtist = () =>
     },
     { $match: { full_artists: null } },
   ]);
+
+const SEARCH_LIMIT = 20;
+
+/**
+ * Finds names that contain the text. Names that start with it come first,
+ * then short names, because they match best.
+ */
+export const searchByName = (text: string) => {
+  const pattern = escapeRegex(text);
+  return [
+    { $match: { name: { $regex: pattern, $options: "i" } } },
+    {
+      $addFields: {
+        starts: {
+          $regexMatch: { input: "$name", regex: `^${pattern}`, options: "i" },
+        },
+        length: { $strLenCP: "$name" },
+      },
+    },
+    { $sort: { starts: -1 as const, length: 1 as const, id: 1 as const } },
+    { $limit: SEARCH_LIMIT },
+    { $project: { starts: 0, length: 0 } },
+  ];
+};

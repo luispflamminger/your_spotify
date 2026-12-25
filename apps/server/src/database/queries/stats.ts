@@ -1,5 +1,5 @@
 import { Timesplit } from "../../tools/types";
-import { InfosModel } from "../Models";
+import { AlbumModel, InfosModel, TrackModel } from "../Models";
 import { User } from "../schemas/user";
 import {
   basicMatch,
@@ -10,6 +10,7 @@ import {
   lightAlbumLookupPipeline,
   lightArtistLookupPipeline,
   lightTrackLookupPipeline,
+  Metric,
   sortByTimeSplit,
 } from "./statsTools";
 
@@ -30,7 +31,10 @@ export const getMostListenedSongs = async (
   const res = await InfosModel.aggregate([
     ...basicMatch(user._id, start, end),
     {
-      $project: { ...getGroupByDateProjection(user.settings.timezone), id: 1 },
+      $project: {
+        ...getGroupByDateProjection(user.settings.timezone, timeSplit),
+        id: 1,
+      },
     },
 
     {
@@ -95,7 +99,7 @@ export const getMostListenedArtist = async (
     ...basicMatch(user._id, start, end),
     {
       $project: {
-        ...getGroupByDateProjection(user.settings.timezone),
+        ...getGroupByDateProjection(user.settings.timezone, timeSplit),
         durationMs: 1,
         primaryArtistId: 1,
         id: 1,
@@ -156,7 +160,10 @@ export const getSongsPer = async (
   const res = await InfosModel.aggregate([
     ...basicMatch(user._id, start, end),
     {
-      $project: { ...getGroupByDateProjection(user.settings.timezone), id: 1 },
+      $project: {
+        ...getGroupByDateProjection(user.settings.timezone, timeSplit),
+        id: 1,
+      },
     },
     {
       $group: {
@@ -188,7 +195,7 @@ export const getTimePer = async (
     ...basicMatch(user._id, start, end),
     {
       $project: {
-        ...getGroupByDateProjection(user.settings.timezone),
+        ...getGroupByDateProjection(user.settings.timezone, timeSplit),
         durationMs: 1,
         id: 1,
       },
@@ -204,20 +211,21 @@ export const getTimePer = async (
   return res;
 };
 
+/** Average release year of the played albums. Albums without a date are left out. */
 export const albumDateRatio = async (
   user: User,
   start: Date,
   end: Date,
   timeSplit = Timesplit.day,
 ) => {
-  // infos already carries `albumId`, so the per-play `tracks` lookup is
-  // unnecessary. Group by (timeBucket, albumId) first to collapse repeat
-  // plays into a single row, then look the album up once per unique row.
-  const res = await InfosModel.aggregate([
+  const periods = await InfosModel.aggregate<{
+    _id: Record<string, number> | null;
+    albums: { id: string; plays: number }[];
+  }>([
     ...basicMatch(user._id, start, end),
     {
       $project: {
-        ...getGroupByDateProjection(user.settings.timezone),
+        ...getGroupByDateProjection(user.settings.timezone, timeSplit),
         albumId: 1,
       },
     },
@@ -228,43 +236,41 @@ export const albumDateRatio = async (
       },
     },
     {
-      $lookup: {
-        from: "albums",
-        localField: "_id.albumId",
-        foreignField: "id",
-        as: "album",
-      },
-    },
-    { $unwind: "$album" },
-    {
       $group: {
         _id: getGroupingByTimeSplit(timeSplit, "_id"),
-        totalYear: {
-          $sum: {
-            $multiply: [
-              "$plays",
-              {
-                $toInt: {
-                  $arrayElemAt: [{ $split: ["$album.release_date", "-"] }, 0],
-                },
-              },
-            ],
-          },
-        },
-        count: { $sum: "$plays" },
-      },
-    },
-    {
-      $project: {
-        _id: 1,
-        totalYear: { $divide: ["$totalYear", "$count"] },
-        count: 1,
+        albums: { $push: { id: "$_id.albumId", plays: "$plays" } },
       },
     },
     ...sortByTimeSplit(timeSplit, "_id"),
   ]);
 
-  return res;
+  // One query for all albums is faster than a lookup for each album and
+  // period.
+  const ids = new Set(periods.flatMap(({ albums }) => albums.map((a) => a.id)));
+  const albums = await AlbumModel.collection
+    .find<{ id: string; release_date?: string }>(
+      { id: { $in: [...ids] } },
+      { projection: { _id: 0, id: 1, release_date: 1 } },
+    )
+    .toArray();
+  const years = new Map(
+    albums.map((album) => [
+      album.id,
+      Number.parseInt(album.release_date ?? "", 10),
+    ]),
+  );
+
+  return periods.flatMap((period) => {
+    const dated = period.albums.filter(({ id }) => (years.get(id) ?? 0) > 0);
+    const count = dated.reduce((sum, { plays }) => sum + plays, 0);
+    const total = dated.reduce(
+      (sum, { id, plays }) => sum + years.get(id)! * plays,
+      0,
+    );
+    return count > 0
+      ? [{ _id: period._id, totalYear: total / count, count }]
+      : [];
+  });
 };
 
 export const featRatio = async (
@@ -279,7 +285,7 @@ export const featRatio = async (
     ...basicMatch(user._id, start, end),
     {
       $project: {
-        ...getGroupByDateProjection(user.settings.timezone),
+        ...getGroupByDateProjection(user.settings.timezone, timeSplit),
         artistsSize: { $size: { $ifNull: ["$artistIds", []] } },
       },
     },
@@ -333,61 +339,43 @@ export const featRatio = async (
   return res;
 };
 
-export const differentArtistsPer = async (
+export const differentArtistsPer = (
   user: User,
   start: Date,
   end: Date,
   timeSplit = Timesplit.day,
-) => {
-  const res = await InfosModel.aggregate([
+) =>
+  InfosModel.aggregate([
     ...basicMatch(user._id, start, end),
     {
       $project: {
-        ...getGroupByDateProjection(user.settings.timezone),
+        ...getGroupByDateProjection(user.settings.timezone, timeSplit),
         primaryArtistId: 1,
-        durationMs: 1,
-        id: 1,
       },
     },
     {
       $group: {
         _id: {
           ...getGroupingByTimeSplit(timeSplit),
-          artistId: `$primaryArtistId`,
+          artistId: "$primaryArtistId",
         },
-        count: { $sum: 1 },
       },
     },
-    { $sort: { count: -1, "_id.artistId": 1 } },
-    {
-      $lookup: {
-        from: "artists",
-        localField: "_id.artistId",
-        foreignField: "id",
-        as: "artist",
-      },
-    },
-    { $unwind: "$artist" },
     {
       $group: {
         _id: getGroupingByTimeSplit(timeSplit, "_id"),
-        artists: { $push: "$artist" },
         differents: { $sum: 1 },
-        counts: { $push: "$count" },
       },
     },
     ...sortByTimeSplit(timeSplit, "_id"),
   ]);
-
-  return res;
-};
 
 export const getDayRepartition = async (user: User, start: Date, end: Date) => {
   const res = await InfosModel.aggregate([
     ...basicMatch(user._id, start, end),
     {
       $project: {
-        ...getGroupByDateProjection(user.settings.timezone),
+        hour: getGroupByDateProjection(user.settings.timezone).hour,
         durationMs: 1,
         id: 1,
       },
@@ -415,7 +403,7 @@ export const getBestArtistsPer = async (
     ...basicMatch(user._id, start, end),
     {
       $project: {
-        ...getGroupByDateProjection(user.settings.timezone),
+        ...getGroupByDateProjection(user.settings.timezone, timeSplit),
         primaryArtistId: 1,
         durationMs: 1,
       },
@@ -470,6 +458,7 @@ export const getBest = (
   end: Date,
   nb: number,
   offset: number,
+  metric?: Metric,
 ) =>
   InfosModel.aggregate([
     ...basicMatch(user._id, start, end),
@@ -488,7 +477,7 @@ export const getBest = (
     {
       $facet: {
         infos: [
-          { $sort: { [getTrackSortType(user)]: -1, _id: 1 } },
+          { $sort: { [getTrackSortType(user, metric)]: -1, _id: 1 } },
           { $skip: offset },
           { $limit: nb },
         ],
@@ -561,6 +550,7 @@ export const getBestOfHour = async (
         from: itemType.collection,
         localField: "items.itemId",
         foreignField: "id",
+        pipeline: [{ $project: { _id: 0, id: 1, name: 1, images: 1 } }],
         as: "full_items",
       },
     },
@@ -574,146 +564,83 @@ export const getBestOfHour = async (
   return bestOfHour;
 };
 
+const SESSION_BREAK_MS = 10 * 60 * 1000;
+const SESSION_COUNT = 5;
+
+/** Finds the longest times without a break, from plays sorted by time. */
+export function findLongestSessions(
+  plays: { played_at: Date; durationMs: number }[],
+  count: number,
+) {
+  const sessions: { start: Date; end: Date; length: number }[] = [];
+  let first = plays[0];
+  plays.forEach((play, index) => {
+    const next = plays[index + 1];
+    const pause = next
+      ? next.played_at.getTime() - play.played_at.getTime() - play.durationMs
+      : Infinity;
+    if (first && pause > SESSION_BREAK_MS) {
+      const start = first.played_at;
+      const end = play.played_at;
+      sessions.push({ start, end, length: end.getTime() - start.getTime() });
+      first = next;
+    }
+  });
+  return sessions.sort((a, b) => b.length - a.length).slice(0, count);
+}
+
 export const getLongestListeningSession = async (
   userId: string,
   start: Date,
   end: Date,
 ) => {
-  const sessionBreakThreshold = 10 * 60 * 1000;
+  // Only the times are needed to find the sessions. This is much faster than
+  // window functions in the database over whole plays.
+  const [match] = basicMatch(userId, start, end);
+  const plays = await InfosModel.collection
+    .find<{ played_at: Date; durationMs: number }>(match!.$match, {
+      projection: { _id: 0, played_at: 1, durationMs: 1 },
+      sort: { played_at: 1 },
+    })
+    .toArray();
 
-  // Sessionize by gap-detection: pull each row's previous played_at/durationMs
-  // via $shift, flag rows whose gap exceeds the threshold as session starts,
-  // then cumulative-sum the flags to assign a session id. This replaces an
-  // earlier $reduce + $concatArrays implementation that was O(N²) in the
-  // number of plays.
-  const longestSessions = await InfosModel.aggregate([
-    ...basicMatch(userId, start, end),
-    { $sort: { played_at: 1 } },
-    {
-      $setWindowFields: {
-        partitionBy: "$owner",
-        sortBy: { played_at: 1 },
-        output: {
-          _prevPlayedAt: { $shift: { output: "$played_at", by: -1 } },
-          _prevDurationMs: { $shift: { output: "$durationMs", by: -1 } },
-        },
-      },
-    },
-    {
-      $addFields: {
-        subtract: {
-          $cond: [
-            { $ifNull: ["$_prevPlayedAt", false] },
-            {
-              $subtract: [
-                "$played_at",
-                { $add: ["$_prevPlayedAt", "$_prevDurationMs"] },
-              ],
-            },
-            sessionBreakThreshold + 1,
-          ],
-        },
-      },
-    },
-    {
-      $setWindowFields: {
-        partitionBy: "$owner",
-        sortBy: { played_at: 1 },
-        output: {
-          _sessionId: {
-            $sum: {
-              $cond: [{ $gt: ["$subtract", sessionBreakThreshold] }, 1, 0],
-            },
-            window: { documents: ["unbounded", "current"] },
+  const sessions = findLongestSessions(plays, SESSION_COUNT);
+  return Promise.all(
+    sessions.map(async (session) => {
+      const inSession = await InfosModel.collection
+        .find<{ id: string; played_at: Date; durationMs: number }>(
+          {
+            ...match!.$match,
+            played_at: { $gte: session.start, $lte: session.end },
+          },
+          {
+            projection: { _id: 0, id: 1, played_at: 1, durationMs: 1 },
+            sort: { played_at: 1 },
+          },
+        )
+        .toArray();
+      // A long session repeats songs, so each song is sent only once.
+      const songs = await TrackModel.aggregate([
+        { $match: { id: { $in: [...new Set(inSession.map((p) => p.id))] } } },
+        { $project: { _id: 0, id: 1, name: 1, album: 1, artists: 1 } },
+        { $lookup: lightAlbumLookupPipeline("album") },
+        { $set: { album: { $first: "$album" } } },
+        { $lookup: lightArtistLookupPipeline("artists") },
+        { $set: { artist: { $first: "$artist" } } },
+        {
+          $project: {
+            id: 1,
+            name: 1,
+            images: "$album.images",
+            artist: { id: 1, name: 1 },
           },
         },
-      },
-    },
-    {
-      $group: {
-        _id: { owner: "$owner", sessionId: "$_sessionId" },
-        distance: {
-          $push: {
-            subtract: "$subtract",
-            info: {
-              _id: "$_id",
-              owner: "$owner",
-              id: "$id",
-              albumId: "$albumId",
-              primaryArtistId: "$primaryArtistId",
-              artistIds: "$artistIds",
-              durationMs: "$durationMs",
-              played_at: "$played_at",
-              blacklistedBy: "$blacklistedBy",
-            },
-          },
-        },
-        firstPlayedAt: { $min: "$played_at" },
-        lastPlayedAt: { $max: "$played_at" },
-      },
-    },
-    {
-      $addFields: {
-        sessionLength: { $subtract: ["$lastPlayedAt", "$firstPlayedAt"] },
-      },
-    },
-    { $sort: { sessionLength: -1 } },
-    { $limit: 5 },
-    {
-      $project: {
-        _id: "$_id.owner",
-        sessionLength: 1,
-        distanceToLast: { distance: "$distance" },
-      },
-    },
-    {
-      $lookup: {
-        from: "tracks",
-        localField: "distanceToLast.distance.info.id",
-        foreignField: "id",
-        as: "full_tracks",
-      },
-    },
-  ]);
-
-  longestSessions.forEach((longestSession) => {
-    longestSession.full_tracks = Object.fromEntries(
-      longestSession.full_tracks.map((track: any) => [track.id, track]),
-    );
-  });
-
-  return longestSessions;
-};
-
-export const getRankOf = async (
-  itemType: ItemType,
-  user: User,
-  itemId: string,
-) => {
-  const res = await InfosModel.aggregate([
-    { $match: { owner: user._id } },
-    { $group: { _id: itemType.field, count: { $sum: 1 } } },
-    { $sort: { count: -1, _id: 1 } },
-    { $group: { _id: 1, array: { $push: { id: "$_id", count: "$count" } } } },
-    { $project: { index: { $indexOfArray: ["$array.id", itemId] }, array: 1 } },
-    {
-      $project: {
-        index: 1,
-        isMax: {
-          $cond: { if: { $eq: ["$index", 0] }, then: true, else: false },
-        },
-        isMin: {
-          $cond: {
-            if: { $eq: ["$index", { $subtract: [{ $size: "$array" }, 1] }] },
-            then: true,
-            else: false,
-          },
-        },
-        results: {
-          $slice: ["$array", { $max: [{ $subtract: ["$index", 1] }, 0] }, 3],
-        },
-      },
-    },
-  ]);
-  return res[0];
+      ]);
+      return {
+        sessionLength: session.length,
+        plays: inSession,
+        songs: Object.fromEntries(songs.map((song) => [song.id, song])),
+      };
+    }),
+  );
 };
