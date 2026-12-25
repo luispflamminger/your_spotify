@@ -3,6 +3,7 @@ import {
   BarChartOutlined,
   History as HistoryIcon,
   HomeOutlined,
+  InsightsOutlined,
   MusicNoteOutlined,
   PeopleOutlined,
   PersonOutlined,
@@ -30,7 +31,18 @@ export interface NavigationGroup {
 
 /** The sidebar, the phone menu and the command palette use this list. */
 export const navigation: NavigationGroup[] = [
-  { links: [{ to: "/", label: "Home", icon: <HomeOutlined />, tab: true }] },
+  {
+    links: [
+      { to: "/", label: "Home", icon: <HomeOutlined />, tab: true },
+      {
+        to: "/insights",
+        label: "Insights",
+        icon: <InsightsOutlined />,
+        tab: true,
+        ownerOnly: true,
+      },
+    ],
+  },
   {
     label: "Charts",
     links: [

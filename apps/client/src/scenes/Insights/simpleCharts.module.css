@@ -1,0 +1,77 @@
+.root {
+  position: relative;
+  margin: 0;
+}
+
+.legend {
+  margin-bottom: var(--space-3);
+}
+
+.plot {
+  position: relative;
+}
+
+.plot svg {
+  display: block;
+  touch-action: pan-y;
+}
+
+.axis {
+  stroke: var(--line-strong);
+}
+
+.reference {
+  stroke: var(--ink-3);
+}
+
+.crosshair {
+  stroke: var(--ink);
+}
+
+.line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dot {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.end {
+  fill: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.value {
+  fill: var(--ink);
+  font-weight: 650;
+}
+
+.note {
+  fill: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.ticks,
+.yearticks {
+  position: relative;
+  height: 18px;
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.yearticks {
+  display: flex;
+  justify-content: space-between;
+}

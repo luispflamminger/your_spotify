@@ -1,0 +1,27 @@
+.finding {
+  max-width: 34ch;
+  margin: 0 0 var(--space-5);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+
+@media (min-width: 900px) {
+  .finding {
+    max-width: 48ch;
+    font-size: 2.1rem;
+  }
+}
+
+.finding em {
+  color: var(--accent);
+  font-style: normal;
+}
+
+.skeleton {
+  display: grid;
+  gap: var(--space-3);
+}

@@ -1,0 +1,99 @@
+.pair,
+.lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: var(--space-7);
+}
+
+.note {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.columns ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  column-gap: var(--space-7);
+}
+
+.comebacks {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comebacks li {
+  display: grid;
+  grid-template-columns: 48px 200px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.comebacks li > div:not(.gap) {
+  display: grid;
+  min-width: 0;
+}
+
+.comebacks a {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comebacks li > div > span {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.gap {
+  position: relative;
+  height: 40px;
+  background: linear-gradient(var(--line-strong), var(--line-strong)) 0 10px /
+    100% 1px no-repeat;
+}
+
+.gap .playing {
+  position: absolute;
+  top: 5px;
+  height: 11px;
+  border-radius: 6px;
+  background: var(--accent);
+}
+
+.gap time {
+  position: absolute;
+  top: 22px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* The first dates start at the edge, where there is no room on their left. */
+.gap time:first-of-type {
+  min-width: 0;
+  direction: rtl;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 700px) {
+  .comebacks li {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .gap {
+    grid-column: 1 / -1;
+  }
+}

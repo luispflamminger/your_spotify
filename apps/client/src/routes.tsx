@@ -10,6 +10,7 @@ import CollaborativeArtists from "./scenes/Collaborative/Affinity/Artists";
 import CollaborativeSongs from "./scenes/Collaborative/Affinity/Songs";
 import History from "./scenes/History";
 import Home from "./scenes/Home";
+import Insights from "./scenes/Insights";
 import LongestSessions from "./scenes/LongestSessions";
 import Settings from "./scenes/Settings";
 import Albums from "./scenes/Tops/Albums";
@@ -20,6 +21,7 @@ import TrackStats from "./scenes/TrackStats";
 /** All pages that need a signed-in user. Add new pages here. */
 export const privateRoutes: { path: string; element: ReactNode }[] = [
   { path: "/", element: <Home /> },
+  { path: "/insights/:view?", element: <Insights /> },
   { path: "/history", element: <History /> },
   { path: "/sessions", element: <LongestSessions /> },
   { path: "/all", element: <AllStats /> },
