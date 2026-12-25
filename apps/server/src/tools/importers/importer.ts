@@ -8,6 +8,8 @@ import {
   setImporterStateStatus,
 } from "../../database/queries/importer";
 import { User } from "../../database/schemas/user";
+import { METADATA_JOB } from "../../features/metadata";
+import { runJob } from "../../jobs/scheduler";
 import { logger } from "../logger";
 import { Metrics } from "../metrics";
 import { clearCache } from "./cache";
@@ -160,6 +162,8 @@ async function startAndRunImport<T extends ImporterStateType>(
     Metrics.importsTotal
       .labels({ status: "success", user: userId, type: name })
       .inc();
+    // Start to complete the imported tracks now, not at the next interval.
+    runJob(METADATA_JOB).catch(logger.error);
   } catch (e) {
     onInitDone(false);
     logger.error(e);

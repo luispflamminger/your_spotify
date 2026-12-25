@@ -42,6 +42,16 @@ class Lock {
     logger.debug(`Unlocking ${this.name}`);
     this.check();
   };
+
+  /** Runs `task` while holding the lock. Do not nest: it would wait forever. */
+  run = async <T>(task: () => Promise<T>) => {
+    await this.lock();
+    try {
+      return await task();
+    } finally {
+      this.unlock();
+    }
+  };
 }
 
 export const longWriteDbLock = new Lock("DB_LongWriteLock");

@@ -1,55 +1,100 @@
-import { Drawer } from "@mui/material";
+import { Menu, Search } from "@mui/icons-material";
 import clsx from "clsx";
-import React, { useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import { Link, useLocation } from "react-router-dom";
 
-import { selectPublicToken } from "../../services/redux/modules/user/selector";
-import Text from "../Text";
-import { LayoutContext } from "./LayoutContext";
-import Sider from "./Sider";
-import { useSider } from "./useSider";
+import {
+  selectPublicToken,
+  selectUser,
+} from "../../services/redux/modules/user/selector";
+import { useRegisterShortcut } from "../../services/shortcuts";
+import { Dialog } from "../../ui";
+import { CommandPalette } from "../CommandPalette/CommandPalette";
+import { Logo } from "./Logo";
+import { NavLinks } from "./NavLinks";
+import { SiderFooter } from "./SiderFooter";
+import { isActiveLink, useNavigation } from "./useNavigation";
 
 import s from "./index.module.css";
 
-interface LayoutProps {
-  children: React.ReactNode;
-}
-
-export default function Layout({ children }: LayoutProps) {
-  const [open, setOpen] = useState(false);
-  const { siderAllowed, siderIsDrawer } = useSider();
-
+export default function Layout({ children }: { children: ReactNode }) {
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+  const user = useSelector(selectUser);
   const publicToken = useSelector(selectPublicToken);
+  const tabs = useNavigation()
+    .flatMap((group) => group.links)
+    .filter((link) => link.tab);
 
-  const layoutContextValue = {
-    openDrawer: () => setOpen(true),
-    closeDrawer: () => setOpen(false),
-  };
+  useRegisterShortcut("Meta+k", () => setPaletteOpen(true));
+
+  useEffect(() => {
+    setMenuOpen(false);
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  // The sign-in page and the first load have no navigation.
+  if (!user) {
+    return <main>{children}</main>;
+  }
 
   return (
-    <LayoutContext.Provider value={layoutContextValue}>
-      <div className={s.root}>
-        {siderAllowed && siderIsDrawer && (
-          <Drawer open={open} anchor="left" onClose={() => setOpen(false)}>
-            <Sider isDrawer />
-          </Drawer>
-        )}
-        <section className={s.sider}>
-          {siderAllowed && !siderIsDrawer && <Sider />}
-        </section>
-        <section
-          className={clsx({
-            [s.content]: true,
-            [s.contentdrawer]: siderAllowed && !siderIsDrawer,
-          })}>
-          {publicToken && (
-            <div className={s.publictoken}>
-              <Text size="normal">You are viewing as guest</Text>
-            </div>
-          )}
-          {children}
-        </section>
-      </div>
-    </LayoutContext.Provider>
+    <div className={s.root}>
+      <a className={s.skip} href="#content">
+        Skip to content
+      </a>
+      <aside className={s.sider}>
+        <Logo />
+        <button
+          type="button"
+          className={s.search}
+          onClick={() => setPaletteOpen(true)}>
+          <Search />
+          <span>Search</span>
+          <kbd>{navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl"} K</kbd>
+        </button>
+        <NavLinks />
+        <SiderFooter />
+      </aside>
+
+      <main id="content" className={s.content}>
+        {publicToken && <p className={s.guest}>You see this page as a guest</p>}
+        {children}
+      </main>
+
+      <nav className={s.tabbar} aria-label="Main">
+        {tabs.map((link) => (
+          <Link
+            key={link.to}
+            to={link.to}
+            aria-current={isActiveLink(link.to, pathname) ? "page" : undefined}
+            className={clsx({
+              [s.activetab!]: isActiveLink(link.to, pathname),
+            })}>
+            {link.icon}
+            {link.label}
+          </Link>
+        ))}
+        <button type="button" onClick={() => setPaletteOpen(true)}>
+          <Search />
+          Search
+        </button>
+        <button type="button" onClick={() => setMenuOpen(true)}>
+          <Menu />
+          More
+        </button>
+      </nav>
+
+      <Dialog title="Menu" open={menuOpen} onClose={() => setMenuOpen(false)}>
+        <NavLinks />
+        <SiderFooter />
+      </Dialog>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+      />
+    </div>
   );
 }

@@ -4,7 +4,6 @@ import { app } from "../app";
 import { checkBlacklistConsistency, connect } from "../database";
 import { registerAllJobs } from "../jobs";
 import { startScheduler } from "../jobs/scheduler";
-import { artistPicturesLoop } from "../spotify/artistPictures";
 import { dbLoop } from "../spotify/looper";
 import { get, getWithDefault } from "../tools/env";
 import { resumeImportsAtStart } from "../tools/importers/importer";
@@ -63,7 +62,6 @@ export function startServer() {
         return;
       }
       dbLoop().catch(logger.error);
-      artistPicturesLoop().catch(logger.error);
       registerAllJobs();
       startScheduler();
     })
