@@ -1,5 +1,6 @@
 import {
   deleteAllInfosFromUserId,
+  deleteAllLibraryData,
   deleteAllOrphanTracks,
   deleteUser as dbDeleteUser,
 } from "../database";
@@ -10,6 +11,7 @@ export const deleteUser = async (userId: string) => {
   logger.info(`Deleting user ${userId}`);
   await longWriteDbLock.lock();
   await deleteAllInfosFromUserId(userId);
+  await deleteAllLibraryData(userId);
   await dbDeleteUser(userId);
   await deleteAllOrphanTracks();
   longWriteDbLock.unlock();
