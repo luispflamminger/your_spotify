@@ -26,22 +26,40 @@ Import from `src/ui`:
 | Need | Component |
 | --- | --- |
 | Page with title, actions, sticky toolbar | `Page` |
+| The main number of a page, with facts and a chart | `Hero` |
 | Part of a page | `Section` |
 | Box, grid of boxes | `Card`, `CardGrid` |
 | Number with label | `Stat`, `CountUp` |
 | Song, artist, album, playlist in a list | `EntityList`, `EntityRow` |
 | Cover or picture, with a fallback | `Artwork` |
-| Actions | `Button`, `LinkButton` (primary: at most one per screen) |
+| Covers next to each other | `CoverGrid`, `Cover` |
+| Actions | `Button`, `LinkButton`, `AnchorButton` for other sites (primary: at most one per screen) |
+| Less common actions of one thing | `Menu` |
 | Choices | `Segmented` (2-5 views), `TabLinks` (pages), `Chip` (filters), `Switch`, `Range` |
+| Form fields, progress | `TextField`, `Select`, `Progress` |
 | Popup | `Dialog` |
-| Simple charts | `Bars`, `HeatGrid`, `Sparkline`; Recharts with `Tip` styles for the rest |
+| Charts | `Bars`, `StackedBars`, `Line`, `HeatGrid`, `Sparkline`; `Tip` for the tooltip of a new kind |
 | Loading, empty, failed | `Skeleton`, `SkeletonRows`, `EmptyState`, `ErrorState` |
-| Data from the server | `useQuery` |
+| Data from the server | `useQuery`; `usePages` with `LoadMore` for endless lists |
 | Numbers and dates as text | `format.ts` |
 | Entrance on scroll | `Reveal` |
 
-If something is missing, extend the kit; do not make a second version.
-`PageInterval` (`components/IntervalSelector`) is the time range of the app.
+If something is missing, extend the kit; do not make a second version. There is
+no chart library: the kit draws the few forms that the app needs.
+
+Parts that know the app are in `src/components`:
+
+| Need | Component |
+| --- | --- |
+| Time range of the app | `IntervalSelector/PageInterval` |
+| Song in a list, with play, playlist and Spotify in its menu | `SongRow`, `SongMenu` |
+| Choose several songs, then act on them | `useSelection`, `SelectButton`, `SelectionBar` |
+| Add songs to a playlist | dispatch `setPlaylistContext`; the dialog is in `App` |
+| Frame of the artist, album and song pages | `EntityPage` |
+| First and last play, history, habits, neighbours in the ranking | `Listening` |
+| Full-screen message without navigation | `ScreenMessage` |
+
+`useIsGuest` tells whether to hide what a guest may not do.
 
 ## Style
 
@@ -67,7 +85,11 @@ If something is missing, extend the kit; do not make a second version.
 - has a loading state with the shape of the content, an empty state that says
   what to do, and an error state with "Try again"
 - works with the keyboard and in dark and light mode
-- has a link in `components/Layout/navigation.tsx` and a route in `routes.tsx`
+- has a link in `components/Layout/navigation.tsx` and a route in `routes.tsx`,
+  loaded with `lazy`, so that the first visit stays small. Large libraries
+  (the date picker, `motion`) belong only into such pages or dialogs
+- is in the list of `apps/e2e/smoke.mjs`, which opens every page in both colour
+  schemes and widths, and fails on errors and horizontal scrolling
 
 ## Look at it
 
@@ -79,3 +101,8 @@ node apps/dev/preview.mjs --db <database> --user <user id> --port 4300
 The preview runs the server and the client on one port, signs you in as the
 given user, and never contacts Spotify. Take screenshots at 1440 px and 390 px
 in both colour schemes, and read them critically before you finish.
+
+```sh
+pnpm --filter @your_spotify/client test
+pnpm --filter @your_spotify/e2e smoke
+```

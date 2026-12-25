@@ -1,0 +1,16 @@
+{
+  "name": "@your_spotify/e2e",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "smoke": "node smoke.mjs",
+    "lint": "oxlint -c ../dev/.oxlintrc.json . && oxfmt -c ../dev/.oxfmtrc.json --check ."
+  },
+  "devDependencies": {
+    "@your_spotify/dev": "workspace:*",
+    "mongodb": "^7.2.0",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "playwright": "1.66.1"
+  }
+}
