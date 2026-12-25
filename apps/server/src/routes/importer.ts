@@ -9,6 +9,7 @@ import {
   getImporterState,
   getUserImporterState,
 } from "../database/queries/importer";
+import { getMetadataStatus } from "../features/metadata/status";
 import { spotifyHttpClientFactory } from "../tools/apis/queuedHttpClient.providers";
 import { getWithDefault } from "../tools/env";
 import {
@@ -189,6 +190,13 @@ router.delete("/import/clean/:id", logged, async (req, res) => {
 router.get("/import/rate-limit", logged, async (_, res) => {
   const rateLimitedUntil = spotifyHttpClientFactory.getRateLimitedUntil();
   res.status(200).send({ rateLimitedUntil: rateLimitedUntil ?? null });
+});
+
+// The tracks belong to all users, but the shares of plays are the user's own.
+router.get("/import/metadata-status", logged, async (req, res) => {
+  const { user } = req as LoggedRequest;
+
+  res.status(200).send(await getMetadataStatus(user));
 });
 
 router.get("/imports", logged, async (req, res) => {

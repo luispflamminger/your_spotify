@@ -8,7 +8,8 @@ import { HttpError } from "../tools/apis/queueHttpClient";
 import { SpotifyAPI } from "../tools/apis/spotifyApi";
 import { logger } from "../tools/logger";
 import { retryPromise, wait } from "../tools/misc";
-import { getTracksAlbumsArtists, storeIterationOfLoop } from "./dbTools";
+import { addArtistPictures } from "./artwork";
+import { storeIterationOfLoop, storeTracksOfPlays } from "./dbTools";
 
 const RETRY = 10;
 
@@ -53,10 +54,9 @@ const loop = async (user: User) => {
     return;
   }
 
-  const spotifyTracks = items.map((e) => e.track);
-  const { tracks, albums, artists } = await getTracksAlbumsArtists(
+  const added = await storeTracksOfPlays(
     user._id.toString(),
-    spotifyTracks,
+    items.map((e) => e.track),
   );
   const infos: Omit<Infos, "owner">[] = [];
   for (let i = 0; i < items.length; i += 1) {
@@ -87,17 +87,9 @@ const loop = async (user: User) => {
       });
     }
   }
-  await storeIterationOfLoop(
-    user._id.toString(),
-    lastTimestamp,
-    tracks,
-    albums,
-    artists,
-    infos,
-  );
-  logger.info(
-    `[${user.username}]: ${tracks.length} tracks, ${albums.length} albums, ${artists.length} artists`,
-  );
+  await storeIterationOfLoop(user._id.toString(), lastTimestamp, infos);
+  logger.info(`[${user.username}]: ${infos.length} plays`);
+  await addArtistPictures(added.artistIds);
 };
 
 // Recently played has a Spotify quota too: polling every two minutes used it

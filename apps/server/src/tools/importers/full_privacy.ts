@@ -1,350 +1,269 @@
-import { readFile, unlink } from "fs/promises";
+import { unlink } from "fs/promises";
 
-import { z } from "zod";
+import { Types } from "mongoose";
 
+import { storeFirstListenedAtIfLess } from "../../database";
+import { insertNew } from "../../database/insertNew";
 import {
-  addTrackIdsToUser,
-  getCloseTrackId,
-  storeFirstListenedAtIfLess,
-} from "../../database";
-import { TrackModel } from "../../database/Models";
+  InfosModel,
+  SkipModel,
+  TrackModel,
+  UserModel,
+} from "../../database/Models";
 import {
+  setImporterStateBulk,
   setImporterStateCurrent,
-  setImporterStatePlayOrder,
 } from "../../database/queries/importer";
-import { SpotifyAlbum } from "../../database/schemas/album";
-import { SpotifyArtist } from "../../database/schemas/artist";
 import { Infos } from "../../database/schemas/info";
-import {
-  RecentlyPlayedTrack,
-  SpotifyTrack,
-  Track,
-} from "../../database/schemas/track";
+import { Skip } from "../../database/schemas/skip";
+import { Track } from "../../database/schemas/track";
 import { User } from "../../database/schemas/user";
-import {
-  getTracksAlbumsArtists,
-  storeTrackAlbumArtist,
-} from "../../spotify/dbTools";
-import { SpotifyAPI } from "../apis/spotifyApi";
+import { longWriteDbLock } from "../lock";
 import { logger } from "../logger";
 import { minOfArray } from "../misc";
-import { Unpack } from "../types";
-import { getFromCacheString, setToCacheString } from "./cache";
-import { retryImportRequest } from "./retry";
+import { compact } from "../utils";
+import { ExportedCatalog } from "./exportedCatalog";
+import { ExportedPlay, PlayDetails, readExportFile } from "./exportedPlays";
 import { FullPrivacyImporterState, HistoryImporter } from "./types";
 
-const fullPrivacyFileSchema = z.array(
-  z.object({
-    ts: z.string(),
-    ms_played: z.number(),
-    spotify_track_uri: z.string().nullable(),
-    master_metadata_track_name: z.string().nullable(),
-    master_metadata_album_artist_name: z.string().nullable(),
-  }),
-);
+const PLAYS_PER_BATCH = 1000;
+// A shorter play is a skip, like in Spotify's list of recent plays.
+const MIN_PLAY_MS = 30 * 1000;
+// Two plays of a track that are closer than this are the same play.
+const DUPLICATE_MS = 60 * 1000;
 
-export type FullPrivacyItem = Unpack<z.infer<typeof fullPrivacyFileSchema>>;
+type StoredPlay = Infos & { _id: Types.ObjectId };
+
+/** A play of the batch or of the database, at a time. */
+interface KnownPlay {
+  time: number;
+  stored?: StoredPlay;
+  /** The exported play that is closest to the stored one. */
+  match?: ExportedPlay;
+}
+
+function closestPlay(plays: KnownPlay[], time: number) {
+  const close = plays.filter(
+    (play) => Math.abs(play.time - time) <= DUPLICATE_MS,
+  );
+  const closest = minOfArray(close, (play) => Math.abs(play.time - time));
+  return closest ? close[closest.minIndex] : undefined;
+}
+
+/** The details of `play` that the stored play does not have. */
+function missingDetails(stored: StoredPlay, { details }: ExportedPlay) {
+  return Object.fromEntries(
+    Object.entries(details).filter(
+      ([field, value]) =>
+        value !== undefined && stored[field as keyof PlayDetails] == null,
+    ),
+  );
+}
 
 /**
- * Makes a track object from a stored track, for a play of a track that is
- * already in the database. It has only the fields that storing a play
- * reads: the IDs of the track, its album and its artists, and its duration.
- * The track itself is not stored again.
+ * Imports the extended streaming history without any Spotify request. Tracks
+ * that are not in the database are stored with what the history knows, and
+ * the metadata job completes them later.
+ *
+ * Every step can run again without a change, so an import that was
+ * interrupted continues from the last saved position.
  */
-const spotifyTrackFromStored = (track: Track): SpotifyTrack => ({
-  ...track,
-  album: { id: track.album } as SpotifyAlbum,
-  artists: track.artists.map((id) => ({ id }) as SpotifyArtist),
-});
-
 export class FullPrivacyImporter implements HistoryImporter<"full-privacy"> {
-  private id: string;
+  private readonly userId: string;
 
-  private userId: string;
+  private readonly owner: Types.ObjectId;
 
-  private elements: FullPrivacyItem[] | null;
+  private readonly catalog = new ExportedCatalog();
 
-  private currentItem: number;
+  private files: { path: string; count: number }[] = [];
 
-  private spotifyApi: SpotifyAPI;
+  private current = 0;
 
   constructor(user: User) {
-    this.id = "";
+    this.owner = user._id;
     this.userId = user._id.toString();
-    this.elements = null;
-    this.currentItem = 0;
-    this.spotifyApi = new SpotifyAPI(this.userId);
   }
 
-  static idFromSpotifyURI = (uri: string) => uri.split(":")[2];
+  private get total() {
+    return this.files.reduce((sum, file) => sum + file.count, 0);
+  }
 
-  /**
-   * Gets the tracks of `spotifyIds`, in the same order. Tracks that are in
-   * the database already come from there, so that each track uses the
-   * Spotify quota only once, also across restarts.
-   */
-  search = async (spotifyIds: string[]) => {
-    if (spotifyIds.length === 0) {
-      return [];
-    }
-    const storedTracks = await TrackModel.find({
-      id: { $in: spotifyIds },
-    }).lean<Track[]>();
-    const storedById = new Map(storedTracks.map((track) => [track.id, track]));
-    const missingIds = spotifyIds.filter((id) => !storedById.has(id));
-    const fetched =
-      missingIds.length > 0
-        ? await retryImportRequest(() => this.spotifyApi.getTracks(missingIds))
-        : [];
-    const fetchedById = new Map(
-      missingIds.map((id, index) => [id, fetched[index]]),
-    );
-    return spotifyIds.map((id) => {
-      const stored = storedById.get(id);
-      return stored ? spotifyTrackFromStored(stored) : fetchedById.get(id);
-    });
-  };
-
-  /**
-   * Stores the plays and saves `resumeIndex`: the element where an
-   * interrupted import continues. All elements before it must be stored.
-   */
-  storeItems = async (
-    userId: string,
-    items: RecentlyPlayedTrack[],
-    resumeIndex: number,
-  ) => {
-    const { tracks, albums, artists } = await getTracksAlbumsArtists(
-      userId,
-      items.map((it) => it.track),
-    );
-    await storeTrackAlbumArtist({ tracks, albums, artists });
-    const finalInfos: Omit<Infos, "owner">[] = [];
-    for (let i = 0; i < items.length; i += 1) {
-      const item = items[i]!;
-      const date = new Date(item.played_at);
-      const duplicate = await getCloseTrackId(
-        this.userId.toString(),
-        item.track.id,
-        date,
-        60,
-      );
-      const currentImportDuplicate = finalInfos.find(
-        (e) =>
-          e.id === item.track.id &&
-          Math.abs(e.played_at.getTime() - date.getTime()) <= 60 * 1000,
-      );
-      if (duplicate.length > 0 || currentImportDuplicate) {
-        logger.info(
-          `${item.track.name} - ${item.track.artists[0]?.name} was duplicate`,
-        );
-        continue;
-      }
-      const [primaryArtist] = item.track.artists;
-      if (!primaryArtist) {
-        continue;
-      }
-      finalInfos.push({
-        played_at: date,
-        id: item.track.id,
-        primaryArtistId: primaryArtist.id,
-        albumId: item.track.album.id,
-        artistIds: item.track.artists.map((e) => e.id),
-        durationMs: item.track.duration_ms,
-      });
-    }
-    await addTrackIdsToUser(this.userId.toString(), finalInfos);
-    // Save the position only after the plays are stored.
-    await setImporterStateCurrent(this.id, resumeIndex);
-    const min = minOfArray(finalInfos, (info) => info.played_at.getTime());
-    if (min) {
-      const minInfo = finalInfos[min.minIndex];
-      if (minInfo) {
-        await storeFirstListenedAtIfLess(this.userId, minInfo.played_at);
-      }
-    }
-  };
-
-  initWithJSONContent = async (content: any[]) => {
-    const value = fullPrivacyFileSchema.safeParse(content);
-    if (value.success) {
-      this.elements = value.data;
-      return content;
-    }
-    logger.error(
-      "If you submitted the right files and this error comes up, please open an issue with the following logs at https://github.com/Yooooomi/your_spotify",
-      JSON.stringify(value.error.issues, null, " "),
-    );
-    return null;
-  };
-
-  initWithFiles = async (filePaths: string[]) => {
-    const files = await Promise.all(filePaths.map((f) => readFile(f)));
-    const filesContent = files.map((f) => JSON.parse(f.toString()));
-
-    const totalContent = filesContent.reduce<FullPrivacyItem[]>((acc, curr) => {
-      acc.push(...curr);
-      return acc;
-    }, []);
-    // Import the newest plays first: when the Spotify quota makes an import
-    // take weeks, the recent history is complete first. The sort is stable
-    // and the files keep their order, so a resumed import gets the same
-    // order and `current` still points to the same play.
-    totalContent.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
-
-    if (!(await this.initWithJSONContent(totalContent))) {
-      return false;
-    }
-
-    return true;
-  };
-
+  /** Checks all files and collects their tracks. */
   init = async (
     existingState: FullPrivacyImporterState | null,
     filePaths: string[],
   ) => {
     try {
-      this.currentItem = existingState?.current ?? 0;
-      if (existingState && existingState.playOrder !== "newest-first") {
-        // The saved position counts plays in file order. Start again from
-        // the newest play: plays that are stored already are skipped as
-        // duplicates, and their tracks come from the database.
-        logger.info(
-          `Import ${existingState._id.toString()} was saved in file order, restarting it newest first`,
-        );
-        this.currentItem = 0;
-      }
-      const success = await this.initWithFiles(filePaths);
-      if (success) {
-        return { total: this.elements!.length };
+      // Only one file at a time is in memory: all of them take more than the
+      // server may have.
+      for (const path of filePaths) {
+        const plays = await readExportFile(path);
+        for (const play of compact(plays)) {
+          this.catalog.add(play);
+        }
+        this.files.push({ path, count: plays.length });
       }
     } catch (e) {
-      logger.error(e);
-    }
-    return null;
-  };
-
-  checkIdsToSearch = async (
-    idsToSearch: Record<string, string[]>,
-    items: RecentlyPlayedTrack[],
-    force = false,
-  ) => {
-    const ids = Object.keys(idsToSearch);
-    if (ids.length < 45 && !force) {
-      return idsToSearch;
-    }
-    const searchedItems = await this.search(ids);
-    for (const [index, searchedItem] of searchedItems.entries()) {
-      const id = ids[index];
-      if (!id) {
-        continue;
-      }
-      if (searchedItem === undefined) {
-        setToCacheString(this.userId.toString(), id, { exists: false });
-        continue;
-      }
-      // Use the requested ID: Spotify can return a relinked track with
-      // another ID.
-      const playedAt = idsToSearch[id];
-      if (!playedAt) {
-        logger.error("Cannot add item", id, "no played_at found");
-        continue;
-      }
-      setToCacheString(this.userId.toString(), id, {
-        exists: true,
-        track: searchedItem,
-      });
-      playedAt.forEach((pa) => {
-        items.push({ track: searchedItem, played_at: pa });
-      });
-      logger.info(
-        `Adding ${searchedItem.name} - ${searchedItem.artists[0]?.name} from data`,
+      logger.error(
+        "The import files are not an extended streaming history. If you submitted the right files, please open an issue with this error",
+        e,
       );
+      return null;
     }
-    idsToSearch = {};
-    return idsToSearch;
+    if (existingState?.method === "bulk") {
+      this.current = existingState.current;
+    }
+    return { total: this.total };
   };
 
   run = async (id: string) => {
-    this.id = id;
-    await setImporterStatePlayOrder(id, "newest-first", this.currentItem);
-    let items: RecentlyPlayedTrack[] = [];
-    // Id of song to played_at
-    let idsToSearch: Record<string, string[]> = {};
-    // Lowest element whose track waits in idsToSearch. Its play is not
-    // stored yet, so an interrupted import must continue from there.
-    // Elements are sometimes read twice then; duplicates are skipped.
-    let firstIdToSearchIndex: number | undefined;
-    if (!this.elements) {
-      return false;
-    }
-    for (let i = this.currentItem; i < this.elements.length; i += 1) {
-      this.currentItem = i;
-      logger.info(`Importing... (${i}/${this.elements.length})`);
-      const content = this.elements[i]!;
-      if (
-        !content.spotify_track_uri ||
-        !content.master_metadata_track_name ||
-        !content.master_metadata_album_artist_name
-      ) {
-        continue;
-      }
-      if (content.ms_played < 30 * 1000) {
-        // If track was played for less than 30 seconds
-        logger.info(
-          `Track ${content.master_metadata_track_name} - ${
-            content.master_metadata_album_artist_name
-          } was passed, only listened for ${Math.floor(
-            content.ms_played / 1000,
-          )} seconds`,
-        );
-        continue;
-      }
-      const spotifyId = FullPrivacyImporter.idFromSpotifyURI(
-        content.spotify_track_uri,
-      );
-      if (!spotifyId) {
-        logger.warn(
-          `Could not get spotify id from uri: ${content.spotify_track_uri}`,
-        );
-        continue;
-      }
-      const item = getFromCacheString(this.userId.toString(), spotifyId);
-      if (!item) {
-        const arrayOfPlayedAt = idsToSearch[spotifyId] ?? [];
-        arrayOfPlayedAt.push(content.ts);
-        idsToSearch[spotifyId] = arrayOfPlayedAt;
-        firstIdToSearchIndex ??= i;
-        const remainingIdsToSearch = await this.checkIdsToSearch(
-          idsToSearch,
-          items,
-        );
-        if (remainingIdsToSearch !== idsToSearch) {
-          // The tracks were looked up and their plays moved to items.
-          firstIdToSearchIndex = undefined;
+    await setImporterStateBulk(id, this.current, this.total);
+    await this.catalog.store();
+
+    let fileStart = 0;
+    for (const { path, count } of this.files) {
+      const fileEnd = fileStart + count;
+      if (this.current < fileEnd) {
+        const plays = await readExportFile(path);
+        while (this.current < fileEnd) {
+          const start = this.current - fileStart;
+          const batch = plays.slice(start, start + PLAYS_PER_BATCH);
+          // The lock keeps the album and artist IDs of the tracks from
+          // changing while plays with these IDs are stored.
+          await longWriteDbLock.run(() => this.storePlays(compact(batch)));
+          this.current += batch.length;
+          // Save the position only after the plays are stored.
+          await setImporterStateCurrent(id, this.current);
         }
-        idsToSearch = remainingIdsToSearch;
-      } else if (item.exists) {
-        items.push({ track: item.track, played_at: content.ts });
       }
-      if (items.length >= 20) {
-        await this.storeItems(
-          this.userId,
-          items,
-          firstIdToSearchIndex ?? i + 1,
-        );
-        items = [];
-      }
+      fileStart = fileEnd;
     }
-    await this.checkIdsToSearch(idsToSearch, items, true);
-    if (items.length > 0) {
-      await this.storeItems(this.userId, items, this.elements.length);
-      items = [];
-    }
-    // The last elements can be skipped plays, which store nothing.
-    await setImporterStateCurrent(this.id, this.elements.length);
     return true;
   };
+
+  private async storePlays(plays: ExportedPlay[]) {
+    if (plays.length === 0) {
+      return;
+    }
+    const tracks = await TrackModel.find(
+      { id: { $in: [...new Set(plays.map((play) => play.trackId))] } },
+      { _id: 0, id: 1, album: 1, artists: 1, duration_ms: 1 },
+    ).lean<Track[]>();
+    const trackById = new Map(tracks.map((track) => [track.id, track]));
+
+    await insertNew(
+      SkipModel,
+      plays
+        .filter((play) => play.msPlayed < MIN_PLAY_MS)
+        .map(
+          (play): Skip => ({
+            owner: this.owner,
+            id: play.trackId,
+            primaryArtistId: trackById.get(play.trackId)!.artists[0]!,
+            played_at: play.playedAt,
+            msPlayed: play.msPlayed,
+            reasonEnd: play.details.reasonEnd,
+          }),
+        ),
+    );
+
+    const longPlays = plays.filter((play) => play.msPlayed >= MIN_PLAY_MS);
+    const first = minOfArray(longPlays, (play) => play.playedAt.getTime());
+    if (!first) {
+      return;
+    }
+    const newPlays = await this.addToStoredPlays(longPlays);
+    const user = await UserModel.findById(this.owner, {
+      "settings.blacklistedArtists": 1,
+    }).lean();
+    const blacklist = new Set(user?.settings.blacklistedArtists);
+    await InfosModel.insertMany(
+      newPlays.map((play) => {
+        const track = trackById.get(play.trackId)!;
+        const primaryArtistId = track.artists[0]!;
+        return {
+          ...play.details,
+          owner: this.owner,
+          id: track.id,
+          albumId: track.album,
+          primaryArtistId,
+          artistIds: track.artists,
+          durationMs: track.duration_ms,
+          played_at: play.playedAt,
+          ...(blacklist.has(primaryArtistId)
+            ? { blacklistedBy: "artist" as const }
+            : {}),
+        };
+      }),
+      { ordered: false },
+    );
+    await storeFirstListenedAtIfLess(this.userId, new Date(first.min));
+  }
+
+  /**
+   * Adds the missing details to the plays that are stored already, for
+   * example recorded ones, and returns the plays that are new.
+   */
+  private async addToStoredPlays(plays: ExportedPlay[]) {
+    const times = plays.map((play) => play.playedAt.getTime());
+    const stored = await InfosModel.find({
+      owner: this.owner,
+      id: { $in: [...new Set(plays.map((play) => play.trackId))] },
+      played_at: {
+        $gte: new Date(Math.min(...times) - DUPLICATE_MS),
+        $lte: new Date(Math.max(...times) + DUPLICATE_MS),
+      },
+    }).lean<StoredPlay[]>();
+
+    const knownById = new Map<string, KnownPlay[]>(
+      plays.map((play) => [play.trackId, []]),
+    );
+    for (const play of stored) {
+      knownById
+        .get(play.id)!
+        .push({ time: play.played_at.getTime(), stored: play });
+    }
+
+    const newPlays: ExportedPlay[] = [];
+    const matched = new Set<KnownPlay>();
+    for (const play of plays) {
+      const known = knownById.get(play.trackId)!;
+      const time = play.playedAt.getTime();
+      const closest = closestPlay(known, time);
+      if (!closest) {
+        known.push({ time });
+        newPlays.push(play);
+        continue;
+      }
+      if (
+        closest.stored &&
+        (!closest.match ||
+          Math.abs(closest.match.playedAt.getTime() - closest.time) >
+            Math.abs(time - closest.time))
+      ) {
+        closest.match = play;
+        matched.add(closest);
+      }
+    }
+
+    const updates = [...matched].flatMap((known) => {
+      const details = missingDetails(known.stored!, known.match!);
+      return Object.keys(details).length > 0
+        ? [
+            {
+              updateOne: {
+                filter: { _id: known.stored!._id },
+                update: { $set: details },
+              },
+            },
+          ]
+        : [];
+    });
+    if (updates.length > 0) {
+      await InfosModel.bulkWrite(updates, { ordered: false });
+    }
+    return newPlays;
+  }
 
   cleanup = async (filePaths: string[]) => {
     await Promise.all(filePaths.map((f) => unlink(f)));

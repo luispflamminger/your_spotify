@@ -1,4 +1,5 @@
 import { registerGenresJobs } from "../features/genres";
+import { registerMetadataJobs } from "../features/metadata";
 
 /**
  * Registers the scheduled jobs of all features. Each feature exports its own
@@ -6,4 +7,5 @@ import { registerGenresJobs } from "../features/genres";
  */
 export function registerAllJobs() {
   registerGenresJobs();
+  registerMetadataJobs();
 }
