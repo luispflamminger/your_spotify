@@ -113,7 +113,17 @@ function Review({
     const keys = accepted.map(({ key }) => key);
     setAsking(undefined);
     return run(async () => {
-      const { data: result } = await libraryApi.accept(rule.id, keys, keep);
+      const { data: result } = await libraryApi.accept(
+        rule.id,
+        keys,
+        // Also the choices that the user left as they are: the server could
+        // prefer another version by now.
+        Object.fromEntries(
+          accepted
+            .filter(({ versions }) => versions)
+            .map(({ key, entry }) => [key, keep[key] ?? entry.id]),
+        ),
+      );
       setSelected(new Set());
       const { activityId } = result;
       return {

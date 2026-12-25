@@ -45,7 +45,10 @@ export const saveLikedAlbums = defineRule({
     // One edition of an album is enough.
     return uniqBy(candidates, ({ album }) => albumKey(album)).map(
       ({ album, likedSongs }) => ({
-        key: album.id,
+        key: albumKey(album),
+        aliases: albums
+          .filter((other) => albumKey(other) === albumKey(album))
+          .map(({ id }) => id),
         entry: {
           kind: "album",
           id: album.id,
