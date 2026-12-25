@@ -155,3 +155,25 @@ test.each([
   const state = await RadarSourceStateModel.findOne({ key: /trinity/ }).lean();
   expect(state!.failingSince).toBeUndefined();
 });
+
+test("a postponed concert keeps its mark until it has a new date", async () => {
+  const old = concert("Neon Foxes", "2027-01-20", { status: "postponed" });
+  const other = concert("Paper Moon", "2027-06-01");
+  await read([old, other]);
+  const { concerts: before } = await getConcertsPage(userId, NOW);
+  await markEvent(userId, before[0]!.id, "going");
+  // The old date is over, and the source does not know the new one yet.
+  await read([old, other], later(20));
+  await read(
+    [concert("Neon Foxes", "2027-05-02", { key: old.key }), other],
+    later(30),
+  );
+  const { concerts } = await getConcertsPage(userId, later(30));
+  expect(concerts).toMatchObject([
+    { id: before[0]!.id, day: "2027-05-02", mark: "going" },
+  ]);
+  expect(concerts[0]!.changes).toMatchObject([
+    { field: "date", from: "2027-01-20", to: "2027-05-02" },
+    { field: "status", to: "scheduled" },
+  ]);
+});

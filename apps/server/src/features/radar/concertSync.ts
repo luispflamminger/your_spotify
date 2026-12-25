@@ -56,6 +56,24 @@ export async function getKnownNames() {
 const getStoredEvents = (today: string) =>
   RadarEventModel.find({ lastDay: { $gte: today } }).lean<EventDraft[]>();
 
+/**
+ * The events that the answer can change: all upcoming ones, and those that it
+ * names again. A postponed concert can get its new date after the old one.
+ */
+async function getEventsToMerge(
+  { provider }: ConcertSource,
+  answer: SourceEvent[],
+  today: string,
+) {
+  const keys = answer.map(({ key }) => key);
+  return RadarEventModel.find({
+    $or: [
+      { lastDay: { $gte: today } },
+      { listings: { $elemMatch: { provider, key: { $in: keys } } } },
+    ],
+  }).lean<EventDraft[]>();
+}
+
 async function saveEvents(events: EventDraft[]) {
   if (events.length === 0) {
     return;
@@ -127,8 +145,12 @@ export async function readSource(
       ),
       (event) => event.key,
     );
-    const stored = await getStoredEvents(today);
-    checkAnswer(source, answer, stored);
+    const stored = await getEventsToMerge(source, answer, today);
+    checkAnswer(
+      source,
+      answer,
+      stored.filter(({ lastDay }) => lastDay >= today),
+    );
     await saveEvents(
       mergeListings(stored, source, answer, { isKnown, today, now }),
     );
