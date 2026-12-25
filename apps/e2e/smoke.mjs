@@ -186,11 +186,18 @@ async function openTab(browser, options, name) {
           [...element.childNodes].some(
             (node) => node.nodeType === Node.TEXT_NODE && node.data.trim(),
           );
+        /** A long line that ends with dots. */
+        const isShortened = (element) =>
+          getComputedStyle(element).textOverflow === "ellipsis" ||
+          (element.parentElement !== null &&
+            isShortened(element.parentElement));
         const margin = 6;
         return [...document.querySelectorAll("[role=dialog] section *")]
           .filter(
             (element) =>
-              hasText(element) && !element.closest("[aria-hidden=true]"),
+              hasText(element) &&
+              !element.closest("[aria-hidden=true]") &&
+              !isShortened(element),
           )
           .filter((element) => {
             const { left, right, width } = element.getBoundingClientRect();
