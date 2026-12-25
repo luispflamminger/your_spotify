@@ -50,6 +50,23 @@ data, these get local IDs that start with `local-`. Code must treat IDs as
 opaque strings. Links to Spotify for a local ID use the search page, and local
 IDs must never be sent to Spotify.
 
+## One song, several IDs
+
+Spotify has several IDs for one recording (single and album, explicit and
+clean, regions, new releases), and the same for albums. `features/duplicates`
+finds them and writes the main ID, the one with the most plays, on the plays of
+the others: `songId` and `releaseId`. The IDs of Spotify stay as they are.
+
+- Songs belong together with the same main artist, name and length (3 seconds).
+  Albums need the same main artist, name and type. Remixes, live versions and
+  remasters have other names, so they stay apart.
+- Statistics count and group by `ItemType.track.key` and
+  `ItemType.album.key` (`database/queries/stats.ts`), never by `id` or
+  `albumId`. To match one song or album, `getSameIds` gives all its IDs, so the
+  indexes on the IDs still work.
+- What needs the exact release keeps `id` and `albumId`: metadata, the history
+  and the library care.
+
 ## Radar
 
 - Concerts come only from [JamBase](https://data.jambase.com), which covers the

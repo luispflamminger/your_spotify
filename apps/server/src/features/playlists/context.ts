@@ -63,6 +63,8 @@ export interface Plays {
   /** Index into `songIds`. */
   songs: Uint32Array;
   songIds: string[];
+  /** Song IDs that are not the main one of their song, with that one. */
+  mainIds: Map<string, string>;
 }
 
 /** Everything that playlists are made from. */
@@ -86,7 +88,11 @@ const FEATURED_FACTOR = 0.4;
 const TOGETHER_FACTOR = 1.5;
 
 async function loadPlays(userId: string): Promise<Plays> {
-  const rows = await InfosModel.aggregate<{ _id: string; times: Date[] }>([
+  const rows = await InfosModel.aggregate<{
+    _id: string;
+    main: string | null;
+    times: Date[];
+  }>([
     {
       $match: {
         owner: new Types.ObjectId(userId),
@@ -94,7 +100,13 @@ async function loadPlays(userId: string): Promise<Plays> {
       },
     },
     // One document per song is much faster to read than one per play.
-    { $group: { _id: "$id", times: { $push: "$played_at" } } },
+    {
+      $group: {
+        _id: "$id",
+        main: { $max: "$songId" },
+        times: { $push: "$played_at" },
+      },
+    },
   ]);
   const songIds = rows.map((row) => row._id);
   const plays = rows
@@ -104,6 +116,9 @@ async function loadPlays(userId: string): Promise<Plays> {
     times: Float64Array.from(plays, (play) => play.time),
     songs: Uint32Array.from(plays, (play) => play.song),
     songIds,
+    mainIds: new Map(
+      rows.flatMap(({ _id, main }) => (main ? [[_id, main]] : [])),
+    ),
   };
 }
 
@@ -220,9 +235,12 @@ async function loadContext(userId: string): Promise<MusicContext> {
     albums.map((a) => [a.id, yearOf(a.release_date)]),
   );
   const likedAt = new Map(liked.map((track) => [track.id, track.addedAt]));
+  // A liked song counts the plays of all releases, also of those that the user
+  // did not like.
+  const mainOf = (id: string) => plays.mainIds.get(id) ?? id;
   const count = new Map<string, { plays: number; last: number }>();
   for (const [index, song] of plays.songs.entries()) {
-    const id = plays.songIds[song]!;
+    const id = mainOf(plays.songIds[song]!);
     count.set(id, {
       plays: (count.get(id)?.plays ?? 0) + 1,
       last: plays.times[index]!,
@@ -230,7 +248,7 @@ async function loadContext(userId: string): Promise<MusicContext> {
   }
   const songs = new Map(
     tracks.map((track): [string, Song] => {
-      const played = count.get(track.id);
+      const played = count.get(mainOf(track.id));
       return [
         track.id,
         {

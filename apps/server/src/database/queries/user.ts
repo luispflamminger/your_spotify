@@ -26,6 +26,7 @@ import {
 } from "../Models";
 import { Infos } from "../schemas/info";
 import { User } from "../schemas/user";
+import { withMainIds } from "./duplicates";
 
 export const getUserFromField = async <F extends keyof User>(
   field: F,
@@ -116,7 +117,8 @@ export const changeSetting = <F extends keyof User>(
 
 export const addPlays = async (id: string, infos: Omit<Infos, "owner">[]) => {
   const owner = new Types.ObjectId(id);
-  await InfosModel.insertMany(infos.map((info) => ({ ...info, owner })));
+  const plays = await withMainIds(infos);
+  await InfosModel.insertMany(plays.map((info) => ({ ...info, owner })));
 };
 
 export const getCloseTrackId = async (
@@ -331,10 +333,15 @@ export const deleteAllOrphanTracks = async () => {
     ...(await InfosModel.distinct("id")),
     ...(await SkipModel.distinct("id")),
     ...(await getLibraryTrackIds()),
+    // Statistics show a song under its main ID.
+    ...(await InfosModel.distinct("songId")),
   ];
   await TrackModel.deleteMany({ id: { $nin: usedTracks } });
 
-  const usedAlbums = await TrackModel.distinct("album");
+  const usedAlbums = [
+    ...(await TrackModel.distinct("album")),
+    ...(await InfosModel.distinct("releaseId")),
+  ];
   await AlbumModel.deleteMany({ id: { $nin: usedAlbums } });
 
   const usedArtists = [

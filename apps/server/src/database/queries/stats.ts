@@ -14,13 +14,38 @@ import {
   sortByTimeSplit,
 } from "./statsTools";
 
-export type ItemType = { field: string; collection: string };
+export interface ItemType {
+  /** The ID on a play. */
+  field: "id" | "albumId" | "primaryArtistId";
+  /** Set on plays whose ID is not the main one, see features/duplicates. */
+  mainField?: "songId" | "releaseId";
+  /** The ID that statistics count a play for. */
+  key: string | { $ifNull: string[] };
+  collection: string;
+}
 
 export const ItemType = {
-  track: { field: "$id", collection: "tracks" },
-  album: { field: "$albumId", collection: "albums" },
-  artist: { field: "$primaryArtistId", collection: "artists" },
+  track: {
+    field: "id",
+    mainField: "songId",
+    key: { $ifNull: ["$songId", "$id"] },
+    collection: "tracks",
+  },
+  album: {
+    field: "albumId",
+    mainField: "releaseId",
+    key: { $ifNull: ["$releaseId", "$albumId"] },
+    collection: "albums",
+  },
+  artist: {
+    field: "primaryArtistId",
+    key: "$primaryArtistId",
+    collection: "artists",
+  },
 } as const satisfies Record<string, ItemType>;
+
+const SONG = ItemType.track.key;
+const ALBUM = ItemType.album.key;
 
 export const getMostListenedSongs = async (
   user: User,
@@ -33,13 +58,13 @@ export const getMostListenedSongs = async (
     {
       $project: {
         ...getGroupByDateProjection(user.settings.timezone, timeSplit),
-        id: 1,
+        song: SONG,
       },
     },
 
     {
       $group: {
-        _id: { ...getGroupingByTimeSplit(timeSplit), track: "$id" },
+        _id: { ...getGroupingByTimeSplit(timeSplit), track: "$song" },
         count: { $sum: 1 },
       },
     },
@@ -162,14 +187,14 @@ export const getSongsPer = async (
     {
       $project: {
         ...getGroupByDateProjection(user.settings.timezone, timeSplit),
-        id: 1,
+        song: SONG,
       },
     },
     {
       $group: {
         _id: getGroupingByTimeSplit(timeSplit),
         count: { $sum: 1 },
-        differents: { $addToSet: "$id" },
+        differents: { $addToSet: "$song" },
       },
     },
     { $unwind: "$differents" },
@@ -464,13 +489,13 @@ export const getBest = (
     ...basicMatch(user._id, start, end),
     {
       $group: {
-        _id: itemType.field,
+        _id: itemType.key,
         duration_ms: { $sum: "$durationMs" },
         count: { $sum: 1 },
-        trackId: { $first: "$id" },
-        albumId: { $first: "$albumId" },
+        trackId: { $first: SONG },
+        albumId: { $first: ALBUM },
         primaryArtistId: { $first: "$primaryArtistId" },
-        trackIds: { $addToSet: "$id" },
+        trackIds: { $addToSet: SONG },
       },
     },
     { $addFields: { differents: { $size: "$trackIds" } } },
@@ -507,6 +532,9 @@ export const getBest = (
     },
     { $lookup: lightTrackLookupPipeline("trackId") },
     { $unwind: "$track" },
+    // A song is shown with the album of its main ID, not with the album of one
+    // of its plays.
+    ...(itemType.field === "id" ? [{ $set: { albumId: "$track.album" } }] : []),
     { $lookup: lightAlbumLookupPipeline("albumId") },
     { $unwind: "$album" },
     { $lookup: lightArtistLookupPipeline("primaryArtistId", false) },
@@ -525,7 +553,7 @@ export const getBestOfHour = async (
       $group: {
         _id: {
           hour: getGroupByDateProjection(user.settings.timezone).hour,
-          itemId: itemType.field,
+          itemId: itemType.key,
         },
         total: { $sum: 1 },
       },
@@ -622,18 +650,33 @@ export const getLongestListeningSession = async (
   const sessions = findLongestSessions(plays, SESSION_COUNT);
   return Promise.all(
     sessions.map(async (session) => {
-      const inSession = await InfosModel.collection
-        .find<{ id: string; played_at: Date; durationMs: number }>(
+      const stored = await InfosModel.collection
+        .find<{
+          id: string;
+          songId?: string;
+          played_at: Date;
+          durationMs: number;
+        }>(
           {
             ...match!.$match,
             played_at: { $gte: session.start, $lte: session.end },
           },
           {
-            projection: { _id: 0, id: 1, played_at: 1, durationMs: 1 },
+            projection: {
+              _id: 0,
+              id: 1,
+              songId: 1,
+              played_at: 1,
+              durationMs: 1,
+            },
             sort: { played_at: 1 },
           },
         )
         .toArray();
+      const inSession = stored.map(({ songId, ...play }) => ({
+        ...play,
+        id: songId ?? play.id,
+      }));
       // A long session repeats songs, so each song is sent only once.
       const songs = await TrackModel.aggregate([
         { $match: { id: { $in: [...new Set(inSession.map((p) => p.id))] } } },

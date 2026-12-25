@@ -67,6 +67,7 @@ export interface History {
 export type StoredPlay = Pick<
   Infos,
   | "id"
+  | "songId"
   | "primaryArtistId"
   | "durationMs"
   | "played_at"
@@ -173,12 +174,13 @@ export function buildHistory(
       const at = play.played_at.getTime();
       const local = zone.toLocal(at);
       const day = Math.floor(local / DAY_MS);
-      const song = songOf(play.id, play.primaryArtistId);
+      const trackId = play.songId ?? play.id;
+      const song = songOf(trackId, play.primaryArtistId);
       song.plays += 1;
-      const trackPlays = (playsPerTrack.get(play.id) ?? 0) + 1;
-      playsPerTrack.set(play.id, trackPlays);
+      const trackPlays = (playsPerTrack.get(trackId) ?? 0) + 1;
+      playsPerTrack.set(trackId, trackPlays);
       if (trackPlays > (playsPerTrack.get(song.id) ?? 0)) {
-        song.id = play.id;
+        song.id = trackId;
       }
       return {
         at,
@@ -246,6 +248,7 @@ export async function loadHistory(
       { owner: user._id, blacklistedBy: { $exists: false } },
       [
         "id",
+        "songId",
         "primaryArtistId",
         "durationMs",
         "played_at",

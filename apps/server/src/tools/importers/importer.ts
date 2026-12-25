@@ -8,6 +8,7 @@ import {
   setImporterStateStatus,
 } from "../../database/queries/importer";
 import { User } from "../../database/schemas/user";
+import { DUPLICATES_JOB } from "../../features/duplicates";
 import { METADATA_JOB } from "../../features/metadata";
 import { requestJob } from "../../jobs/scheduler";
 import { logger } from "../logger";
@@ -96,6 +97,7 @@ export async function runImporter<T extends ImporterStateType>(
   }
   if (success) {
     // Use the imported plays now, not at the next interval.
+    requestJob(DUPLICATES_JOB);
     requestJob(METADATA_JOB);
     requestJob("radar.artists");
   }

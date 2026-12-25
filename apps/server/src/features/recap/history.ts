@@ -107,7 +107,9 @@ async function readHistory(user: User): Promise<History> {
           projection: {
             _id: 0,
             id: 1,
+            songId: 1,
             albumId: 1,
+            releaseId: 1,
             primaryArtistId: 1,
             durationMs: 1,
             msPlayed: 1,
@@ -170,14 +172,15 @@ async function readHistory(user: User): Promise<History> {
   const songs = new Map<string, string>();
   const plays: Play[] = [];
   for (const info of infos) {
-    const track = tracks.get(info.id);
+    const id: string = info.songId ?? info.id;
+    const track = tracks.get(id);
     if (!track || !artists.has(info.primaryArtistId)) {
       continue;
     }
-    let song = songs.get(info.id);
+    let song = songs.get(id);
     if (!song) {
       song = songKey(track.name, info.primaryArtistId);
-      songs.set(info.id, song);
+      songs.set(id, song);
     }
     const at = info.played_at.getTime();
     const local = zone.toLocal(at);
@@ -186,10 +189,10 @@ async function readHistory(user: User): Promise<History> {
       at,
       ms: info.msPlayed ?? info.durationMs,
       exact: info.msPlayed !== undefined,
-      track: info.id,
+      track: id,
       song,
       artist: info.primaryArtistId,
-      album: info.albumId,
+      album: info.releaseId ?? info.albumId,
       day,
       hour: Math.floor((local - day * DAY_MS) / HOUR_MS),
       country: info.country,

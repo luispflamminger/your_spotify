@@ -93,6 +93,7 @@ export async function repairMissingReferences() {
               primaryArtistId: track.artists[0]!,
               artistIds: track.artists,
             },
+            $unset: { releaseId: 1 },
           },
         },
       })),
