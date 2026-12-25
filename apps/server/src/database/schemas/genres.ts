@@ -103,11 +103,27 @@ export interface SimilarityEdge {
   source: SimilaritySource;
 }
 
-/** The artists that open sources call similar to one artist, best first. */
+/** Another artist of this database, with a score from 0 to 1. */
+export interface ArtistNeighbour {
+  artistId: string;
+  score: number;
+}
+
+/** The artists that belong together with one artist, best first. */
 export interface ArtistSimilarity {
   artistId: string;
+  /** What the open sources say. */
   edges: SimilarityEdge[];
+  /** The artists of `edges`, in both directions, that are in this database. */
+  similar?: ArtistNeighbour[];
+  /** Artists that the users play in the same sessions and playlists. */
+  together?: ArtistNeighbour[];
 }
+
+const neighbourSchema = new Schema<ArtistNeighbour>(
+  { artistId: String, score: Number },
+  { _id: false },
+);
 
 export const ArtistSimilaritySchema = new Schema<ArtistSimilarity>({
   artistId: { type: String, required: true, unique: true },
@@ -123,4 +139,6 @@ export const ArtistSimilaritySchema = new Schema<ArtistSimilarity>({
       { _id: false },
     ),
   ],
+  similar: { type: [neighbourSchema], default: undefined },
+  together: { type: [neighbourSchema], default: undefined },
 });

@@ -3,7 +3,7 @@ import {
   ArtistSimilarityModel,
   TrackModel,
 } from "../../database/Models";
-import { StoredGenre } from "../../database/schemas/genres";
+import { ArtistNeighbour, StoredGenre } from "../../database/schemas/genres";
 import { chunk } from "../../tools/misc";
 import { Associations, getArtistAssociations } from "./association";
 import {
@@ -20,6 +20,7 @@ const WRITE_BATCH = 1000;
 const LISTENING_WEIGHT = 1.5;
 // The second round reaches artists whose neighbours were guesses, too.
 const GUESS_ROUNDS = 2;
+const MAX_STORED_NEIGHBOURS = 40;
 
 interface Entry {
   artistId: string;
@@ -119,6 +120,29 @@ export function computeGenres(entries: Map<string, Entry>) {
   return genres;
 }
 
+/** One neighbour per artist: two hints together are stronger than one. */
+function mergeNeighbours(
+  neighbours: Neighbour[],
+  source: Neighbour["source"],
+): ArtistNeighbour[] {
+  const doubts = new Map<string, number>();
+  for (const { artistId, weight } of neighbours.filter(
+    (entry) => entry.source === source,
+  )) {
+    doubts.set(
+      artistId,
+      (doubts.get(artistId) ?? 1) * (1 - Math.min(0.99, weight)),
+    );
+  }
+  return [...doubts]
+    .map(([artistId, doubt]) => ({
+      artistId,
+      score: Math.round((1 - doubt) * 1000) / 1000,
+    }))
+    .sort((a, b) => b.score - a.score || (a.artistId < b.artistId ? -1 : 1))
+    .slice(0, MAX_STORED_NEIGHBOURS);
+}
+
 /**
  * Updates the genres of all artists from the stored answers of the sources.
  * This needs no request, so it can run again after each change of the rules.
@@ -134,6 +158,24 @@ export async function updateGenres() {
           update: { $set: { genres: genres.get(artistId) ?? [] } },
         },
       })),
+      { ordered: false },
+    );
+    await ArtistSimilarityModel.bulkWrite(
+      batch.map((artistId) => {
+        const { neighbours } = entries.get(artistId)!;
+        return {
+          updateOne: {
+            filter: { artistId },
+            update: {
+              $set: {
+                similar: mergeNeighbours(neighbours, "similar"),
+                together: mergeNeighbours(neighbours, "listening"),
+              },
+            },
+            upsert: true,
+          },
+        };
+      }),
       { ordered: false },
     );
   }
