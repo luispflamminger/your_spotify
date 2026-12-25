@@ -75,14 +75,20 @@ export function Proposals({
         <ProposalDialog
           proposal={open}
           onClose={() => setOpen(undefined)}
-          onCreated={(name, added) => {
+          onCreated={(name, added, missing) => {
             setData(({ proposals: old }) => ({
               proposals: old.filter((other) => other !== open),
             }));
             setOpen(undefined);
-            onNotice({
-              text: `Created “${name}” with ${formatPlural(added, "song")}. You can undo it on the Activity page.`,
-            });
+            const created = `Created “${name}” with ${formatPlural(added, "song")}.`;
+            onNotice(
+              missing > 0
+                ? {
+                    text: `${created} Spotify did not accept ${formatPlural(missing, "other song")}.`,
+                    failed: true,
+                  }
+                : { text: `${created} You can undo it on the Activity page.` },
+            );
           }}
         />
       )}
@@ -97,7 +103,7 @@ function ProposalDialog({
 }: {
   proposal: Proposal;
   onClose: () => void;
-  onCreated: (name: string, added: number) => void;
+  onCreated: (name: string, added: number, missing: number) => void;
 }) {
   const [name, setName] = useState(proposal.name);
   const [without, setWithout] = useState<string[]>([]);
@@ -113,7 +119,7 @@ function ProposalDialog({
         name.trim(),
         chosen.map((track) => track.id),
       );
-      onCreated(name.trim(), data.added);
+      onCreated(name.trim(), data.added, data.failed);
     } catch {
       setFailed(true);
       setBusy(false);

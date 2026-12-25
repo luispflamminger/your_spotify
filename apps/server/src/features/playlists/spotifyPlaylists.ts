@@ -36,7 +36,10 @@ export interface PlaylistChange {
 const changes = new Map<string, Promise<unknown>>();
 
 /** Two changes of one playlist at the same time could add a song twice. */
-function inOrder<T>(playlistId: string, work: () => Promise<T>): Promise<T> {
+export function inOrder<T>(
+  playlistId: string,
+  work: () => Promise<T>,
+): Promise<T> {
   const result = (changes.get(playlistId) ?? Promise.resolve()).then(work);
   const settled = result.catch(() => {});
   changes.set(playlistId, settled);
@@ -176,6 +179,40 @@ export function removeTracks(
     );
     await updateLocalCopy(userId, playlistId, { removed: result.changed });
     return { ...result, unchanged: wanted.filter((id) => !present.has(id)) };
+  });
+}
+
+/** Turns a request that failed completely into a change that did nothing. */
+export async function settle(
+  change: Promise<PlaylistChange>,
+  trackIds: string[],
+): Promise<PlaylistChange> {
+  try {
+    return await change;
+  } catch (e) {
+    logger.error("Could not change a playlist", e);
+    return {
+      changed: [],
+      unchanged: [],
+      failed: trackIds,
+      error: String(e?.message ?? e),
+    };
+  }
+}
+
+/** Whether the playlist has something that is not one of these tracks. */
+export function hasOtherItems(
+  userId: string,
+  playlistId: string,
+  trackIds: string[],
+) {
+  return inOrder(playlistId, async () => {
+    const api = new SpotifyAPI(userId);
+    const { id } = await getOwnPlaylist(api, userId, playlistId);
+    const known = new Set(trackIds);
+    // Not from the local copy, which leaves out local files and episodes.
+    const items = await api.playlistItems(id, REQUEST_CONFIG);
+    return items.some(({ item }) => !item?.id || !known.has(item.id));
   });
 }
 

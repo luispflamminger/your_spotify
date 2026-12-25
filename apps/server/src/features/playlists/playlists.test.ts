@@ -1,3 +1,4 @@
+import mongoose, { Types } from "mongoose";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { createLibraryUser, daysAgo, play } from "../../../test/library";
@@ -5,10 +6,14 @@ import { spotify } from "../../../test/setup";
 import {
   ArtistGenresModel,
   ArtistSimilarityModel,
+  ImporterStateModel,
+  RecapModel,
   SmartPlaylistModel,
   SortingPlaylistModel,
   SortingSuggestionModel,
 } from "../../database/Models";
+import { mergeArtists } from "../../spotify/catalogMerge";
+import { deleteUser } from "../../tools/user";
 import { getActivities, undoActivity } from "../activity";
 import { syncLibrary } from "../library/sync";
 import {
@@ -30,6 +35,7 @@ import {
 import { discoverySource } from "./discoveries";
 import { createFromProposal, getProposals } from "./proposals";
 import { searchSeeds } from "./seeds";
+import { playlistsSettings } from "./settings";
 import {
   createSmartPlaylist,
   previewSmartPlaylist,
@@ -99,6 +105,13 @@ const playlistId = async (name: string) => {
 };
 const itemsOf = (id: string) =>
   spotify.playlists.get(id)!.items.map((item) => item.id);
+
+/** The user adds a song in Spotify. */
+function addInSpotify(playlist: string, id: string) {
+  const { items, meta } = spotify.playlists.get(playlist)!;
+  items.push({ added_at: new Date().toISOString(), id });
+  meta.snapshot_id = "changed";
+}
 
 /** Likes a song in Spotify and reads it, like the job does. */
 async function likeNow(track: any) {
@@ -503,6 +516,213 @@ test("undo of a new playlist removes it from the library", async () => {
     method: "DELETE",
     path: "/me/library",
   });
+});
+
+/** Undoes the newest entry of the activity feed. */
+async function undoLast() {
+  const { items } = await getActivities(userId, { limit: 1 });
+  await undoActivity(userId, String(items[0]!._id));
+}
+
+test("undo of a new playlist keeps the songs that the user added", async () => {
+  const { spotifyId } = await createSmartPlaylist(
+    userId,
+    rules({ genres: ["techno"] }),
+    { autoUpdate: true },
+  );
+  const own = songs["dream pop"]![0].id;
+  addInSpotify(spotifyId, own);
+  await undoLast();
+  expect(itemsOf(spotifyId)).toEqual([own]);
+  expect(spotify.writes.map((call) => call.path)).not.toContain("/me/library");
+  expect(await SmartPlaylistModel.countDocuments()).toBe(0);
+});
+
+test("a mix survives without its seeds", async () => {
+  await heardEverything();
+  const seed = songs.techno![0];
+  const { id, spotifyId } = await createSmartPlaylist(
+    userId,
+    mix({ seeds: [{ type: "track", id: seed.id }], length: 12 }),
+    { autoUpdate: true },
+  );
+  const playlist = spotify.playlists.get(spotifyId)!;
+  playlist.items = playlist.items.filter((item) => item.id !== seed.id);
+  playlist.meta.snapshot_id = "changed";
+  await refreshSmartPlaylist(userId, id);
+  // The seed stays out, but the mix still grows from it.
+  expect(itemsOf(spotifyId)).not.toContain(seed.id);
+  expect(itemsOf(spotifyId)).toHaveLength(12);
+
+  // An artist that is not in the music any more gives no mix at all.
+  await SmartPlaylistModel.updateOne(
+    {},
+    { $set: { "definition.seeds": [{ type: "artist", id: "local-gone" }] } },
+  );
+  const before = itemsOf(spotifyId);
+  expect(await refreshSmartPlaylist(userId, id)).toMatchObject({
+    added: 0,
+    removed: 0,
+    kept: true,
+  });
+  expect(itemsOf(spotifyId)).toEqual(before);
+  const stored = await SmartPlaylistModel.findOne().lean();
+  expect(stored!.lastError).toBe("No song matches any more");
+  expect(stored!.songs).toHaveLength(12);
+});
+
+test("a mix follows its artist when the real one is found", async () => {
+  await heardEverything();
+  const [artist] = songs.techno![0].artists;
+  await createSmartPlaylist(
+    userId,
+    mix({ seeds: [{ type: "artist", id: artist.id }] }),
+    { autoUpdate: true },
+  );
+  const track = { type: "track", id: "same" };
+  await SmartPlaylistModel.updateOne(
+    {},
+    {
+      $set: { "definition.seeds": [track, { type: "artist", id: "local-a" }] },
+    },
+  );
+  await mergeArtists(new Map([["local-a", artist.id]]));
+  const stored = await SmartPlaylistModel.findOne().lean();
+  expect(stored!.definition.seeds).toEqual([
+    track,
+    { type: "artist", id: artist.id },
+  ]);
+});
+
+/** A playlist where the next refresh adds one song and removes another one. */
+async function createOutdated() {
+  const { id, spotifyId } = await createSmartPlaylist(
+    userId,
+    rules({ genres: ["techno"], limit: 500 }),
+    { autoUpdate: true },
+  );
+  const [old, fresh] = [songs.techno![0].id, songs.techno![29].id];
+  spotify.savedTracks = spotify.savedTracks.filter((item) => item.id !== old);
+  spotify.like(songs.techno![29]);
+  await syncLibrary(userId, { complete: true });
+  forgetContext(userId);
+  return { id, spotifyId, old, fresh };
+}
+const managedNow = async () => {
+  const stored = await SmartPlaylistModel.findOne().lean();
+  return { managed: stored!.managed, excluded: stored!.excluded };
+};
+
+test("a refresh that stops halfway keeps its songs apart from the user's", async () => {
+  const { id, spotifyId, old, fresh } = await createOutdated();
+  // Refresh, adding and removing each read the playlist first.
+  const path = new RegExp(`/playlists/${spotifyId}$`);
+  spotify.failNext("GET", path, 403, { after: 2 });
+  const result = await refreshSmartPlaylist(userId, id);
+  expect(result).toMatchObject({ added: 1, removed: 0 });
+  expect(result.error).toBeDefined();
+  expect((await managedNow()).managed).toEqual(
+    expect.arrayContaining([old, fresh]),
+  );
+  expect(await refreshSmartPlaylist(userId, id)).toMatchObject({ removed: 1 });
+  expect(await managedNow()).toMatchObject({ excluded: [] });
+  expect(itemsOf(spotifyId)).toContain(fresh);
+});
+
+test.each([
+  ["adding", 1],
+  ["removing", 2],
+])("a crash after %s does not look like the user", async (_step, writes) => {
+  const { id, spotifyId, old, fresh } = await createOutdated();
+  // From now on, nothing is stored any more after so many writes.
+  let left = writes;
+  const update = SmartPlaylistModel.updateOne.bind(SmartPlaylistModel);
+  const crash = vi.spyOn(SmartPlaylistModel, "updateOne").mockImplementation(((
+    ...args: Parameters<typeof update>
+  ) => {
+    left -= 1;
+    if (left < 0) {
+      throw new Error("crash");
+    }
+    return update(...args);
+  }) as any);
+  await expect(refreshSmartPlaylist(userId, id)).rejects.toThrow("crash");
+  crash.mockRestore();
+  expect(itemsOf(spotifyId)).toContain(fresh);
+
+  await refreshSmartPlaylist(userId, id);
+  const { managed, excluded } = await managedNow();
+  expect(managed).toContain(fresh);
+  expect(managed).not.toContain(old);
+  expect(excluded).toEqual([]);
+  expect(itemsOf(spotifyId)).not.toContain(old);
+});
+
+test("two refreshes at the same time are one", async () => {
+  const { id, spotifyId, fresh } = await createOutdated();
+  const before = spotify.writes.length;
+  const [first, second] = await Promise.all([
+    refreshSmartPlaylist(userId, id),
+    refreshSmartPlaylist(userId, id),
+  ]);
+  expect(first).toMatchObject({ added: 1, removed: 1 });
+  expect(second).toBe(first);
+  expect(spotify.writes).toHaveLength(before + 2);
+  expect(await managedNow()).toEqual({
+    managed: expect.arrayContaining([fresh]),
+    excluded: [],
+  });
+  expect(itemsOf(spotifyId)).toHaveLength(28);
+});
+
+test("a playlist without its songs is still in the activity feed", async () => {
+  await updateSorting(userId);
+  const trackIds = ids(songs["dream pop"]!.slice(0, 10));
+  spotify.failNext("POST", /\/playlists\/[^/]+\/items/, 403);
+  const proposal = await createFromProposal(userId, { name: "A", trackIds });
+  expect(proposal).toMatchObject({ added: 0, failed: 10 });
+  expect(proposal.error).toBeDefined();
+  await undoLast();
+  expect(spotify.writes.at(-1)).toMatchObject({ path: "/me/library" });
+
+  // The same when Spotify cannot even read the new playlist.
+  spotify.failNext("GET", /\/playlists\/[^/]+$/, 403);
+  const created = await createSmartPlaylist(
+    userId,
+    rules({ genres: ["techno"] }),
+    { autoUpdate: true },
+  );
+  expect(created).toMatchObject({ added: 0, failed: 28 });
+  expect(created.error).toBeDefined();
+  expect(await refreshDuePlaylists(userId)).toEqual({
+    refreshed: 1,
+    failed: 0,
+  });
+  expect(itemsOf(created.spotifyId)).toHaveLength(28);
+});
+
+test("deleting a user leaves nothing behind", async () => {
+  await updateSorting(userId);
+  await createSmartPlaylist(userId, rules({ genres: ["techno"] }), {
+    autoUpdate: true,
+  });
+  const owner = new Types.ObjectId(userId);
+  await playlistsSettings.update(userId, { suggestFrom: 0.6 });
+  await RecapModel.collection.insertOne({ owner, period: "2024" });
+  await ImporterStateModel.collection.insertOne({ user: owner });
+  const loaded = await getContext(userId);
+  await deleteUser(userId);
+
+  for (const collection of await mongoose.connection.db!.collections()) {
+    const left = await collection.countDocuments({
+      $or: [{ owner }, { user: owner }],
+    });
+    expect([collection.collectionName, left]).toEqual([
+      collection.collectionName,
+      0,
+    ]);
+  }
+  expect(await getContext(userId)).not.toBe(loaded);
 });
 
 test("a playlist without songs is not created", async () => {

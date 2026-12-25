@@ -11,11 +11,11 @@ import {
 import { SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { logger } from "../../tools/logger";
-import { addActivity } from "../activity";
+import { addActivity, updateActivity } from "../activity";
 import { getTrackInfos, TrackInfo } from "../library/queries";
 import { plural } from "../library/text";
 import { clusterByGenre } from "./clusters";
-import { getContext } from "./context";
+import { getContext, Song } from "./context";
 import {
   rulesSchema,
   SmartPlaylistInput,
@@ -27,10 +27,12 @@ import { buildFromRules } from "./rules";
 import {
   addTracks,
   getTrackIds,
+  inOrder,
   isSpotifyId,
   PlaylistNotFoundError,
   removeTracks,
   REQUEST_CONFIG,
+  settle,
 } from "./spotifyPlaylists";
 
 /** A bit less than a day, so that a job that starts late skips no day. */
@@ -70,23 +72,23 @@ async function build(
   const unwantedKeys = new Set(
     excluded.flatMap((id) => context.songs.get(id)?.key ?? []),
   );
-  const songs = new Map(
-    [...context.songs].filter(
-      // Spotify cannot play songs that it does not know by ID.
-      ([id, song]) => !unwantedKeys.has(song.key) && isSpotifyId(id),
-    ),
-  );
-  const allowed = { ...context, songs };
+  const isAllowed = (song: Song) =>
+    !unwanted.has(song.id) &&
+    !unwantedKeys.has(song.key) &&
+    // Spotify cannot play songs that it does not know by ID.
+    isSpotifyId(song.id);
   if (kind !== "mix") {
-    return buildFromRules(allowed, definition);
+    const songs = new Map(
+      [...context.songs].filter(([, song]) => isAllowed(song)),
+    );
+    return buildFromRules({ ...context, songs }, definition);
   }
-  if (!discover) {
-    const mix = buildMix(allowed, definition);
-    return { songs: mix, total: mix.length };
-  }
-  const found = await findDiscoveries(allowed, definition);
+  const found = discover
+    ? await findDiscoveries(context, definition)
+    : { context, songs: [] };
   const mix = buildMix(found.context, definition, {
-    discoveries: found.songs.filter((song) => !unwanted.has(song.id)),
+    discoveries: found.songs,
+    isAllowed,
   });
   return { songs: mix, total: mix.length };
 }
@@ -154,6 +156,7 @@ export async function createSmartPlaylist(
   if (songs.length === 0) {
     throw new EmptyPlaylistError();
   }
+  const songIds = songs.map((song) => song.id);
   const api = new SpotifyAPI(userId);
   const { id: spotifyId } = await api.createPlaylist(
     input.name,
@@ -164,8 +167,23 @@ export async function createSmartPlaylist(
     },
     REQUEST_CONFIG,
   );
-  // Stored before the songs are added: if that fails, a refresh goes on.
-  const { _id } = await SmartPlaylistModel.create({
+  // Recorded before the songs are added, so that the user can find and undo
+  // the playlist whatever fails now.
+  const _id = new Types.ObjectId();
+  const undo = {
+    type: "created",
+    playlistId: spotifyId,
+    smartPlaylistId: _id.toString(),
+    trackIds: songIds,
+  };
+  const activityId = await addActivity(userId, {
+    kind: "playlists.created",
+    title: `Created “${input.name}”`,
+    link: `/playlists/smart/${_id.toString()}`,
+    undo,
+  });
+  await SmartPlaylistModel.create({
+    _id,
     owner: new Types.ObjectId(userId),
     ...input,
     discover,
@@ -173,32 +191,30 @@ export async function createSmartPlaylist(
     excluded,
     songs: songs.map(toStored),
     spotifyId,
+    pending: { add: songIds, remove: [] },
+    // The daily job must not start while the songs are added.
+    refreshedAt: new Date(),
   });
-  const change = await addTracks(
-    userId,
-    spotifyId,
-    songs.map((song) => song.id),
-  );
+  const change = await settle(addTracks(userId, spotifyId, songIds), songIds);
   await SmartPlaylistModel.updateOne(
     { _id },
-    {
-      $set: {
-        managed: change.changed,
-        refreshedAt: new Date(),
-        lastChange: { added: change.changed.length, removed: 0 },
-        ...(change.error ? { lastError: change.error } : {}),
-      },
-    },
+    change.error
+      ? {
+          $set: { managed: change.changed, lastError: change.error },
+          // The next refresh adds what is missing.
+          $unset: { refreshedAt: 1 },
+        }
+      : {
+          $set: {
+            managed: change.changed,
+            refreshedAt: new Date(),
+            lastChange: { added: change.changed.length, removed: 0 },
+          },
+          $unset: { pending: 1 },
+        },
   );
-  await addActivity(userId, {
-    kind: "playlists.created",
+  await updateActivity(activityId!, {
     title: `Created “${input.name}” with ${plural(change.changed.length, "song")}`,
-    link: `/playlists/smart/${_id.toString()}`,
-    undo: {
-      type: "created",
-      playlistId: spotifyId,
-      smartPlaylistId: String(_id),
-    },
   });
   return {
     id: _id.toString(),
@@ -227,42 +243,92 @@ async function detach(_id: Types.ObjectId) {
   );
 }
 
+export interface RefreshResult {
+  added: number;
+  removed: number;
+  /** No song matches any more, so the playlist stays as it is. */
+  kept?: boolean;
+  error?: string;
+}
+
+const UNCHANGED: RefreshResult = { added: 0, removed: 0 };
+const NO_SONGS = "No song matches any more";
+
+const running = new Map<string, Promise<RefreshResult>>();
+
+/** Only one refresh or undo at a time may change what the app stored. */
+export const withPlaylistState = <T>(id: string, work: () => Promise<T>) =>
+  inOrder(`smart:${id}`, work);
+
 /**
- * Builds the playlist again and changes only the difference in Spotify.
- * Songs that the user added there stay, and songs that the user removed
- * there do not come back.
+ * Builds the playlist again and changes only the difference in Spotify, or
+ * joins the refresh that runs already. Songs that the user added there stay,
+ * and songs that the user removed there do not come back.
  */
-export async function refreshSmartPlaylist(userId: string, id: string) {
+export function refreshSmartPlaylist(
+  userId: string,
+  id: string,
+): Promise<RefreshResult> {
+  const key = `${userId}:${id}`;
+  let refresh = running.get(key);
+  if (!refresh) {
+    refresh = withPlaylistState(id, () => runRefresh(userId, id)).finally(() =>
+      running.delete(key),
+    );
+    running.set(key, refresh);
+  }
+  return refresh;
+}
+
+async function runRefresh(userId: string, id: string): Promise<RefreshResult> {
   const playlist = await findOwn(userId, id);
   const { _id, spotifyId } = playlist;
   if (!spotifyId || playlist.detachedAt) {
-    return { added: 0, removed: 0 };
+    return UNCHANGED;
   }
   if (await isDeletedInSpotify(userId, spotifyId)) {
     await detach(_id);
-    return { added: 0, removed: 0 };
+    return UNCHANGED;
   }
+  const save = (changes: Partial<SmartPlaylist>) =>
+    SmartPlaylistModel.updateOne({ _id }, { $set: changes });
   try {
     const present = new Set(await getTrackIds(userId, spotifyId));
-    const removedByUser = playlist.managed.filter((song) => !present.has(song));
+    const { add = [], remove = [] } = playlist.pending ?? {};
+    const removedByApp = new Set(remove);
+    const removedByUser = playlist.managed.filter(
+      (song) => !present.has(song) && !removedByApp.has(song),
+    );
     const excluded = [...new Set([...playlist.excluded, ...removedByUser])];
+    const managed = [...new Set([...playlist.managed, ...add])].filter((song) =>
+      present.has(song),
+    );
     const { songs } = await build(userId, inputOf(playlist), {
       excluded,
       discover: playlist.discover,
     });
+    if (songs.length === 0) {
+      // More likely missing data than a wish for an empty playlist.
+      await save({ lastError: NO_SONGS });
+      return { ...UNCHANGED, kept: true, error: NO_SONGS };
+    }
     const target = new Set(songs.map((song) => song.id));
-    const outdated = playlist.managed.filter(
-      (song) => present.has(song) && !target.has(song),
-    );
-    const added = await addTracks(
-      userId,
-      spotifyId,
-      [...target].filter((song) => !present.has(song)),
-    );
+    const missing = [...target].filter((song) => !present.has(song));
+    const outdated = managed.filter((song) => !target.has(song));
+    // Each step is stored before the next one, so that a crash between them
+    // does not turn songs of the app into songs of the user or the reverse.
+    await save({
+      excluded,
+      managed,
+      pending: { add: missing, remove: outdated },
+    });
+    const added = await settle(addTracks(userId, spotifyId, missing), missing);
+    const managedNow = [...managed, ...added.changed];
+    await save({ managed: managedNow });
     // The new songs first: a playlist must not be empty after an error.
     const removed = added.error
       ? { changed: [], error: undefined }
-      : await removeTracks(userId, spotifyId, outdated);
+      : await settle(removeTracks(userId, spotifyId, outdated), outdated);
     const gone = new Set(removed.changed);
     const lastError = added.error ?? removed.error;
     await SmartPlaylistModel.updateOne(
@@ -270,13 +336,7 @@ export async function refreshSmartPlaylist(userId: string, id: string) {
       {
         $set: {
           songs: songs.map(toStored),
-          excluded,
-          managed: [
-            ...playlist.managed.filter(
-              (song) => present.has(song) && !gone.has(song),
-            ),
-            ...added.changed,
-          ],
+          managed: managedNow.filter((song) => !gone.has(song)),
           refreshedAt: new Date(),
           lastChange: {
             added: added.changed.length,
@@ -284,7 +344,8 @@ export async function refreshSmartPlaylist(userId: string, id: string) {
           },
           ...(lastError ? { lastError } : {}),
         },
-        ...(lastError ? {} : { $unset: { lastError: 1 } }),
+        // After an error, it is not certain what Spotify did.
+        ...(lastError ? {} : { $unset: { lastError: 1, pending: 1 } }),
       },
     );
     if (added.changed.length + removed.changed.length > 0) {
@@ -310,12 +371,9 @@ export async function refreshSmartPlaylist(userId: string, id: string) {
   } catch (e) {
     if (e instanceof PlaylistNotFoundError) {
       await detach(_id);
-      return { added: 0, removed: 0 };
+      return UNCHANGED;
     }
-    await SmartPlaylistModel.updateOne(
-      { _id },
-      { $set: { lastError: String(e?.message ?? e) } },
-    );
+    await save({ lastError: String(e?.message ?? e) });
     throw e;
   }
 }

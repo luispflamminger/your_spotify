@@ -2,12 +2,12 @@ import { Types } from "mongoose";
 
 import { SortingSuggestionModel } from "../../database/Models";
 import { SpotifyAPI } from "../../tools/apis/spotifyApi";
-import { addActivity } from "../activity";
+import { addActivity, updateActivity } from "../activity";
 import { getTrackInfos } from "../library/queries";
 import { plural } from "../library/text";
 import { clusterByGenre } from "./clusters";
 import { getContext } from "./context";
-import { addTracks, REQUEST_CONFIG } from "./spotifyPlaylists";
+import { addTracks, REQUEST_CONFIG, settle } from "./spotifyPlaylists";
 
 const MIN_SONGS = 8;
 const MAX_PROPOSALS = 12;
@@ -53,16 +53,21 @@ export async function createFromProposal(
     { public: false },
     REQUEST_CONFIG,
   );
-  const change = await addTracks(userId, id, trackIds);
+  // Recorded before the songs are added, so that the user can find and undo
+  // the playlist whatever fails now.
+  const activityId = await addActivity(userId, {
+    kind: "playlists.created",
+    title: `Created “${name}”`,
+    link: "/playlists/inbox",
+    undo: { type: "created", playlistId: id, trackIds },
+  });
+  const change = await settle(addTracks(userId, id, trackIds), trackIds);
   await SortingSuggestionModel.updateMany(
     { ...openWithoutTarget(userId), trackId: { $in: change.changed } },
     { $set: { status: "done", decidedAt: new Date() } },
   );
-  await addActivity(userId, {
-    kind: "playlists.created",
+  await updateActivity(activityId!, {
     title: `Created “${name}” with ${plural(change.changed.length, "song")}`,
-    link: "/playlists/inbox",
-    undo: { type: "created", playlistId: id, trackIds: change.changed },
   });
   return {
     spotifyId: id,

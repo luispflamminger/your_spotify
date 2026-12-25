@@ -148,6 +148,11 @@ export interface SmartPlaylist {
    * only these: songs that the user added by hand stay.
    */
   managed: string[];
+  /**
+   * What a refresh is about to change in Spotify. After a crash, the next
+   * refresh must not take these changes for changes of the user.
+   */
+  pending?: { add: string[]; remove: string[] };
   /** Songs that the user removed in Spotify. They never come back. */
   excluded: string[];
   /** The user deleted the playlist in Spotify. The app leaves it deleted. */
@@ -169,6 +174,9 @@ export const SmartPlaylistSchema = new Schema<SmartPlaylist>(
     songs: [new Schema({ id: String, reason: String }, { _id: false })],
     spotifyId: String,
     managed: [String],
+    pending: {
+      type: new Schema({ add: [String], remove: [String] }, { _id: false }),
+    },
     excluded: [String],
     detachedAt: Date,
     refreshedAt: Date,

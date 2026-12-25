@@ -355,8 +355,14 @@ export function buildMix(
   definition: MixDefinition,
   {
     discoveries = [],
+    isAllowed = () => true,
     now = Date.now(),
-  }: { discoveries?: Song[]; now?: number } = {},
+  }: {
+    discoveries?: Song[];
+    /** Other songs can still be seeds, but they are not in the mix. */
+    isAllowed?: (song: Song) => boolean;
+    now?: number;
+  } = {},
 ): MixSong[] {
   const seeds = resolveSeeds(context, definition.seeds);
   if (seeds.length === 0) {
@@ -366,12 +372,15 @@ export function buildMix(
     type === "track" ? (context.songs.get(id) ?? []) : [],
   );
   const seedKeys = new Set(seedSongs.map((song) => song.key));
+  const allowedSeeds = seedSongs.filter(isAllowed);
   const notAfter = now - definition.avoidDays * DAY_MS;
-  const known = uniqueSongs(context.songs.values());
+  const known = uniqueSongs([...context.songs.values()].filter(isAllowed));
   const knownKeys = new Set(known.map((song) => song.key));
   const songs = [
     ...known,
-    ...discoveries.filter((song) => !knownKeys.has(song.key)),
+    ...discoveries.filter(
+      (song) => !knownKeys.has(song.key) && isAllowed(song),
+    ),
   ].filter(
     (song) =>
       !seedKeys.has(song.key) &&
@@ -381,11 +390,11 @@ export function buildMix(
   );
   const chosen = select(
     scoreCandidates(context, seeds, songs, definition),
-    seedSongs,
+    allowedSeeds,
     definition,
   );
   const start = orderSongs(
-    seedSongs.map((song) => ({ song, reason: "You chose this song" })),
+    allowedSeeds.map((song) => ({ song, reason: "You chose this song" })),
   );
   const rest = orderSongs(chosen, start.at(-1)?.song).map((candidate) => ({
     song: candidate.song,

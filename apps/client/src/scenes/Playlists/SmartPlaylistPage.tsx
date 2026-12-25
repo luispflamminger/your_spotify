@@ -42,14 +42,17 @@ export function SmartPlaylistPage() {
       const {
         added,
         removed,
+        kept,
         error: problem,
       } = (await playlistsApi.refresh(id)).data;
       setNotice({
-        text: problem
-          ? "Spotify did not accept all changes. The app tries again tomorrow."
-          : added + removed === 0
-            ? "Nothing to change: the playlist is up to date."
-            : `${added} added, ${removed} removed`,
+        text: kept
+          ? "No song matches any more. The playlist stays as it is."
+          : problem
+            ? "Spotify did not accept all changes. The app tries again tomorrow."
+            : added + removed === 0
+              ? "Nothing to change: the playlist is up to date."
+              : `${added} added, ${removed} removed`,
         failed: Boolean(problem),
       });
       await refetch();
@@ -149,6 +152,11 @@ export function SmartPlaylistPage() {
             Stop managing
           </Button>
         </div>
+      )}
+      {data.lastError && !data.detached && (
+        <p className={s.problem} role="alert">
+          The last update did not finish: {data.lastError}
+        </p>
       )}
       <SongList songs={data.songs} />
       <Dialog

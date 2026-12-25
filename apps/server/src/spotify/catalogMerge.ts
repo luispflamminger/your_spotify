@@ -3,6 +3,7 @@ import {
   ArtistModel,
   InfosModel,
   SkipModel,
+  SmartPlaylistModel,
   TrackModel,
   UserModel,
 } from "../database/Models";
@@ -98,10 +99,31 @@ export async function mergeArtists(realIdByLocalId: Map<string, string>) {
     );
     const localIds = pairs.map(([local]) => local);
     await mergeBlacklists(realIdByLocalId, localIds);
+    await mergeSeeds(realIdByLocalId, localIds);
     await syncBlacklist({
       primaryArtistId: { $in: pairs.map(([, real]) => real) },
     });
     await ArtistModel.deleteMany({ id: { $in: localIds } });
+  }
+}
+
+/** The mixes that start from a provisional artist start from the real one. */
+async function mergeSeeds(
+  realIdByLocalId: Map<string, string>,
+  localIds: string[],
+) {
+  const mixes = await SmartPlaylistModel.find(
+    { "definition.seeds.id": { $in: localIds } },
+    { "definition.seeds": 1 },
+  ).lean();
+  for (const { _id, definition } of mixes) {
+    const seeds = (definition.seeds as { type: string; id: string }[]).map(
+      (seed) => ({ ...seed, id: realIdByLocalId.get(seed.id) ?? seed.id }),
+    );
+    await SmartPlaylistModel.updateOne(
+      { _id },
+      { $set: { "definition.seeds": seeds } },
+    );
   }
 }
 
