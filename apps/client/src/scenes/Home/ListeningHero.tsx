@@ -1,12 +1,13 @@
 import { api } from "../../services/apis/api";
 import { Interval } from "../../services/intervals";
 import {
-  buildXYData,
-  formatDateWithPrecisionToSimpleString,
-  formatDateWithPrecisionToString,
-  getLastPeriod,
-} from "../../services/stats";
-import { DateId, Timesplit } from "../../services/types";
+  fillPeriods,
+  formatPeriod,
+  formatPeriodShort,
+  getPreviousInterval,
+  isLabelled,
+} from "../../services/periods";
+import { Timesplit } from "../../services/types";
 import {
   Bars,
   CountUp,
@@ -14,12 +15,11 @@ import {
   formatCount,
   formatListening,
   formatShare,
+  Hero,
   Skeleton,
   Stat,
   useQuery,
 } from "../../ui";
-
-import s from "./index.module.css";
 
 const HOUR_MS = 3_600_000;
 
@@ -30,7 +30,7 @@ interface ListeningHeroProps {
 }
 
 async function load({ start, end, timesplit }: Interval) {
-  const before = getLastPeriod(start, end);
+  const before = getPreviousInterval(start, end);
   const [time, songs, artists, total, totalBefore] = await Promise.all([
     api.timePer(start, end, timesplit),
     api.songsPer(start, end, Timesplit.all),
@@ -77,55 +77,44 @@ export function ListeningHero({ interval, unit }: ListeningHeroProps) {
   }
 
   const inHours = data.total >= 10 * HOUR_MS;
-  const points = buildXYData(
-    data.perPeriod.map((entry) => ({
-      _id: entry._id as DateId,
-      value: entry.count,
-    })),
-    interval.start,
-    interval.end,
-  );
-  // About six labels fit on a phone.
-  const labelEvery = Math.ceil(points.length / 6);
-  const largest = Math.max(...points.map((point) => point.y));
+  const periods = fillPeriods(data.perPeriod, interval);
+  const largest = Math.max(...periods.map(({ entry }) => entry?.count ?? 0));
 
   return (
-    <section className={s.hero}>
-      <div>
-        <p className={s.herovalue}>
-          <CountUp
-            value={data.total}
-            format={(value) =>
-              inHours
-                ? formatCount(Math.floor(value / HOUR_MS))
-                : formatCount(Math.floor(value / 60_000))
-            }
-          />{" "}
-          <span>{inHours ? "hours of music" : "minutes of music"}</span>
-        </p>
-        <p className={s.comparison}>
-          {comparison(data.total, data.before, unit)}
-        </p>
-        <div className={s.facts}>
+    <Hero
+      value={
+        <CountUp
+          value={data.total}
+          format={(value) =>
+            formatCount(Math.floor(value / (inHours ? HOUR_MS : 60_000)))
+          }
+        />
+      }
+      unit={inHours ? "hours of music" : "minutes of music"}
+      detail={comparison(data.total, data.before, unit)}
+      facts={
+        <>
           <Stat label="Plays" value={formatCount(data.plays)} />
           <Stat label="Different songs" value={formatCount(data.songs)} />
           <Stat label="Different artists" value={formatCount(data.artists)} />
-        </div>
-      </div>
+        </>
+      }>
       <Bars
         label="Listening time"
         height={190}
-        data={points.map((point, index) => ({
-          key: String(point.x),
-          label:
-            index % labelEvery === 0
-              ? formatDateWithPrecisionToSimpleString(point.dateWithPrecision)
+        data={periods.map(({ key, date, entry }, index) => {
+          const value = entry?.count ?? 0;
+          return {
+            key,
+            label: isLabelled(index, periods.length)
+              ? formatPeriodShort(date, interval.timesplit)
               : "",
-          value: point.y,
-          highlighted: point.y === largest,
-          title: `${formatDateWithPrecisionToString(point.dateWithPrecision)}: ${formatListening(point.y)}`,
-        }))}
+            value,
+            highlighted: value > 0 && value === largest,
+            title: `${formatPeriod(date, interval.timesplit)}: ${formatListening(value)}`,
+          };
+        })}
       />
-    </section>
+    </Hero>
   );
 }

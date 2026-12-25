@@ -13,6 +13,11 @@ export interface User {
   /** Permissions of the last Spotify sign-in. Empty for old sign-ins. */
   scopes: string[];
   lastTimestamp: number;
+  /**
+   * The IDs of all plays. Nothing reads it, and with 130k plays each change
+   * of the user would rewrite megabytes, so it is no longer filled. The field
+   * stays for the data that is there and for older versions.
+   */
   tracks: Schema.Types.ObjectId[];
   settings: {
     historyLine: boolean;

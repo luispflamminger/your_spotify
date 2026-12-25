@@ -123,36 +123,6 @@
     0 1px 2px rgb(60 30 15 / 6%), 0 16px 40px -16px rgb(60 30 15 / 22%);
 }
 
-/* Names that the older components use. */
-.dark-vars,
-.light-vars {
-  --primary: var(--ink);
-  --text-grey: var(--ink-2);
-  --text-on-light: var(--ink);
-  --text-on-dark: var(--ink);
-  --border-color: var(--line-strong);
-  --content-border: 1px solid var(--line);
-  --divider: var(--line);
-  --background: var(--surface);
-  --content-background: var(--bg);
-  --hover: var(--surface-hover);
-  --selected: var(--surface-active);
-  --secondary-dark: var(--surface-active);
-  --secondary-dark-hover: var(--surface-active);
-  --input-background-color: var(--surface-hover);
-  --input-background-color-hover: var(--surface-active);
-  --code-background: var(--surface-active);
-  --shortcut-background: var(--surface-active);
-  --shadow: none;
-  --hardshadow: var(--shadow-raised);
-}
-.dark-vars {
-  --primary-tuple: 247, 241, 236;
-}
-.light-vars {
-  --primary-tuple: 31, 24, 20;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

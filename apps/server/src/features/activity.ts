@@ -22,19 +22,23 @@ export function registerUndoHandler(feature: string, handler: UndoHandler) {
 }
 
 /**
- * Adds an entry to the user's activity feed. Does nothing if an entry with
- * the same `dedupeKey` exists.
+ * Adds an entry to the user's activity feed and returns its ID. Returns
+ * undefined and does nothing if an entry with the same `dedupeKey` exists.
  */
-export async function addActivity(userId: string, activity: NewActivity) {
+export async function addActivity(
+  userId: string,
+  activity: NewActivity,
+): Promise<string | undefined> {
   if (!activity.dedupeKey) {
-    await ActivityModel.create({ owner: userId, ...activity });
-    return;
+    const { _id } = await ActivityModel.create({ owner: userId, ...activity });
+    return _id.toString();
   }
-  await ActivityModel.updateOne(
+  const { upsertedId } = await ActivityModel.updateOne(
     { owner: userId, dedupeKey: activity.dedupeKey },
     { $setOnInsert: activity },
     { upsert: true },
   );
+  return upsertedId?.toString();
 }
 
 export async function getActivities(

@@ -14,7 +14,7 @@ export function NavLinks() {
         <div key={group.label ?? index}>
           {group.label && <span className={s.grouplabel}>{group.label}</span>}
           {group.links.map((link) => {
-            const active = isActiveLink(link.to, pathname);
+            const active = isActiveLink(link, pathname);
             return (
               <Link
                 key={link.to}

@@ -1,0 +1,195 @@
+// Fills an empty database with invented music, so that each page has something
+// to show. It also has what real databases have: albums without a cover or a
+// date, an artist known only by name, and long names.
+import { randomBytes } from "node:crypto";
+
+import { MongoClient, ObjectId } from "mongodb";
+
+export const OWNER_ID = "5f0000000000000000000001";
+export const GUEST_TOKEN = "invented-guest-token";
+
+const HOUR = 3_600_000;
+const COLOURS = ["#c8553d", "#588b8b", "#f28f3b", "#2d3047", "#93b7be"];
+const LIBRARY_SCOPES = [
+  "user-library-read",
+  "user-library-modify",
+  "user-follow-read",
+  "user-follow-modify",
+  "playlist-read-private",
+  "playlist-read-collaborative",
+  "playlist-modify-private",
+  "playlist-modify-public",
+];
+const ARTISTS = [
+  "Paper Lanterns",
+  "The Slow Elevators",
+  "Ana Example",
+  "An Orchestra With a Name That Does Not Fit on a Phone",
+  "Low Tide",
+];
+
+const cover = (index) => {
+  const colour = encodeURIComponent(COLOURS[index % COLOURS.length]);
+  return [
+    {
+      url: `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><rect width='300' height='300' fill='${colour}'/></svg>`,
+      width: 300,
+      height: 300,
+    },
+  ];
+};
+
+const user = (id, username, settings = {}) => ({
+  _id: new ObjectId(id),
+  username,
+  admin: id === OWNER_ID,
+  spotifyId: `spotify-${username}`,
+  accessToken: "invented",
+  refreshToken: "invented",
+  expiresIn: Date.now() + 1000 * HOUR,
+  scopes: LIBRARY_SCOPES,
+  lastTimestamp: Date.now(),
+  tracks: [],
+  publicToken: id === OWNER_ID ? GUEST_TOKEN : null,
+  settings: {
+    historyLine: true,
+    preferredStatsPeriod: "month",
+    nbElements: 10,
+    metricUsed: "number",
+    darkMode: "follow",
+    blacklistedArtists: [],
+    dateFormat: "default",
+    ...settings,
+  },
+});
+
+/** Returns the ids that the addresses of the pages need. */
+export async function seed(endpoint) {
+  const client = await MongoClient.connect(endpoint);
+  const db = client.db();
+  // Safe to run again: the name of the database is only used by this test.
+  await db.dropDatabase();
+
+  const artists = ARTISTS.map((name, index) => ({
+    // An import knows the last one only by its name.
+    id: index === 4 ? "local-artist" : `artist-${index}`,
+    provisional: index === 4,
+    name,
+    genres: ["invented pop"],
+    images: index === 4 ? [] : cover(index),
+  }));
+  const albums = artists.map((artist, index) => ({
+    id: index === 4 ? "local-album" : `album-${index}`,
+    provisional: index === 4,
+    name: `${artist.name}, Volume ${index + 1}`,
+    artists: [artist.id],
+    images: artist.images,
+    ...(index === 3 ? {} : { release_date: `${1994 + index * 7}-03-01` }),
+  }));
+  const tracks = albums.flatMap((album, index) =>
+    Array.from({ length: 8 }, (_, number) => ({
+      id: `track-${index}-${number}`,
+      provisional: index === 4,
+      name: `Invented Song ${index + 1}.${number + 1}`,
+      album: album.id,
+      artists: number === 2 ? [album.artists[0], "artist-2"] : album.artists,
+      duration_ms: 150_000 + number * 20_000,
+      track_number: number + 1,
+      disc_number: 1,
+    })),
+  );
+  const plays = Array.from({ length: 900 }, (_, index) => {
+    // Squares favour the first songs, so that there is a clear order.
+    const track = tracks[(index * index) % tracks.length];
+    return {
+      owner: new ObjectId(OWNER_ID),
+      id: track.id,
+      albumId: track.album,
+      primaryArtistId: track.artists[0],
+      artistIds: track.artists,
+      durationMs: track.duration_ms,
+      played_at: new Date(Date.now() - 60_000 - index * 11 * HOUR),
+    };
+  });
+  // A few songs in a row, for the longest sessions.
+  plays.slice(0, 8).forEach((play, index) => {
+    play.played_at = new Date(Date.now() - 60_000 - index * 200_000);
+  });
+
+  await db.collection("artists").insertMany(artists);
+  await db.collection("albums").insertMany(albums);
+  await db.collection("tracks").insertMany(tracks);
+  await db.collection("infos").insertMany(plays);
+  await db.collection("users").insertMany([
+    { ...user(OWNER_ID, "ana"), firstListenedAt: plays.at(-1).played_at },
+    // Has not listened to anything yet.
+    user("5f0000000000000000000002", "ben"),
+  ]);
+  // A migration creates this key on a real server.
+  await db
+    .collection("privatedatas")
+    .insertOne({ jwtPrivateKey: randomBytes(32).toString("hex") });
+
+  const owner = new ObjectId(OWNER_ID);
+  const firstSeenAt = new Date();
+  const liked = tracks.slice(0, 12).map(({ id }) => ({ kind: "track", id }));
+  const saved = albums.slice(0, 2).map(({ id }) => ({ kind: "album", id }));
+  const followed = [{ kind: "artist", id: "artist-0" }];
+  await db
+    .collection("libraryitems")
+    .insertMany(
+      [...liked, ...saved, ...followed].map((item, index) => ({
+        ...item,
+        owner,
+        addedAt: new Date(Date.now() - index * 700 * HOUR),
+        firstSeenAt,
+        announced: true,
+      })),
+    );
+  await db
+    .collection("libraryplaylists")
+    .insertOne({
+      owner,
+      id: "playlist-1",
+      name: "Invented Evenings",
+      creatorId: "spotify-ana",
+      own: true,
+      snapshotId: "1",
+      itemsSnapshotId: "1",
+      total: 5,
+      position: 0,
+      items: tracks
+        .slice(5, 10)
+        .map(({ id }) => ({ id, addedAt: firstSeenAt })),
+      firstSeenAt,
+    });
+  const synced = { syncedAt: firstSeenAt, fullSyncedAt: firstSeenAt };
+  await db
+    .collection("librarystates")
+    .insertOne({
+      owner,
+      lists: {
+        tracks: synced,
+        albums: synced,
+        artists: synced,
+        playlists: synced,
+      },
+    });
+  await db
+    .collection("activities")
+    .insertOne({
+      owner,
+      kind: "library.followed",
+      title: "Followed The Slow Elevators",
+      detail: "You often listen to this artist",
+      link: "/artist/artist-1",
+      createdAt: firstSeenAt,
+    });
+  await client.close();
+  return {
+    artist: "artist-0",
+    album: "album-0",
+    song: tracks[1].id,
+    songOfLocalArtist: tracks[36].id,
+  };
+}

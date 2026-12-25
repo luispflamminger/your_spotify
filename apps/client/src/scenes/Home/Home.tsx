@@ -1,15 +1,17 @@
 import { useSelector } from "react-redux";
-import { Link } from "react-router-dom";
 
 import { PageInterval } from "../../components/IntervalSelector/PageInterval";
+import { SongRow } from "../../components/SongRow";
 import { api } from "../../services/apis/api";
+import { useIsGuest } from "../../services/hooks/hooks";
 import {
   selectRawIntervalDetail,
   selectUser,
 } from "../../services/redux/modules/user/selector";
 import {
-  Artwork,
   Card,
+  Cover,
+  CoverGrid,
   EmptyState,
   EntityList,
   EntityRow,
@@ -46,23 +48,21 @@ function greeting(hour: number) {
       : "Good evening";
 }
 
-const names = (artists: { name: string }[]) =>
-  artists.map((artist) => artist.name).join(", ");
-
 export default function Home() {
   const user = useSelector(selectUser);
+  const isGuest = useIsGuest();
   const { interval, unit } = useSelector(selectRawIntervalDetail);
   const { start, end } = interval;
   const range = `${start.getTime()}-${end.getTime()}`;
 
   const songs = useQuery(`songs-${range}`, () =>
-    api.getBestSongs(start, end, TOP_COUNT, 0),
+    api.getBestSongs({ start, end, nb: TOP_COUNT, offset: 0 }),
   );
   const artists = useQuery(`artists-${range}`, () =>
-    api.getBestArtists(start, end, TOP_COUNT, 0),
+    api.getBestArtists({ start, end, nb: TOP_COUNT, offset: 0 }),
   );
   const albums = useQuery(`albums-${range}`, () =>
-    api.getBestAlbums(start, end, ALBUM_COUNT, 0),
+    api.getBestAlbums({ start, end, nb: ALBUM_COUNT, offset: 0 }),
   );
   const recent = useQuery("recent", () =>
     api.getTracks(new Date(0), new Date(), RECENT_COUNT, 0),
@@ -82,7 +82,11 @@ export default function Home() {
 
   return (
     <Page
-      title={`${greeting(new Date().getHours())}, ${user.username}`}
+      title={
+        isGuest
+          ? `The music of ${user.username}`
+          : `${greeting(new Date().getHours())}, ${user.username}`
+      }
       actions={<PageInterval />}
       artwork={albums.data?.[0]?.album.images[0]?.url}>
       <RecapBanner />
@@ -110,17 +114,12 @@ export default function Home() {
                 ) : (
                   <EntityList ordered>
                     {songs.data.map((item, index) => (
-                      <EntityRow
+                      <SongRow
                         key={item.track.id}
                         rank={index + 1}
-                        name={item.track.name}
+                        song={item.track}
                         images={item.album.images}
-                        to={`/song/${item.track.id}`}
-                        detail={
-                          <Link to={`/artist/${item.artist.id}`}>
-                            {item.artist.name}
-                          </Link>
-                        }
+                        artists={[item.artist]}
                         bar={amount(item) / amount(songs.data![0]!)}
                         trailing={amountText(item)}
                       />
@@ -169,25 +168,26 @@ export default function Home() {
                 All albums
               </LinkButton>
             }>
-            <div className={s.albums}>
-              {albums.data
-                ? albums.data.map((item, index) => (
-                    <Reveal key={item.album.id} delay={index * 0.04}>
-                      <Link to={`/album/${item.album.id}`} className={s.album}>
-                        <Artwork
+            {albums.error ? (
+              <ErrorState what="your albums" onRetry={albums.refetch} />
+            ) : (
+              <CoverGrid>
+                {albums.data
+                  ? albums.data.map((item, index) => (
+                      <Reveal key={item.album.id} delay={index * 0.04}>
+                        <Cover
                           images={item.album.images}
                           name={item.album.name}
-                          size="fill"
+                          to={`/album/${item.album.id}`}
+                          detail={item.artist.name}
                         />
-                        <strong>{item.album.name}</strong>
-                        <span>{item.artist.name}</span>
-                      </Link>
-                    </Reveal>
-                  ))
-                : Array.from({ length: ALBUM_COUNT }, (_, index) => (
-                    <Skeleton key={index} height="auto" />
-                  ))}
-            </div>
+                      </Reveal>
+                    ))
+                  : Array.from({ length: ALBUM_COUNT }, (_, index) => (
+                      <Skeleton key={index} height={180} />
+                    ))}
+              </CoverGrid>
+            )}
           </Section>
 
           <DayClock interval={interval} />
@@ -208,12 +208,11 @@ export default function Home() {
         ) : (
           <EntityList>
             {recent.data.map((item) => (
-              <EntityRow
+              <SongRow
                 key={item._id}
-                name={item.track.name}
+                song={item.track}
                 images={item.track.full_album?.images}
-                to={`/song/${item.track.id}`}
-                detail={names(item.track.full_artists)}
+                artists={item.track.full_artists}
                 trailing={formatRelative(item.played_at)}
               />
             ))}

@@ -307,7 +307,7 @@ export function Story({ recap, worlds, onClose }: StoryProps) {
             </button>
           ))}
         </div>
-        <strong>{periodTitle(recap.period)}</strong>
+        <h1>{periodTitle(recap.period)}</h1>
         {recap.running && recap.kind !== "all" && (
           <span className={s.running}>so far</span>
         )}

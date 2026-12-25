@@ -44,7 +44,10 @@ export interface SavedTrack {
 
 export interface SavedAlbum {
   added_at: string;
-  album: SpotifyAlbum;
+  /** Has the first 50 tracks of the album. */
+  album: Omit<SpotifyAlbum, "tracks"> & {
+    tracks?: { items: Omit<SpotifyTrack, "album">[] };
+  };
 }
 
 export interface PlaylistItem {
@@ -60,7 +63,7 @@ interface Page<T> {
 }
 
 // Maximum number of URIs per request of the /me/library endpoints.
-const MAX_LIBRARY_URIS = 40;
+export const MAX_LIBRARY_URIS = 40;
 const MAX_PLAYLIST_ITEMS = 100;
 
 export class SpotifyAPI {
@@ -125,66 +128,104 @@ export class SpotifyAPI {
    * page. Stop reading the generator to save requests, for example when the
    * rest of the list is known.
    */
-  private async *pages<T>(path: string, wrapper?: string) {
+  private async *pages<T>(
+    path: string,
+    wrapper?: string,
+    config?: SpotifyRequestConfig,
+  ) {
     let nextUrl: string | null = path;
     while (nextUrl) {
       const client = await this.checkToken();
-      const res = await client.get(nextUrl);
+      const res = await client.get(nextUrl, config);
       const page: Page<T> = wrapper ? res.data[wrapper] : res.data;
       yield page;
       nextUrl = page.next;
     }
   }
 
-  private async allPages<T>(path: string, wrapper?: string) {
+  private async allPages<T>(
+    path: string,
+    wrapper?: string,
+    config?: SpotifyRequestConfig,
+  ) {
     const items: T[] = [];
-    for await (const page of this.pages<T>(path, wrapper)) {
+    for await (const page of this.pages<T>(path, wrapper, config)) {
       items.push(...page.items);
     }
     return items;
   }
 
   /** Liked songs, newest first. */
-  public savedTracksPages() {
-    return this.pages<SavedTrack>("/me/tracks?limit=50");
+  public savedTracksPages(config?: SpotifyRequestConfig) {
+    return this.pages<SavedTrack>("/me/tracks?limit=50", undefined, config);
   }
 
   /** Saved albums, newest first. */
-  public savedAlbumsPages() {
-    return this.pages<SavedAlbum>("/me/albums?limit=50");
+  public savedAlbumsPages(config?: SpotifyRequestConfig) {
+    return this.pages<SavedAlbum>("/me/albums?limit=50", undefined, config);
   }
 
-  public followedArtists() {
+  public followedArtists(config?: SpotifyRequestConfig) {
     return this.allPages<SpotifyArtist>(
       "/me/following?type=artist&limit=50",
       "artists",
+      config,
     );
   }
 
-  public async playlists() {
+  public async playlists(config?: SpotifyRequestConfig) {
     // Spotify can return null for a playlist that it cannot load.
     const playlists = await this.allPages<SpotifyPlaylist | null>(
       "/me/playlists?limit=50",
+      undefined,
+      config,
     );
     return playlists.filter((playlist) => playlist !== null);
   }
 
-  public playlistItems(id: string) {
-    return this.allPages<PlaylistItem>(`/playlists/${id}/items?limit=50`);
+  public playlistItems(id: string, config?: SpotifyRequestConfig) {
+    return this.allPages<PlaylistItem>(
+      `/playlists/${id}/items?limit=50`,
+      undefined,
+      config,
+    );
+  }
+
+  /** Returns those of `uris` that are in the user's library now. */
+  public async findInLibrary(uris: string[], config?: SpotifyRequestConfig) {
+    const found = new Set<string>();
+    for (const part of chunk(uris, MAX_LIBRARY_URIS)) {
+      const client = await this.checkToken();
+      const { data } = await client.get<boolean[]>("/me/library/contains", {
+        ...config,
+        params: { uris: part.join(",") },
+      });
+      part.filter((_, i) => data[i]).forEach((uri) => found.add(uri));
+    }
+    return found;
   }
 
   /** Likes tracks, saves albums and follows artists, by their URIs. */
-  public async addToLibrary(uris: string[]) {
+  public async addToLibrary(uris: string[], config?: SpotifyRequestConfig) {
     for (const part of chunk(uris, MAX_LIBRARY_URIS)) {
       const client = await this.checkToken();
-      await client.put("/me/library", { params: { uris: part.join(",") } });
+      await client.put("/me/library", {
+        ...config,
+        params: { uris: part.join(",") },
+      });
     }
   }
 
-  public async removeFromLibrary(uris: string[]) {
+  public async removeFromLibrary(
+    uris: string[],
+    config?: SpotifyRequestConfig,
+  ) {
     for (const part of chunk(uris, MAX_LIBRARY_URIS)) {
       const client = await this.checkToken();
-      await client.delete("/me/library", { params: { uris: part.join(",") } });
+      await client.delete("/me/library", {
+        ...config,
+        params: { uris: part.join(",") },
+      });
     }
   }
 

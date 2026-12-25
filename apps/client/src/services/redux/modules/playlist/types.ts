@@ -10,6 +10,8 @@ export interface PlaylistTopSongsContext {
   type: "top";
   nb: number;
   interval: { start: number; end: number };
+  /** Without a value, the setting of the user decides. */
+  metric?: "number" | "duration";
 }
 
 export interface PlaylistAffinityContext {
@@ -36,6 +38,3 @@ export type PlaylistContext =
   | PlaylistSingleSongContext
   | PlaylistAffinityContext
   | PlaylistTopArtistSongsContext;
-
-export type PlaylistContextFromType<T extends PlaylistContext["type"]> =
-  Extract<PlaylistContext, { type: T }>;

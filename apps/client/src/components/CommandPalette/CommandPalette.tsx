@@ -24,7 +24,7 @@ const names = (artists: { name: string }[]) =>
   artists.map((artist) => artist.name).join(", ");
 
 async function searchMusic(text: string): Promise<Entry[]> {
-  const { data } = await api.search(encodeURIComponent(text));
+  const { data } = await api.search(text);
   return [
     ...data.artists
       .slice(0, 4)

@@ -1,241 +1,170 @@
 import { PlayArrow } from "@mui/icons-material";
-import {
-  Button,
-  IconButton,
-  Table,
-  TableCell,
-  TableHead,
-  TableRow,
-} from "@mui/material";
-import { ReactNode, useState } from "react";
+import { useState } from "react";
 import { useSelector } from "react-redux";
 
-import Header from "../../components/Header";
-import Text from "../../components/Text";
-import TitleCard from "../../components/TitleCard";
+import { PageInterval } from "../../components/IntervalSelector/PageInterval";
 import { api } from "../../services/apis/api";
-import {
-  selectRawIntervalDetail,
-  selectUser,
-} from "../../services/redux/modules/user/selector";
+import { Interval } from "../../services/intervals";
+import { getPreviousInterval } from "../../services/periods";
+import { selectRawIntervalDetail } from "../../services/redux/modules/user/selector";
 import { Timesplit } from "../../services/types";
+import { Button, Page } from "../../ui";
 
-interface Request<T> {
+import s from "./index.module.css";
+
+const PER_PERIOD = {
+  "Most played artists per period": api.mostListenedArtist,
+  "Plays per period": api.songsPer,
+  "Time per period": api.timePer,
+  "Artists per song": api.featRatio,
+  "Release years": api.albumDateRatio,
+  "Different artists per period": api.differentArtistsPer,
+};
+
+const PER_INTERVAL = {
+  "Plays per hour": api.timePerHourOfDay,
+  "Best songs of each hour": api.getBestSongsOfHour,
+  "Best albums of each hour": api.getBestAlbumsOfHour,
+  "Best artists of each hour": api.getBestArtistsOfHour,
+  "Longest sessions": api.getLongestSessions,
+};
+
+interface Benchmark {
   title: string;
-  prepare?: () => Promise<T>;
-  request: (prepared: T) => Promise<any>;
+  /** Loads what the request needs. This time does not count. */
+  prepare?: () => Promise<string[]>;
+  request: (ids: string[]) => Promise<unknown>;
 }
 
-const NOT_FINISHED_REQUEST = -1;
-const FAILED_REQUEST = -2;
+function benchmarksOf({ start, end }: Interval): Benchmark[] {
+  const top = { start, end, nb: 30, offset: 0 };
+  const songIds = async () =>
+    (await api.getBestSongs(top)).data.map((item) => item.track.id);
+  const artistIds = async () =>
+    (await api.getBestArtists(top)).data.map((item) => item.artist.id);
+  const albumIds = async () =>
+    (await api.getBestAlbums(top)).data.map((item) => item.album.id);
 
+  return [
+    {
+      title: "History",
+      request: () =>
+        api.getHistory({ start, end, offset: 0, number: 50, timezone: "UTC" }),
+    },
+    ...Object.entries(PER_PERIOD).map(([title, request]) => ({
+      title,
+      request: () => request(start, end, Timesplit.all),
+    })),
+    ...Object.entries(PER_INTERVAL).map(([title, request]) => ({
+      title,
+      request: () => request(start, end),
+    })),
+    { title: "Top songs", request: () => api.getBestSongs(top) },
+    { title: "Top artists", request: () => api.getBestArtists(top) },
+    { title: "Top albums", request: () => api.getBestAlbums(top) },
+    {
+      title: "Ranks of the period before",
+      prepare: songIds,
+      request: (ids) =>
+        api.getRanks({
+          type: "track",
+          ids,
+          ...getPreviousInterval(start, end),
+        }),
+    },
+    {
+      title: "Artist page",
+      prepare: artistIds,
+      request: ([id = ""]) => api.getArtistStats(id),
+    },
+    {
+      title: "Album page",
+      prepare: albumIds,
+      request: ([id = ""]) => api.getAlbumStats(id),
+    },
+    {
+      title: "Song page",
+      prepare: songIds,
+      request: ([id = ""]) => api.getTrackStats(id),
+    },
+  ];
+}
+
+type Result = "running" | "failed" | number;
+
+/** Measures the requests of the app. Not in the navigation: /benchmarks */
 export default function Benchmarks() {
   const { interval } = useSelector(selectRawIntervalDetail);
+  const [results, setResults] = useState<Record<string, Result>>({});
+  const benchmarks = benchmarksOf(interval);
 
-  const [elapsedTime, setElapsedTime] = useState<Record<string, number>>({});
-
-  const user = useSelector(selectUser);
-
-  if (!user) {
-    return null;
+  async function run({ title, prepare, request }: Benchmark) {
+    const report = (result: Result) =>
+      setResults((previous) => ({ ...previous, [title]: result }));
+    report("running");
+    try {
+      const ids = (await prepare?.()) ?? [];
+      const start = performance.now();
+      await request(ids);
+      report(performance.now() - start);
+    } catch (error) {
+      console.error(error);
+      report("failed");
+    }
   }
 
-  const NB = 30;
-  const OFFSET = 0;
-
-  const requests = [
-    {
-      title: "Get tracks",
-      request: () => api.getTracks(interval.start, interval.end, 20, OFFSET),
-    },
-    {
-      title: "Get most listened",
-      request: () =>
-        api.mostListened(interval.start, interval.end, Timesplit.all),
-    },
-    {
-      title: "Get most listened artists",
-      request: () =>
-        api.mostListenedArtist(interval.start, interval.end, Timesplit.all),
-    },
-    {
-      title: "Get songs per",
-      request: () => api.songsPer(interval.start, interval.end, Timesplit.all),
-    },
-    {
-      title: "Get time per",
-      request: () => api.timePer(interval.start, interval.end, Timesplit.all),
-    },
-    {
-      title: "Get feat ratio",
-      request: () => api.featRatio(interval.start, interval.end, Timesplit.all),
-    },
-    {
-      title: "Get album date ratio",
-      request: () =>
-        api.albumDateRatio(interval.start, interval.end, Timesplit.all),
-    },
-    {
-      title: "Get different artists per",
-      request: () =>
-        api.differentArtistsPer(interval.start, interval.end, Timesplit.all),
-    },
-    {
-      title: "Get time per hour of day",
-      request: () => api.timePerHourOfDay(interval.start, interval.end),
-    },
-    {
-      title: "Get best songs",
-      request: () => api.getBestSongs(interval.start, interval.end, NB, OFFSET),
-    },
-    {
-      title: "Get best artists",
-      request: () =>
-        api.getBestArtists(interval.start, interval.end, NB, OFFSET),
-    },
-    {
-      title: "Get best albums",
-      request: () =>
-        api.getBestAlbums(interval.start, interval.end, NB, OFFSET),
-    },
-    {
-      title: "Get best songs of hour",
-      request: () => api.getBestSongsOfHour(interval.start, interval.end),
-    },
-    {
-      title: "Get best albums of hour",
-      request: () => api.getBestAlbumsOfHour(interval.start, interval.end),
-    },
-    {
-      title: "Get best artists of hour",
-      request: () => api.getBestArtistsOfHour(interval.start, interval.end),
-    },
-    {
-      title: "Get longest sessions",
-      request: () => api.getLongestSessions(interval.start, interval.end),
-    },
-    {
-      title: "Get artist page",
-      prepare: async () => {
-        const { data: bestArtists } = await api.getBestArtists(
-          interval.start,
-          interval.end,
-          1,
-          0,
-        );
-        const [bestArtist] = bestArtists;
-        return bestArtist?.artist.id;
-      },
-      request: async (bestArtistId: string) => api.getArtistStats(bestArtistId),
-    },
-    {
-      title: "Get album page",
-      prepare: async () => {
-        const { data: bestAlbums } = await api.getBestAlbums(
-          interval.start,
-          interval.end,
-          1,
-          0,
-        );
-        const [bestAlbum] = bestAlbums;
-        return bestAlbum?.album.id;
-      },
-      request: async (bestAlbumId: string) => api.getAlbumStats(bestAlbumId),
-    },
-    {
-      title: "Get track page",
-      prepare: async () => {
-        const { data: bestTracks } = await api.getBestSongs(
-          interval.start,
-          interval.end,
-          1,
-          0,
-        );
-        const [bestTrack] = bestTracks;
-        return bestTrack?.track.id;
-      },
-      request: async (bestTrackId: string) => api.getTrackStats(bestTrackId),
-    },
-  ] as const satisfies Request<any>[];
-
-  const run = async (req: Request<any>) => {
-    setElapsedTime((prev) => ({ ...prev, [req.title]: NOT_FINISHED_REQUEST }));
-    let prepared = undefined;
-    if (req.prepare) {
-      prepared = await req.prepare();
+  async function runAll() {
+    // One after the other: requests at the same time would slow each other.
+    for (const benchmark of benchmarks) {
+      await run(benchmark);
     }
-    if (!prepared && req.prepare) {
-      setElapsedTime((prev) => ({ ...prev, [req.title]: FAILED_REQUEST }));
-      return;
-    }
-    const start = Date.now();
-    const { data: result } = await req.request(prepared);
-    console.log("Result", result);
-    const end = Date.now();
-    setElapsedTime((prev) => ({ ...prev, [req.title]: end - start }));
-  };
-
-  const runAll = async () => {
-    // We need to run the requests in sequence to get a more
-    // accurate measure of the time it takes to run each request separately.
-    for (const req of requests) {
-      await run(req);
-    }
-  };
+  }
 
   return (
-    <div>
-      <Header title="Benchmarks" subtitle="Analyze server queries time" />
-      <TitleCard
-        title="Benchmarks"
-        right={
-          <Button variant="contained" onClick={runAll}>
-            Run All
+    <Page
+      title="Benchmarks"
+      description="How long the server needs for each request in this time range"
+      actions={
+        <>
+          <PageInterval />
+          <Button variant="primary" onClick={runAll}>
+            Run all
           </Button>
-        }>
-        <Table>
-          <TableHead>
-            <TableCell>Request</TableCell>
-            <TableCell align="right">Elapsed time</TableCell>
-            <TableCell
-              padding="none"
-              align="right"
-              style={{ paddingRight: 24 }}>
-              Actions
-            </TableCell>
-          </TableHead>
-          {requests.map((req) => {
-            let elapsed: ReactNode;
-            const requestTimeElapsed = elapsedTime[req.title];
-            if (requestTimeElapsed === NOT_FINISHED_REQUEST) {
-              elapsed = <i>Loading...</i>;
-            } else if (requestTimeElapsed === FAILED_REQUEST) {
-              elapsed = <i>Failed</i>;
-            } else if (requestTimeElapsed) {
-              elapsed = `${requestTimeElapsed}ms`;
-            }
-
+        </>
+      }>
+      <table className={s.table}>
+        <thead>
+          <tr>
+            <th>Request</th>
+            <th>Time</th>
+            <th aria-label="Actions" />
+          </tr>
+        </thead>
+        <tbody>
+          {benchmarks.map((benchmark) => {
+            const result = results[benchmark.title];
             return (
-              <TableRow key={req.title}>
-                <TableCell component="th" scope="row">
-                  <Text size="normal">{req.title}</Text>
-                </TableCell>
-                <TableCell align="right">
-                  <Text size="normal">{elapsed}</Text>
-                </TableCell>
-                <TableCell
-                  padding="none"
-                  align="right"
-                  style={{ paddingRight: 12 }}>
-                  <IconButton color="success" onClick={() => run(req)}>
-                    <PlayArrow />
-                  </IconButton>
-                </TableCell>
-              </TableRow>
+              <tr key={benchmark.title}>
+                <th scope="row">{benchmark.title}</th>
+                <td>
+                  {typeof result === "number"
+                    ? `${Math.round(result)} ms`
+                    : result}
+                </td>
+                <td>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<PlayArrow />}
+                    aria-label={`Run ${benchmark.title}`}
+                    onClick={() => run(benchmark)}
+                  />
+                </td>
+              </tr>
             );
           })}
-        </Table>
-      </TitleCard>
-    </div>
+        </tbody>
+      </table>
+    </Page>
   );
 }

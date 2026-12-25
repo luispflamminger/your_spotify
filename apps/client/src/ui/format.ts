@@ -5,6 +5,10 @@ const DAY = 24 * HOUR;
 const wholeNumber = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 0,
 });
+const month = new Intl.DateTimeFormat("en", {
+  month: "short",
+  year: "numeric",
+});
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 
 /** "12,480" */
@@ -23,11 +27,13 @@ export const formatShare = (share: number) =>
 
 /** Listening time: "42 min", "3 h 5 min", "1,204 h". */
 export function formatListening(ms: number) {
-  if (ms < HOUR) {
-    return `${Math.round(ms / MINUTE)} min`;
+  // Rounded first, so that 59.6 minutes do not become "60 min".
+  const total = Math.round(ms / MINUTE);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (hours === 0) {
+    return `${minutes} min`;
   }
-  const hours = Math.floor(ms / HOUR);
-  const minutes = Math.round((ms % HOUR) / MINUTE);
   return hours >= 10 || minutes === 0
     ? `${formatCount(Math.round(ms / HOUR))} h`
     : `${hours} h ${minutes} min`;
@@ -39,12 +45,21 @@ export function formatTrackLength(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** "Mar 2021" */
+export const formatMonth = (date: Date | string) =>
+  month.format(new Date(date));
+
 /** "just now", "5 minutes ago", "yesterday", "in 3 weeks" */
 export function formatRelative(date: Date | string, now = Date.now()) {
   const diff = new Date(date).getTime() - now;
   const size = Math.abs(diff);
   if (size < MINUTE) {
     return "just now";
+  }
+  if (size >= 365 * DAY) {
+    // By the calendar: "last year" is not the same as a year ago.
+    const years = new Date(date).getFullYear() - new Date(now).getFullYear();
+    return relative.format(years, "year");
   }
   const [unit, length] =
     size < HOUR
@@ -55,8 +70,6 @@ export function formatRelative(date: Date | string, now = Date.now()) {
           ? (["day", DAY] as const)
           : size < 30 * DAY
             ? (["week", 7 * DAY] as const)
-            : size < 365 * DAY
-              ? (["month", 30.44 * DAY] as const)
-              : (["year", 365.25 * DAY] as const);
+            : (["month", 30.44 * DAY] as const);
   return relative.format(Math.round(diff / length), unit);
 }

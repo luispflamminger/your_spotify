@@ -1,0 +1,23 @@
+.times {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.times li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.times li:last-child {
+  border: 0;
+}
+
+.times li > :last-child {
+  flex: none;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}

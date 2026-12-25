@@ -1,0 +1,154 @@
+.toolbar,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.toolbar {
+  justify-content: space-between;
+}
+
+.actions {
+  margin-left: auto;
+}
+
+.chart {
+  display: grid;
+  gap: var(--space-6);
+  transition: opacity var(--fast);
+}
+
+.podium {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr 1fr;
+  align-items: end;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.podium li {
+  min-width: 0;
+}
+
+.cover {
+  display: block;
+  margin-bottom: var(--space-4);
+}
+
+.cover img {
+  box-shadow: 0 24px 60px -24px rgb(0 0 0 / 55%);
+}
+
+.place {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.place > div {
+  min-width: 0;
+}
+
+.number {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 750;
+  line-height: 0.85;
+  letter-spacing: -0.04em;
+}
+
+.winner .number {
+  font-size: var(--text-hero);
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.15;
+  text-decoration: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.winner .name {
+  font-size: var(--text-xl);
+}
+
+.name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.detail,
+.detail a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.detail a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.place .values {
+  margin-top: var(--space-2);
+  text-align: left;
+}
+
+.change {
+  display: block;
+  color: var(--ink-2);
+}
+
+.songactions {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.values {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.values strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .podium {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: var(--space-5) var(--space-4);
+  }
+
+  /* The winner is a wide card, the other two stand below. */
+  .winner {
+    grid-column: 1 / -1;
+  }
+
+  .podium li:not(.winner) .number {
+    font-size: var(--text-xl);
+  }
+
+  .podium li:not(.winner) .name {
+    font-size: var(--text-md);
+  }
+
+  .share {
+    display: none;
+  }
+}

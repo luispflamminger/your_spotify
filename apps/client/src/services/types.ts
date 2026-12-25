@@ -1,8 +1,3 @@
-import { HTMLElementType, JSX } from "react";
-
-export type UnboxPromise<T extends Promise<any>> =
-  T extends Promise<infer U> ? U : never;
-
 export interface GlobalPreferences {
   allowRegistrations: boolean;
   allowAffinity: boolean;
@@ -16,21 +11,6 @@ export enum Timesplit {
   month = "month",
   year = "year",
 }
-export const isTimesplit = (str: string | null): str is Timesplit => {
-  if (!str) {
-    return false;
-  }
-  return Object.values(Timesplit).includes(str as Timesplit);
-};
-
-export enum Precision {
-  hour = "hour",
-  day = "day",
-  week = "week",
-  month = "month",
-  year = "year",
-}
-
 export interface SpotifyImage {
   url: string;
   height: number;
@@ -47,6 +27,8 @@ export interface Artist {
   name: string;
   type: string;
   uri: string;
+  /** Known only by its name from an import. The ID is not from Spotify. */
+  provisional?: boolean;
 }
 
 export interface Album {
@@ -65,6 +47,8 @@ export interface Album {
   //  "tracks": ,
   type: string;
   uri: string;
+  /** Known only by its name from an import. The ID is not from Spotify. */
+  provisional?: boolean;
 }
 
 export type AlbumWithFullArtist = Album & { full_artists: Array<Artist> };
@@ -76,7 +60,7 @@ export interface Track {
   disc_number: number;
   duration_ms: number;
   explicit: boolean;
-  external_urls: object;
+  external_urls: any;
   href: string;
   id: string;
   is_local: boolean;
@@ -85,6 +69,8 @@ export interface Track {
   track_number: number;
   type: string;
   uri: string;
+  /** Known from an import, without the data of Spotify. The ID is real. */
+  provisional?: boolean;
 }
 
 export type TrackWithAlbum = Omit<Track, "album"> & { album: Album };
@@ -133,6 +119,3 @@ export enum CollaborativeMode {
   AVERAGE = "average",
   MINIMA = "minima",
 }
-
-export type HTMLTag = HTMLElementType;
-export type HTMLProps<T extends HTMLTag> = JSX.IntrinsicElements[T];

@@ -71,6 +71,8 @@ export const InfosSchema = new Schema<Infos>(
 
 // All plays of a user in a time range.
 InfosSchema.index({ owner: 1, played_at: 1 });
+// Finds the plays of a track around a time, to detect duplicates.
+InfosSchema.index({ owner: 1, id: 1, played_at: 1 });
 
 InfosSchema.virtual("track", {
   ref: "Track",

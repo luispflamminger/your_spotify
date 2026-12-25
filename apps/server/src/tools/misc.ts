@@ -362,3 +362,7 @@ export function uniqBy<T>(source: T[], getId: (item: T) => string): T[] {
 
   return final;
 }
+
+/** Text that the user typed, for use inside a regular expression. */
+export const escapeRegex = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -27,10 +27,7 @@ export const getSettings = myAsyncThunk<GlobalPreferences | null, void>(
     } catch (e) {
       console.error(e);
       tapi.dispatch(
-        alertMessage({
-          level: "error",
-          message: "The web application can't communicate with the server",
-        }),
+        alertMessage({ level: "error", message: "The server does not answer" }),
       );
     }
     return null;
@@ -48,7 +45,9 @@ export const changeRegistrations = myAsyncThunk<
     tapi.dispatch(
       alertMessage({
         level: "success",
-        message: `Updated registration status to ${newStatus}`,
+        message: newStatus
+          ? "New accounts are allowed"
+          : "New accounts are not allowed any more",
       }),
     );
     return result.data;
@@ -57,7 +56,7 @@ export const changeRegistrations = myAsyncThunk<
     tapi.dispatch(
       alertMessage({
         level: "error",
-        message: `Could not update registration status to ${newStatus}`,
+        message: "Could not change the setting for new accounts",
       }),
     );
     throw e;
@@ -74,7 +73,7 @@ export const enableAffinity = myAsyncThunk<GlobalPreferences | null, boolean>(
       tapi.dispatch(
         alertMessage({
           level: "success",
-          message: `${newStatus ? "Enabled" : "Disabled"} affinity feature`,
+          message: `Affinity is now ${newStatus ? "on" : "off"}`,
         }),
       );
       return result.data;
@@ -83,7 +82,7 @@ export const enableAffinity = myAsyncThunk<GlobalPreferences | null, boolean>(
       tapi.dispatch(
         alertMessage({
           level: "error",
-          message: `Could not ${newStatus ? "enabled" : "disable"} affinity`,
+          message: `Could not switch affinity ${newStatus ? "on" : "off"}`,
         }),
       );
       throw e;
@@ -100,9 +99,7 @@ export const changeTimezone = myAsyncThunk<void, User["settings"]["timezone"]>(
       tapi.dispatch(
         alertMessage({
           level: "success",
-          message: `Updated timezone status to ${
-            newTimezone ?? "follow backend timezone"
-          }`,
+          message: `Time zone: ${newTimezone ?? "like the server"}`,
         }),
       );
     } catch (e) {
@@ -110,7 +107,7 @@ export const changeTimezone = myAsyncThunk<void, User["settings"]["timezone"]>(
       tapi.dispatch(
         alertMessage({
           level: "error",
-          message: `Could not update timezone to ${newTimezone}`,
+          message: "Could not change the time zone",
         }),
       );
       throw e;
@@ -126,17 +123,14 @@ export const changeDateFormat = myAsyncThunk<
     await api.setSetting("dateFormat", newDateFormat);
     await tapi.dispatch(checkLogged());
     tapi.dispatch(
-      alertMessage({
-        level: "success",
-        message: `Updated date format to ${newDateFormat}`,
-      }),
+      alertMessage({ level: "success", message: "Changed the date format" }),
     );
   } catch (e) {
     console.error(e);
     tapi.dispatch(
       alertMessage({
         level: "error",
-        message: `Could not update date format to ${newDateFormat}`,
+        message: "Could not change the date format",
       }),
     );
     throw e;
@@ -153,16 +147,13 @@ export const changeStatUnit = myAsyncThunk<
     tapi.dispatch(
       alertMessage({
         level: "success",
-        message: `Updated stat measurement to ${newStatMeasurement}`,
+        message: `Now ranking by ${newStatMeasurement === "duration" ? "time" : "plays"}`,
       }),
     );
   } catch (e) {
     console.error(e);
     tapi.dispatch(
-      alertMessage({
-        level: "error",
-        message: `Could not update stat measurement to ${newStatMeasurement}`,
-      }),
+      alertMessage({ level: "error", message: "Could not change the ranking" }),
     );
     throw e;
   }

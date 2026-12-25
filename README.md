@@ -133,22 +133,30 @@ To do so, you need to create a **Spotify application** [here](https://developer.
 
 By default, **YourSpotify** will only retrieve data for the past 24 hours once registered. This is a technical limitation. However, you can import previous data by two ways.
 
-The import process uses cache to limit requests to the Spotify API. By default, the cache size is unlimited, but you can limit is with the `MAX_IMPORT_CACHE_SIZE` env variable in the **server**.
+- The **extended streaming history** has every play since you opened your account. It has all names that **YourSpotify** needs, so the import does not wait for Spotify: about ten seconds for 130,000 plays, and your complete history is there. Real albums, release dates, covers and artist pictures follow in the background, see [below](#details-of-imported-music).
+- The **account data** has only the last year, and only the names of the songs. **YourSpotify** must search each song at Spotify, so this import can take days.
 
-An import that is running when the server stops continues from its last saved position at the next start. This needs the uploaded files, so set `IMPORT_DIRECTORY` to a persistent directory (for example a Docker volume) if an import can take long. An import that cannot continue (for example because its files are gone) is shown as failed in the settings, where you can retry or clean it up.
+An import that is running when the server stops continues from its last saved position at the next start. This needs the uploaded files, so set `IMPORT_DIRECTORY` to a persistent directory (for example a Docker volume) if you import the account data. An import that cannot continue (for example because its files are gone) is shown as failed in the settings, where you can retry or clean it up. The uploaded files are deleted after a successful import. **YourSpotify** never stores the IP addresses that they contain.
+
+You can import the same files again, or files that overlap with your recorded plays: plays that are stored already are not added a second time, but get the details from the files that were missing. Plays shorter than 30 seconds are stored as skips and do not count as plays.
+
+### Details of imported music
+
+Songs of an extended streaming history have their real Spotify ID, but their album and artist are known only by name. A job completes them every hour, beginning with the music that you hear most:
+
+- It asks Spotify for at most 400 songs a day, because Spotify limits how many items an app in development mode can look up. One song also gives the real artist and album to all other songs with the same names.
+- Covers and artist pictures come from Spotify's public oEmbed endpoint, which does not use this quota, with one request per second.
+- Music that you play, and that **YourSpotify** records, brings its details along.
+
+The import settings show how far this is. Until an artist or album is complete, its link to Spotify opens a search. A song that is no longer on Spotify keeps the names from your files.
 
 ### Spotify quota
 
-Spotify limits how many items an app in development mode can look up. A request for several items counts once per item. When the quota is used up, Spotify answers with HTTP 429 and the reason `QUOTA_EXCEEDED`, and blocks lookups for many hours. **YourSpotify** then sends no more lookups until the time that Spotify gives, and continues after it. The import settings show this time.
+A request for several items counts once per item. When the quota is used up, Spotify answers with HTTP 429 and the reason `QUOTA_EXCEEDED`, and blocks lookups for many hours. **YourSpotify** then sends no more lookups until the time that Spotify gives, and continues after it. The import settings show this time.
 
-To use less of the quota:
+Recording your new plays uses a separate quota, so it always continues. **YourSpotify** asks for new plays only every 10 minutes to stay within it, so a play can take that long to show up.
 
-- Tracks that are in the database already are not looked up again, also after a restart.
-- Albums are stored from the track data, without album lookups.
-- Artists come from Spotify's oEmbed endpoint, which does not use the quota and gives the artist name and one picture. If that fails, the artist is stored without a picture, and **YourSpotify** looks for the missing pictures once a day.
-- Recording your new plays uses a separate quota, so it continues while an import waits. **YourSpotify** asks for new plays only every 10 minutes to stay within it, so a play can take that long to show up.
-
-The extended streaming history is imported from the newest play to the oldest. A large history can take weeks or months, and your recent history is then complete first.
+The import of the account data keeps found songs in a cache. By default, its size is unlimited, but you can limit it with the `MAX_IMPORT_CACHE_SIZE` env variable in the **server**.
 
 ## Supported import methods
 
@@ -169,19 +177,16 @@ The extended streaming history is imported from the newest play to the oldest. A
 
 - Request your **Full privacy data** to have access to your history data since the creation of the account [here](https://www.spotify.com/us/account/privacy/).
 - Head to the **Settings** page and choose the **Extended streaming history** method.
-- Input your files starting with `Streaming_History_Audio_YYYY-YYYY_X.json`.
+- Input all files starting with `Streaming_History_` (`endsong_` in older exports).
 - Start your import.
 
 ## Troubleshoot
 
-An import continues by itself after a server restart, and it waits while Spotify cannot be reached. It fails:
-- If Spotify answers with server errors for a whole day.
-- If a request fails 10 times for another reason.
-- If the database fails.
+An import continues by itself after a server restart. It fails if the database fails, or if a file is not a streaming history. The import of the account data waits while Spotify cannot be reached, and fails if Spotify answers with server errors for a whole day, or if a request fails 10 times for another reason.
 
 A failed import can be retried in the **Settings** page. Be sure to clean your failed imports if you do not want to retry it as it will remove the files used for it.
 
-It is safer to import data at account creation. Though **YourSpotify** detects duplicates, some may still be inserted.
+The account data has no exact times, so an import of it can store some plays twice that **YourSpotify** also recorded. It is safer to import it when you create your account.
 
 # FAQ
 

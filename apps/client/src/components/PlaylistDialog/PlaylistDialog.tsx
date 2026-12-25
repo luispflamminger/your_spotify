@@ -1,154 +1,220 @@
-import {
-  FormControl,
-  Input,
-  InputLabel,
-  MenuItem,
-  Select,
-  Tab,
-  Tabs,
-} from "@mui/material";
-import { Box } from "@mui/system";
-import { useEffect, useState } from "react";
+import { PlaylistAdd, Search } from "@mui/icons-material";
+import { FormEvent, useState } from "react";
 import { useSelector } from "react-redux";
 
+import { api } from "../../services/apis/api";
 import {
   clearPlaylistContext,
   setPlaylistContext,
 } from "../../services/redux/modules/playlist/reducer";
+import { selectPlaylistContext } from "../../services/redux/modules/playlist/selector";
+import { addToPlaylist } from "../../services/redux/modules/playlist/thunk";
 import {
-  selectPlaylistContext,
-  selectPlaylists,
-} from "../../services/redux/modules/playlist/selector";
-import {
-  addToPlaylist,
-  fetchPlaylists,
-} from "../../services/redux/modules/playlist/thunk";
+  Playlist,
+  PlaylistContext,
+} from "../../services/redux/modules/playlist/types";
 import { useAppDispatch } from "../../services/redux/tools";
-import Dialog from "../Dialog";
-import IdealImage from "../IdealImage";
-import LoadingButton from "../LoadingButton";
-import TabPanel from "../TabPanel";
-import Text from "../Text";
-import CountChooser from "./CountChooser";
+import {
+  Artwork,
+  Button,
+  Chip,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  formatPlural,
+  Segmented,
+  SkeletonRows,
+  TextField,
+  useQuery,
+} from "../../ui";
 
 import s from "./index.module.css";
 
+/** How many songs a new playlist has if the user does not change it. */
 export const DEFAULT_PLAYLIST_NB = 50;
 
-export default function PlaylistDialog() {
+const COUNTS = [10, 25, 50, 100];
+const MAX_COUNT = 1000;
+
+const WHAT: Record<PlaylistContext["type"], string> = {
+  top: "Your top songs of the chosen time range",
+  affinity: "The songs that you have in common",
+  "top-artist": "Your top songs of this artist",
+  specific: "",
+};
+
+function describe(context: PlaylistContext) {
+  return context.type === "specific"
+    ? formatPlural(context.songIds.length, "song")
+    : WHAT[context.type];
+}
+
+/** Opens when `setPlaylistContext` says which songs to put into a playlist. */
+export function PlaylistDialog() {
   const dispatch = useAppDispatch();
-  const playlists = useSelector(selectPlaylists);
   const context = useSelector(selectPlaylistContext);
-  const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState(0);
-  const [playlistName, setPlaylistName] = useState("");
-  const [selectedPlaylist, setSelectedPlaylist] = useState("");
-  const [requested, setRequested] = useState(false);
+  return (
+    <Dialog
+      open={context !== null}
+      onClose={() => dispatch(clearPlaylistContext())}
+      title="Add to a playlist"
+      description={context && describe(context)}>
+      {context && <PlaylistForm context={context} />}
+    </Dialog>
+  );
+}
 
-  const changeNumber = (newNb: number) => {
-    if (
-      !context ||
-      (context.type !== "top" &&
-        context.type !== "affinity" &&
-        context.type !== "top-artist")
-    ) {
+function PlaylistForm({ context }: { context: PlaylistContext }) {
+  const dispatch = useAppDispatch();
+  const [target, setTarget] = useState<"new" | "existing">("new");
+  const [name, setName] = useState("");
+  const [playlist, setPlaylist] = useState<Playlist>();
+  const [busy, setBusy] = useState(false);
+
+  const hasCount = context.type !== "specific";
+  const ready =
+    (target === "new" ? name.trim() !== "" : playlist !== undefined) &&
+    (!hasCount || context.nb > 0);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!ready) {
       return;
     }
-    dispatch(setPlaylistContext({ ...context, nb: newNb }));
-  };
-
-  const reset = () => {
-    dispatch(clearPlaylistContext());
-    setPlaylistName("");
-    setSelectedPlaylist("");
-    setTab(0);
-    setLoading(false);
-  };
-
-  const open = !!context;
-
-  useEffect(() => {
-    if (open && !playlists && !requested) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRequested(true);
-      dispatch(fetchPlaylists()).catch(console.error);
-    }
-  }, [dispatch, open, playlists, requested]);
-
-  const canAdd =
-    (tab === 0 && !!playlistName) || (tab === 1 && !!selectedPlaylist);
-
-  const add = async () => {
-    if (!context || !canAdd) {
-      return;
-    }
-    setLoading(true);
+    setBusy(true);
     await dispatch(
-      addToPlaylist({
-        id: tab === 1 ? selectedPlaylist : undefined,
-        name: playlistName,
-        context,
-      }),
+      addToPlaylist(
+        target === "existing" && playlist
+          ? { id: playlist.id, name: playlist.name, context }
+          : { name: name.trim(), context },
+      ),
     );
-    reset();
-  };
+    setBusy(false);
+  }
 
   return (
-    <Dialog onClose={reset} open={open} title="Add to a playlist">
-      <Text className={s.text} element="div" size="normal">
-        Either select a playlist to add the songs to, or create a new one.
-      </Text>
-      <Box sx={{ borderBottom: 1, borderColor: "divider" }} className={s.tabs}>
-        <Tabs value={tab} onChange={(_, value) => setTab(value)}>
-          <Tab label="Create" />
-          <Tab label="Add to existing" />
-        </Tabs>
-      </Box>
-      <TabPanel index={0} value={tab}>
-        <Input
-          fullWidth
-          placeholder="Name of the playlist..."
-          value={playlistName}
-          onChange={(ev) => setPlaylistName(ev.target.value)}
+    <form className={s.form} onSubmit={submit}>
+      <Segmented
+        label="Playlist"
+        value={target}
+        onChange={setTarget}
+        options={[
+          { value: "new", label: "New playlist" },
+          { value: "existing", label: "Existing playlist" },
+        ]}
+      />
+      {target === "new" ? (
+        <TextField
+          label="Name"
+          value={name}
+          maxLength={100}
+          autoFocus
+          onChange={setName}
         />
-      </TabPanel>
-      <TabPanel index={1} value={tab}>
-        <FormControl fullWidth>
-          <InputLabel id="playlist">Select a playlist</InputLabel>
-          <Select
-            classes={{ select: s.playlistItem }}
-            labelId="playlist"
-            label="Select a playlist"
-            value={selectedPlaylist}
-            onChange={(ev) => setSelectedPlaylist(ev.target.value)}>
-            {playlists?.map((playlist) => (
-              <MenuItem key={playlist.id} value={playlist.id}>
-                <IdealImage
-                  alt="playlist cover"
-                  className={s.playlistCover}
-                  images={playlist.images}
-                  size={50}
-                />
-                {playlist.name}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-      </TabPanel>
-      {(context?.type === "top" ||
-        context?.type === "affinity" ||
-        context?.type === "top-artist") && (
-        <CountChooser value={context.nb} setValue={changeNumber} />
+      ) : (
+        <PlaylistChoice value={playlist} onChange={setPlaylist} />
       )}
-      <div className={s.button}>
-        <LoadingButton
-          loading={loading}
-          variant="contained"
-          onClick={add}
-          disabled={!canAdd}>
-          {selectedPlaylist ? "Add" : "Create"}
-        </LoadingButton>
+      {hasCount && (
+        <CountChoice
+          value={context.nb}
+          onChange={(nb) => dispatch(setPlaylistContext({ ...context, nb }))}
+        />
+      )}
+      <Button
+        type="submit"
+        variant="primary"
+        icon={<PlaylistAdd />}
+        busy={busy}
+        disabled={!ready}>
+        {target === "new" ? "Create playlist" : "Add songs"}
+      </Button>
+    </form>
+  );
+}
+
+interface PlaylistChoiceProps {
+  value: Playlist | undefined;
+  onChange: (playlist: Playlist) => void;
+}
+
+function PlaylistChoice({ value, onChange }: PlaylistChoiceProps) {
+  const [text, setText] = useState("");
+  const { data, error, refetch } = useQuery("playlists", api.getPlaylists);
+
+  if (error) {
+    return <ErrorState what="your playlists" onRetry={refetch} />;
+  }
+  if (!data) {
+    return <SkeletonRows count={4} />;
+  }
+  if (data.length === 0) {
+    return (
+      <EmptyState title="No playlists yet">
+        Create a new one with these songs.
+      </EmptyState>
+    );
+  }
+  const found = data.filter((playlist) =>
+    playlist.name.toLowerCase().includes(text.trim().toLowerCase()),
+  );
+  return (
+    <div className={s.playlists}>
+      <TextField
+        label="Find a playlist"
+        hideLabel
+        placeholder="Find a playlist"
+        type="search"
+        icon={<Search />}
+        value={text}
+        onChange={setText}
+      />
+      <div className={s.list} role="radiogroup" aria-label="Playlist">
+        {found.map((playlist) => (
+          <label key={playlist.id}>
+            <input
+              type="radio"
+              name="playlist"
+              checked={value?.id === playlist.id}
+              onChange={() => onChange(playlist)}
+            />
+            <Artwork images={playlist.images} name={playlist.name} size={40} />
+            <span>{playlist.name}</span>
+          </label>
+        ))}
+        {found.length === 0 && <p>No playlist has this name.</p>}
       </div>
-    </Dialog>
+    </div>
+  );
+}
+
+interface CountChoiceProps {
+  value: number;
+  onChange: (count: number) => void;
+}
+
+function CountChoice({ value, onChange }: CountChoiceProps) {
+  return (
+    <div className={s.count}>
+      <TextField
+        label="Number of songs"
+        type="number"
+        min={1}
+        max={MAX_COUNT}
+        value={value || ""}
+        onChange={(text) =>
+          onChange(
+            Math.min(MAX_COUNT, Math.max(0, Math.floor(Number(text) || 0))),
+          )
+        }
+      />
+      {COUNTS.map((count) => (
+        <Chip
+          key={count}
+          selected={count === value}
+          onClick={() => onChange(count)}>
+          {count}
+        </Chip>
+      ))}
+    </div>
   );
 }
