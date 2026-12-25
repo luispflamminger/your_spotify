@@ -9,12 +9,14 @@ import { chunk } from "../../tools/misc";
 import { Associations, getArtistAssociations } from "./association";
 import {
   ArtistFacts,
+  countryOf,
   directGenres,
   guessGenres,
   isSpecific,
   Neighbour,
 } from "./derive";
-import { germanTitleShare } from "./matching";
+import { hasEnglishTitles } from "./matching";
+import { getScene } from "./scenes";
 
 const WRITE_BATCH = 1000;
 // Playing two artists together is a weaker hint than their similarity.
@@ -22,10 +24,14 @@ const LISTENING_WEIGHT = 1.5;
 // The second round reaches artists whose neighbours were guesses, too.
 const GUESS_ROUNDS = 2;
 const MAX_STORED_NEIGHBOURS = 40;
+// So many of the neighbours must be from one region to guess it.
+const MIN_REGION_SHARE = 0.75;
+const MIN_REGION_WEIGHT = 1;
 
 interface Entry {
   artistId: string;
   facts: ArtistFacts;
+  /** What the sources say, without a guess. */
   direct: StoredGenre[];
   neighbours: Neighbour[];
 }
@@ -49,19 +55,19 @@ async function loadEntries(associations: Associations) {
   const idByDeezerId = new Map(artists.map((a) => [a.deezerId, a.artistId]));
   const entries = new Map(
     artists.map((artist): [string, Entry] => {
-      const titles = titlesByArtist.get(artist.artistId) ?? [];
-      const facts: ArtistFacts = {
-        tags: artist.tags ?? {},
-        country: artist.country,
-        germanTitles: germanTitleShare(titles),
-        titles: titles.length,
-      };
+      const tags = artist.tags ?? {};
       return [
         artist.artistId,
         {
           artistId: artist.artistId,
-          facts,
-          direct: directGenres(facts),
+          facts: {
+            tags,
+            country: countryOf({ tags, country: artist.country }),
+            isEnglish: hasEnglishTitles(
+              titlesByArtist.get(artist.artistId) ?? [],
+            ),
+          },
+          direct: [],
           neighbours: [],
         },
       ];
@@ -90,7 +96,50 @@ async function loadEntries(associations: Associations) {
         });
     }
   }
+  for (const [entry, country] of guessCountries(entries)) {
+    entry.facts.country = country;
+  }
+  for (const entry of entries.values()) {
+    entry.direct = directGenres(entry.facts);
+  }
   return entries;
+}
+
+/**
+ * Artists without a known country belong to the scene of their neighbours,
+ * when almost all of these are from one region.
+ */
+export function guessCountries(entries: Map<string, Entry>) {
+  const guesses = new Map<Entry, string>();
+  for (const entry of entries.values()) {
+    if (entry.facts.country) {
+      continue;
+    }
+    const regions = new Map<string, number>();
+    const countries = new Map<string, number>();
+    let total = 0;
+    for (const { artistId, weight } of entry.neighbours) {
+      const country = entries.get(artistId)?.facts.country;
+      const region = getScene(country)?.region;
+      if (country && region) {
+        total += weight;
+        regions.set(region, (regions.get(region) ?? 0) + weight);
+        countries.set(country, (countries.get(country) ?? 0) + weight);
+      }
+    }
+    const strongest = (votes: Map<string, number>) =>
+      [...votes].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    const [region, weight] = strongest(regions)[0] ?? ["", 0];
+    if (total >= MIN_REGION_WEIGHT && weight >= total * MIN_REGION_SHARE) {
+      guesses.set(
+        entry,
+        strongest(countries).find(
+          ([country]) => getScene(country)?.region === region,
+        )![0],
+      );
+    }
+  }
+  return guesses;
 }
 
 /** Computes the genres of all entries from the stored tags and neighbours. */
@@ -157,7 +206,12 @@ export async function updateGenres() {
       batch.map((artistId) => ({
         updateOne: {
           filter: { artistId },
-          update: { $set: { genres: genres.get(artistId) ?? [] } },
+          update: {
+            $set: {
+              genres: genres.get(artistId) ?? [],
+              region: getScene(entries.get(artistId)!.facts.country)?.region,
+            },
+          },
         },
       })),
       { ordered: false },

@@ -37,7 +37,7 @@ export interface Reports {
 }
 
 /** Increase it when a report changes, so that all are computed again. */
-const VERSION = 1;
+const VERSION = 2;
 
 const SONGS_SHOWN = 10;
 const SONGS_PER_PLACE_SHOWN = 5;

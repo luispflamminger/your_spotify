@@ -29,6 +29,7 @@ export const FAMILY_LABELS: Record<string, string> = {
   reggae: "Reggae",
   world: "World",
   classical: "Classical",
+  spoken: "Children & Spoken",
 };
 
 export const hasOwnColor = (family: string) => family in SLOTS;

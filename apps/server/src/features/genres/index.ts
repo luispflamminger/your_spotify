@@ -1,5 +1,4 @@
-export { onGenresUpdated } from "./enrichment";
-export { registerGenresJobs } from "./jobs";
+export { onGenresUpdated, registerGenresJobs } from "./jobs";
 export { getGenreMap } from "./map";
 export type { GenreMap } from "./map";
 export {

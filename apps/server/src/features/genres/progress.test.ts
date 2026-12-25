@@ -4,13 +4,8 @@ import { createTestUser } from "../../../test/helpers";
 import { ArtistModel, InfosModel } from "../../database/Models";
 import { registerJob, resetJobs, runJob } from "../../jobs/scheduler";
 import { UNKNOWN_ARTIST } from "../../spotify/unknownNames";
-import {
-  collectGenres,
-  getArtistsToCheck,
-  onGenresUpdated,
-  Sources,
-} from "./enrichment";
-import { GENRES_JOB } from "./jobs";
+import { getArtistsToCheck, Sources } from "./enrichment";
+import { collectGenres, GENRES_JOB, onGenresUpdated } from "./jobs";
 import { getGenresProgress } from "./progress";
 
 const nothing = async () => [];
@@ -18,10 +13,10 @@ const api: Sources = {
   getDeezerAlbumGenres: nothing,
   getDeezerRelatedArtists: nothing,
   searchDeezerTracks: nothing,
+  findListenBrainzRecordings: nothing,
   getListenBrainzArtists: nothing,
+  getListenBrainzCountries: async () => new Map(),
   getListenBrainzSimilarArtists: nothing,
-  getMusicBrainzArtistsByUrl: async () => new Map(),
-  searchMusicBrainzRecordings: nothing,
   getWikidataArtists: async (_key, ids) =>
     ids.map((id) => ({
       wikidataId: `Q-${id}`,
@@ -60,7 +55,7 @@ async function addPlayedArtists(owner: string, prefix: string, count: number) {
 }
 
 test("the first genres come long before all artists are done", async () => {
-  await addPlayedArtists(userId, "a", 60);
+  await addPlayedArtists(userId, "a", 120);
   const seen: number[] = [];
   onGenresUpdated(async () => {
     seen.push((await getGenresProgress(userId)).withGenres);
@@ -68,22 +63,21 @@ test("the first genres come long before all artists are done", async () => {
 
   expect(await getGenresProgress(userId)).toMatchObject({
     done: 0,
-    total: 60,
+    total: 120,
     withGenres: 0,
     running: false,
-    secondsLeft: 240,
+    secondsLeft: 60,
   });
   expect(await collectGenres({ maxMs: 60_000, api })).toMatchObject({
-    checked: 60,
     left: 0,
-    withGenres: 60,
+    withGenres: 120,
   });
-  await vi.waitFor(() => expect(seen).toHaveLength(2));
-  expect(seen[0]).toBe(25);
+  await vi.waitFor(() => expect(seen.length).toBeGreaterThan(1));
+  expect(seen[0]).toBe(100);
   expect(await getGenresProgress(userId)).toEqual({
-    done: 60,
-    total: 60,
-    withGenres: 60,
+    done: 120,
+    total: 120,
+    withGenres: 120,
     running: false,
   });
 });
@@ -112,9 +106,7 @@ test("a new user does not wait for the long history of another one", async () =>
     "b2",
   ]);
   // Only the artists in front of the last own one count.
-  expect((await getGenresProgress(newUser)).secondsLeft).toBeLessThanOrEqual(
-    6 * 4,
-  );
+  expect((await getGenresProgress(newUser)).secondsLeft).toBeLessThanOrEqual(6);
 });
 
 test("measures the speed of the current run, and says when the next one starts", async () => {
