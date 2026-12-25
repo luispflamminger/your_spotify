@@ -13,7 +13,7 @@ export { PERIOD_ID } from "./period";
 export type { Recap, RecapPeriods, RecapSlide } from "./types";
 
 /** Raise this number when the content of a stored recap changes. */
-const RECAP_VERSION = 1;
+const RECAP_VERSION = 2;
 const OVERVIEW = "periods";
 // Names and pictures of old plays arrive later, without a new play. So a
 // recap is made again after a day, after the stored one was sent.

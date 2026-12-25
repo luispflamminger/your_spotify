@@ -37,7 +37,7 @@ export interface Reports {
 }
 
 /** Increase it when a report changes, so that all are computed again. */
-const VERSION = 1;
+const VERSION = 2;
 
 /** The genres job finds new genres all the time. Wait until it is a few. */
 const GENRES_STEP = 100;
