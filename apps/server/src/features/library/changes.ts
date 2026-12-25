@@ -262,10 +262,10 @@ const undoSchema = z.object({
   pending: z.array(refSchema).default([]),
   /** A rule made the change without asking. */
   automatic: z.boolean().optional(),
-  /** The suggestions that the user accepted. */
+  /** The suggestions that the user accepted. MongoDB stores "none" as null. */
   suggestions: z
     .object({ rule: z.string(), keys: z.array(z.string()) })
-    .optional(),
+    .nullish(),
 });
 
 type UndoData = z.infer<typeof undoSchema>;
