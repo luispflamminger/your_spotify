@@ -112,9 +112,7 @@ export function Releases() {
         <EmptyState
           icon={<AlbumOutlined />}
           title="Looking for new releases"
-          action={
-            <JobProgress progress={data.progress} unit="artists checked" />
-          }>
+          action={<JobProgress progress={data.progress} unit="artists" />}>
           Radar asks Deezer for the releases of each artist, your favourites
           first. What it finds appears here by itself. Later, it looks once a
           day.
@@ -143,7 +141,7 @@ export function Releases() {
         />
       }>
       <div className={s.lists} aria-busy={loading && !checking}>
-        <JobProgress progress={data.progress} unit="artists checked" />
+        <JobProgress progress={data.progress} unit="artists" />
         <div className={s.filters}>
           {(Object.keys(FILTERS) as Filter[]).map((name) => (
             <Chip

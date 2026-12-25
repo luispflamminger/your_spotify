@@ -81,12 +81,12 @@ test("releases: who is watched, how far the check is, and the result", async () 
   ).toBeTruthy();
   await wait(10_000);
   expect(screen.getByText("Looking for new releases")).toBeTruthy();
-  expect(screen.getByText("12 of 80 artists checked")).toBeTruthy();
-  expect(screen.getByText("about 8 minutes left")).toBeTruthy();
+  expect(screen.getByText("12 of 80 artists")).toBeTruthy();
+  expect(screen.getByText("about 8 min left")).toBeTruthy();
   await wait(10_000);
   expect(screen.getAllByText(/Paper Boats/).length).toBeGreaterThan(0);
   // It is not done, and still says so.
-  expect(screen.getByText("12 of 80 artists checked")).toBeTruthy();
+  expect(screen.getByText("12 of 80 artists")).toBeTruthy();
 });
 
 test("releases and artists: little music is not a problem of the server", async () => {

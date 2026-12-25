@@ -74,16 +74,16 @@ export function formatRelative(date: Date | string, now = Date.now()) {
   return relative.format(Math.round(diff / length), unit);
 }
 
-/** A guess, so it is rounded: "about 20 minutes left". */
+/** A guess, so it is rounded: "about 20 min left". */
 export function formatTimeLeft(seconds: number) {
   const minutes = seconds / 60;
   if (minutes < 1) {
     return "less than a minute left";
   }
   if (minutes >= 90) {
-    return `about ${Math.round(minutes / 60)} hours left`;
+    return `about ${Math.round(minutes / 60)} h left`;
   }
   const rounded =
     minutes < 10 ? Math.round(minutes) : Math.round(minutes / 5) * 5;
-  return `about ${formatPlural(rounded, "minute")} left`;
+  return `about ${rounded} min left`;
 }

@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 test.each<[string, Partial<GenresProgress>]>([
-  ["about 20 minutes left", {}],
+  ["about 20 min left", {}],
   ["less than a minute left", { secondsLeft: 20 }],
   [
     "goes on in 12 minutes",
@@ -80,9 +80,9 @@ test("a page without genres follows the server, and loads again with news", asyn
   const next = () => act(() => vi.advanceTimersByTimeAsync(5000));
 
   await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(screen.getByText("0 of 640 artists looked up")).toBeTruthy();
+  expect(screen.getByText("0 of 640 artists")).toBeTruthy();
   await next();
-  expect(screen.getByText("25 of 640 artists looked up")).toBeTruthy();
+  expect(screen.getByText("25 of 640 artists")).toBeTruthy();
   expect(reload).not.toHaveBeenCalled();
   await next();
   expect(reload).toHaveBeenCalledTimes(1);

@@ -32,7 +32,7 @@ export function GenresState({
     return (
       <EmptyState
         title="Looking up the genres of your artists"
-        action={<JobProgress progress={progress} unit="artists looked up" />}>
+        action={<JobProgress progress={progress} unit="artists" />}>
         The app asks open music databases about each artist, the ones you play
         most first. The first genres appear here after a few minutes, you do not
         have to reload the page.

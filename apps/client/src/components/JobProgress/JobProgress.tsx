@@ -1,9 +1,14 @@
 import { Progress as JobState } from "../../services/apis/progress";
-import { formatCount, formatRelative, formatTimeLeft, Progress } from "../../ui";
+import {
+  formatCount,
+  formatRelative,
+  formatTimeLeft,
+  Progress,
+} from "../../ui";
 
 import s from "./index.module.css";
 
-/** For example "about 20 minutes left" or "goes on in 12 minutes". */
+/** For example "about 20 min left" or "goes on in 12 minutes". */
 function describeTime({ done, running, secondsLeft, nextRunAt }: JobState) {
   if (running) {
     return secondsLeft === undefined ? undefined : formatTimeLeft(secondsLeft);

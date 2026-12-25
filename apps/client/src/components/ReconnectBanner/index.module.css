@@ -26,6 +26,7 @@
   text-wrap: pretty;
 }
 
+/* Above the title of the page, with the same edges. */
 .everywhere {
-  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--gutter);
 }
