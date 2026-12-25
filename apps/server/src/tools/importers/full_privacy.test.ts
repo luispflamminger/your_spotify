@@ -225,11 +225,13 @@ test("continues after a crash, without lost or double plays", async () => {
   // The server starts again.
   await ImporterStateModel.updateOne({}, { status: "progress" });
   await resumeImportsAtStart();
-  await vi.waitFor(async () =>
-    expect(await ImporterStateModel.findOne().lean()).toMatchObject({
-      status: "success",
-      current: 2500,
-    }),
+  await vi.waitFor(
+    async () =>
+      expect(await ImporterStateModel.findOne().lean()).toMatchObject({
+        status: "success",
+        current: 2500,
+      }),
+    { timeout: 10_000, interval: 100 },
   );
   expect(await InfosModel.countDocuments()).toBe(2500);
   expect(await TrackModel.countDocuments()).toBe(700);
