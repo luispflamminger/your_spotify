@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Entities, PlacesReport, Trip } from "../../services/apis/insights";
+import { countryInText, countryName } from "../../services/countries";
 import {
   Artwork,
   Button,
@@ -24,10 +25,22 @@ const COUNTRIES_SHOWN = 8;
 const TRIPS_SHOWN = 8;
 const COVERS = 4;
 
-const regionNames = new Intl.DisplayNames("en", { type: "region" });
-export const countryName = (code: string) => regionNames.of(code) ?? code;
+/** The others of a long trip are only counted. */
+const TRIP_COUNTRIES = 4;
 
 const listOf = new Intl.ListFormat("en");
+
+function formatTrip({ countries }: Trip) {
+  const names = countries.map(countryInText);
+  return listOf.format(
+    names.length > TRIP_COUNTRIES
+      ? [
+          ...names.slice(0, TRIP_COUNTRIES - 1),
+          `${names.length - TRIP_COUNTRIES + 1} more countries`,
+        ]
+      : names,
+  );
+}
 
 const artistNames = (ids: string[], artists: Entities["artists"]) =>
   ids.flatMap((id) => artists[id]?.name ?? []);
@@ -41,7 +54,9 @@ export default function Places() {
         ) : (
           <EmptyState title="No map yet">
             Only the extended streaming history says in which country you
-            listened. {formatShare(report.coverage)} of your plays have one.
+            listened.{" "}
+            {report.coverage > 0 &&
+              `${formatShare(report.coverage)} of your plays have one. `}
             Import the history from Spotify to see your map and your trips.
           </EmptyState>
         )
@@ -73,16 +88,22 @@ function PlacesStory({
     <>
       <div>
         <Finding>
-          {longest ? (
+          {!home ? (
+            <>
+              You have played music in <em>{countries.length} countries</em>,
+              and moved on too often for one of them to be your home.
+            </>
+          ) : longest ? (
             <>
               You have played music in {countries.length} countries. The longest
-              trip, {formatPlural(longest.days, "day")} in{" "}
-              {listOf.format(longest.countries.map(countryName))}, sounds like{" "}
+              trip, {formatPlural(longest.days, "day")} in {formatTrip(longest)}
+              , sounds like{" "}
               <em>{artistNames(longest.artistIds, artists)[0]}</em>.
             </>
           ) : (
             <>
-              All your music plays at home, in <em>{countryName(home!)}</em>.
+              {abroad.length > 0 ? "Almost all" : "All"} your music plays at
+              home, in <em>{countryInText(home)}</em>.
             </>
           )}
         </Finding>
@@ -101,61 +122,67 @@ function PlacesStory({
         )}
       </div>
 
-      <div className={s.countries}>
-        <Section title="Away from home">
-          <ol className={s.list}>
-            {(all ? abroad : abroad.slice(0, COUNTRIES_SHOWN)).map((entry) => (
-              <li key={entry.code}>
-                <button
-                  type="button"
-                  aria-pressed={entry.code === selected}
-                  onClick={() => setSelected(entry.code)}>
-                  <span
-                    className={s.bar}
-                    style={{ transform: `scaleX(${entry.days / max})` }}
-                    aria-hidden
-                  />
-                  <strong>{countryName(entry.code)}</strong>
-                  <span>{formatListening(entry.ms)}</span>
-                  <span>{formatPlural(entry.days, "day")}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          {abroad.length > COUNTRIES_SHOWN && (
-            <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show all ${abroad.length}`}
-            </Button>
-          )}
-        </Section>
-        <Section
-          title={`The sound of ${countryName(selected)}`}
-          description={`Played there much more than elsewhere. ${formatPlural(country.days, "day")} with music between ${formatDays(country.firstDay, country.lastDay)}.`}
-          actions={<MakePlaylist songIds={country.songIds} />}>
-          <div className={s.sound}>
-            <EntityList>
-              {country.artistIds.map((id) => {
-                const artist = artists[id];
-                return (
-                  artist && (
-                    <EntityRow
-                      key={id}
-                      name={artist.name}
-                      images={artist.images}
-                      round
-                      to={`/artist/${id}`}
-                    />
-                  )
-                );
-              })}
-            </EntityList>
-            <SongRows
-              songs={songs}
-              items={country.songIds.slice(0, 5).map((songId) => ({ songId }))}
-            />
-          </div>
-        </Section>
-      </div>
+      {countries.length > 1 && (
+        <div className={s.countries}>
+          <Section title={home ? "Away from home" : "Countries"}>
+            <ol className={s.list}>
+              {(all ? abroad : abroad.slice(0, COUNTRIES_SHOWN)).map(
+                (entry) => (
+                  <li key={entry.code}>
+                    <button
+                      type="button"
+                      aria-pressed={entry.code === selected}
+                      onClick={() => setSelected(entry.code)}>
+                      <span
+                        className={s.bar}
+                        style={{ transform: `scaleX(${entry.days / max})` }}
+                        aria-hidden
+                      />
+                      <strong>{countryName(entry.code)}</strong>
+                      <span>{formatListening(entry.ms)}</span>
+                      <span>{formatPlural(entry.days, "day")}</span>
+                    </button>
+                  </li>
+                ),
+              )}
+            </ol>
+            {abroad.length > COUNTRIES_SHOWN && (
+              <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>
+                {all ? "Show fewer" : `Show all ${abroad.length}`}
+              </Button>
+            )}
+          </Section>
+          <Section
+            title={`The sound of ${countryInText(selected)}`}
+            description={`Played there much more than elsewhere. ${formatPlural(country.days, "day")} with music between ${formatDays(country.firstDay, country.lastDay)}.`}
+            actions={<MakePlaylist songIds={country.songIds} />}>
+            <div className={s.sound}>
+              <EntityList>
+                {country.artistIds.map((id) => {
+                  const artist = artists[id];
+                  return (
+                    artist && (
+                      <EntityRow
+                        key={id}
+                        name={artist.name}
+                        images={artist.images}
+                        round
+                        to={`/artist/${id}`}
+                      />
+                    )
+                  );
+                })}
+              </EntityList>
+              <SongRows
+                songs={songs}
+                items={country.songIds
+                  .slice(0, 5)
+                  .map((songId) => ({ songId }))}
+              />
+            </div>
+          </Section>
+        </div>
+      )}
 
       {trips.length > 0 && (
         <Section
@@ -175,9 +202,7 @@ function PlacesStory({
                     </span>
                     <div className={s.trip}>
                       <div>
-                        <h3>
-                          {listOf.format(trip.countries.map(countryName))}
-                        </h3>
+                        <h3>{formatTrip(trip)}</h3>
                         <p>
                           {formatDays(trip.from, trip.to)} ·{" "}
                           {formatPlural(trip.days, "day")} ·{" "}

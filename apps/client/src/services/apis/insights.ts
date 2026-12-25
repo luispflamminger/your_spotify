@@ -1,5 +1,5 @@
 import { SpotifyImage } from "../types";
-import { get } from "./api";
+import { get, getForText } from "./api";
 
 export interface InsightArtist {
   id: string;
@@ -56,8 +56,6 @@ export interface LifeReport {
 
 export interface RhythmYear {
   year: number;
-  plays: number;
-  minutes: number;
   week: number[];
   middle: number;
   nightShare: number;
@@ -74,6 +72,8 @@ export interface RhythmReport {
   firstDay: string;
   days: number[];
   years: RhythmYear[];
+  /** The hour when the listening day of the user starts. */
+  dayStart: number;
   streaks: { current?: Streak; longest: Streak };
   seasons: (number | null)[];
 }
@@ -170,6 +170,8 @@ export interface PersonalRecord {
   until?: string;
   songId?: string;
   artistId?: string;
+  /** Plays of that artist in the time of the record, or since then. */
+  artistPlays?: number;
   ms?: number;
   plays?: number;
   artists?: number;
@@ -213,9 +215,9 @@ export interface GenreMap {
 
 export const insightsApi = {
   report: <Name extends keyof Reports>(name: Name) =>
-    get<InsightAnswer<Reports[Name]>>(`/insights/${name}`),
+    getForText<InsightAnswer<Reports[Name]>>(`/insights/${name}`),
   day: (date: string) =>
-    get<
+    getForText<
       Entities & {
         date: string;
         ms: number;
@@ -223,7 +225,7 @@ export const insightsApi = {
       }
     >(`/insights/day/${date}`),
   onThisDay: () =>
-    get<
+    getForText<
       Entities & {
         years: {
           year: number;
@@ -236,7 +238,7 @@ export const insightsApi = {
     >("/insights/on-this-day"),
   genreMap: (start?: Date) => get<GenreMap>("/genres/map", { start }),
   genre: (genre: string, start?: Date) =>
-    get<
+    getForText<
       Entities & {
         topArtists: { artistId: string; ms: number }[];
         songIds: string[];

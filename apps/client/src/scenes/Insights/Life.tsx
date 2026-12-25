@@ -8,8 +8,8 @@ import {
   Button,
   EntityList,
   EntityRow,
-  formatCount,
   formatListening,
+  formatPlural,
   formatShare,
   Section,
   Segmented,
@@ -32,6 +32,8 @@ const MAX_ARTISTS_ZOOMED = 14;
 const ZOOMED_MONTHS = 48;
 const LEGEND_LENGTH = 14;
 const SONGS_SHOWN = 8;
+/** If no artist has more of the music, it belongs to nobody. */
+const MIN_ERA_SHARE = 0.03;
 
 export default function Life() {
   return (
@@ -43,11 +45,16 @@ export default function Life() {
   );
 }
 
+const hasLead = (era: Era) =>
+  era.artists.some(({ share }) => share >= MIN_ERA_SHARE);
+
 const eraName = (era: Era, artists: Entities["artists"]) =>
-  era.artists
-    .flatMap(({ id }) => artists[id]?.name ?? [])
-    .slice(0, 2)
-    .join(" and ");
+  hasLead(era)
+    ? era.artists
+        .flatMap(({ id }) => artists[id]?.name ?? [])
+        .slice(0, 2)
+        .join(" and ")
+    : "Many different artists";
 
 function LifeStory({
   report,
@@ -78,6 +85,8 @@ function LifeStory({
   );
 
   const { eras } = report;
+  // Near the start of the data, nobody knows when an artist was new.
+  const firstPlays = report.firstPlays.filter(({ fromStart }) => !fromStart);
   const longest = eras.reduce((best, era) =>
     era.to - era.from > best.to - best.from ? era : best,
   );
@@ -105,13 +114,27 @@ function LifeStory({
           {eras.length > 1 ? (
             <>
               Your music has had {eras.length} eras since {monthAt(0)}. The
-              longest one, {datesOf(longest)}, belonged to{" "}
+              longest one, {datesOf(longest)},{" "}
+              {hasLead(longest) ? (
+                <>
+                  had much more of <em>{eraName(longest, artists)}</em> than the
+                  other times.
+                </>
+              ) : (
+                <>
+                  belonged to <em>no single artist</em>.
+                </>
+              )}
+            </>
+          ) : hasLead(longest) ? (
+            <>
+              One era so far. Most of the music since {monthAt(0)} came from{" "}
               <em>{eraName(longest, artists)}</em>.
             </>
           ) : (
             <>
-              One era so far: since {monthAt(0)},{" "}
-              <em>{eraName(eras[0]!, artists)}</em> sets the tone.
+              One era so far: since {monthAt(0)}, <em>no artist</em> has come
+              back often enough to set the tone.
             </>
           )}
         </Finding>
@@ -238,36 +261,34 @@ function LifeStory({
         count={eras.length}
       />
 
-      <Section
-        title="Where today’s favourites began"
-        description="The first time you played the artists you play most now.">
-        <ol className={s.firsts}>
-          {report.firstPlays.map((first) => {
-            const artist = artists[first.artistId];
-            return (
-              artist && (
-                <li key={first.artistId}>
-                  <Artwork
-                    images={artist.images}
-                    name={artist.name}
-                    round
-                    size={48}
-                  />
-                  <span className={s.firsttexts}>
-                    <time>{formatShortDay(first.day)}</time>
-                    <Link to={`/artist/${artist.id}`}>{artist.name}</Link>
-                    <span>
-                      {first.fromStart
-                        ? "Here from the start"
-                        : `with ${songs[first.songId]?.name ?? "a song"}`}
+      {firstPlays.length > 0 && (
+        <Section
+          title="Where today’s favourites began"
+          description="The first time you played the artists you play most now.">
+          <ol className={s.firsts}>
+            {firstPlays.map((first) => {
+              const artist = artists[first.artistId];
+              return (
+                artist && (
+                  <li key={first.artistId}>
+                    <Artwork
+                      images={artist.images}
+                      name={artist.name}
+                      round
+                      size={48}
+                    />
+                    <span className={s.firsttexts}>
+                      <time>{formatShortDay(first.day)}</time>
+                      <Link to={`/artist/${artist.id}`}>{artist.name}</Link>
+                      <span>with {songs[first.songId]?.name ?? "a song"}</span>
                     </span>
-                  </span>
-                </li>
-              )
-            );
-          })}
-        </ol>
-      </Section>
+                  </li>
+                )
+              );
+            })}
+          </ol>
+        </Section>
+      )}
     </>
   );
 }
@@ -410,30 +431,40 @@ function EraDetail({
       <header>
         <div>
           <span className={s.eradates}>
-            Era {position + 1} of {count} · {dates}
+            {count > 1 && `Era ${position + 1} of ${count} · `}
+            {dates}
           </span>
           <h2>{eraName(era, artists)}</h2>
           <p>
-            {formatListening(era.ms)} of music in {formatCount(era.plays)} plays
-            {era.family && (
+            {formatListening(era.ms)} of music in{" "}
+            {formatPlural(era.plays, "play")}
+            {count > 1 && era.family && (
               <>. More {FAMILY_LABELS[era.family]} than at other times</>
             )}
             .
           </p>
         </div>
         <div className={s.eraactions}>
-          <Button disabled={position === 0} onClick={() => onStep(-1)}>
-            Earlier
-          </Button>
-          <Button disabled={position === count - 1} onClick={() => onStep(1)}>
-            Later
-          </Button>
+          {count > 1 && (
+            <>
+              <Button disabled={position === 0} onClick={() => onStep(-1)}>
+                Earlier
+              </Button>
+              <Button
+                disabled={position === count - 1}
+                onClick={() => onStep(1)}>
+                Later
+              </Button>
+            </>
+          )}
           <MakePlaylist songIds={era.songIds} primary />
         </div>
       </header>
       <div className={s.eralists}>
         <div>
-          <h3>Played much more than at other times</h3>
+          <h3>
+            {count > 1 ? "Played much more than at other times" : "Played most"}
+          </h3>
           <EntityList ordered>
             {known.map(({ id, ms, share }) => (
               <EntityRow
@@ -450,7 +481,7 @@ function EraDetail({
           </EntityList>
         </div>
         <div>
-          <h3>Songs of this era</h3>
+          <h3>{count > 1 ? "Songs of this era" : "Songs"}</h3>
           <SongRows
             ordered
             songs={songs}

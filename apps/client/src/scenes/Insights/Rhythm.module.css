@@ -50,6 +50,12 @@
   gap: var(--space-7);
 }
 
+/* Without enough music for any of its charts. */
+.stack:empty,
+.pair:has(> .stack:only-child:empty) {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .pair {
     grid-template-columns: minmax(0, 1fr);

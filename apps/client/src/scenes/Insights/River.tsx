@@ -1,7 +1,7 @@
 import { area, curveMonotoneX } from "d3-shape";
 import { ReactNode, useRef } from "react";
 
-import { formatCount } from "../../ui";
+import { formatCount, formatListening } from "../../ui";
 import {
   ChartTip,
   DataList,
@@ -15,6 +15,7 @@ import { TimeWindow, useTimeZoom } from "./useTimeZoom";
 
 import s from "./River.module.css";
 
+const HOUR_MS = 3_600_000;
 const TIP_ROWS = 8;
 const LETTER_WIDTH = 7.2;
 const MIN_LABEL_HEIGHT = 15;
@@ -161,7 +162,7 @@ export function River({
                 <TipRow
                   key={row.id}
                   color={row.color}
-                  value={`${row.hours.toFixed(1)} h`}>
+                  value={formatListening(row.hours * HOUR_MS)}>
                   {row.name}
                 </TipRow>
               ))}
@@ -191,7 +192,9 @@ export function River({
         rows={bins.map(
           (_, bin) =>
             `${periodOf(bin)}: ${rowsOf(bin)
-              .map((row) => `${row.name} ${row.hours.toFixed(1)} hours`)
+              .map(
+                (row) => `${row.name} ${formatListening(row.hours * HOUR_MS)}`,
+              )
               .join(", ")}`,
         )}
       />

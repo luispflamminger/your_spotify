@@ -10,6 +10,7 @@ import {
   Artwork,
   Bars,
   formatCount,
+  formatDecimal,
   formatListening,
   formatPlural,
   formatShare,
@@ -27,6 +28,10 @@ import s from "./Discovery.module.css";
 const LIST_LENGTH = 6;
 /** Below this, too few release years are known for a statement. */
 const MIN_RELEASE_COVERAGE = 0.3;
+/** With fewer new artists, a chart or a percentage says nothing. */
+const MIN_FOUND = 10;
+/** One bar is no chart. */
+const MIN_RELEASE_YEARS = 10;
 
 export default function Discovery() {
   return (
@@ -49,70 +54,76 @@ function DiscoveryStory({
   const found = settled.reduce((sum, quarter) => sum + quarter.found, 0);
   const stayed = settled.reduce((sum, quarter) => sum + quarter.stayed, 0);
   const focus = concentration.byYear;
-  const narrowest = focus.reduce(
-    (best, year) =>
-      best && best.artistsForHalf <= year.artistsForHalf ? best : year,
-    focus[0],
-  );
+  const narrowest = findNarrowest(focus);
 
   return (
     <>
       <div>
         <Finding>
-          You have played {formatPlural(concentration.artists, "artist")}, and{" "}
-          <em>
-            half of the time goes to {formatCount(concentration.artistsForHalf)}
-          </em>{" "}
-          of them.
-          {found > 0 &&
+          You have played {formatPlural(concentration.artists, "artist")}
+          {concentration.artists > 1 && (
+            <>
+              , and{" "}
+              <em>
+                {concentration.artistsForHalf === 1
+                  ? "one of them fills"
+                  : `${formatCount(concentration.artistsForHalf)} of them fill`}{" "}
+                half of the time
+              </em>
+            </>
+          )}
+          .
+          {found >= MIN_FOUND &&
             ` Of the new ones, ${formatShare(stayed / found)} are still around after three months.`}
         </Finding>
-        {quarters.length > 1 && (
-          <Section
-            title="New artists"
-            description="Artists you heard for the first time, and whether you still played them 90 days later.">
-            <StackedColumns
-              label="New artists per quarter"
-              height={220}
-              format={formatCount}
-              series={[
-                { key: "stayed", label: "Stayed", color: "var(--accent)" },
-                {
-                  key: "gone",
-                  label: "Did not stay",
-                  color: "var(--line-strong)",
-                },
-                {
-                  key: "open",
-                  label: "Too early to say",
-                  color: "var(--heat-1)",
-                },
-              ].filter(
-                ({ key }) => key !== "open" || quarters.some((q) => q.open),
-              )}
-              data={quarters.map((quarter) => ({
-                key: quarter.from,
-                title: `${formatMonth(quarter.from)} – ${formatMonth(quarter.to)}`,
-                tick: quarter.from.endsWith("-01")
-                  ? `’${quarter.from.slice(2, 4)}`
-                  : undefined,
-                values: quarter.open
-                  ? { open: quarter.found }
-                  : {
-                      stayed: quarter.stayed,
-                      gone: quarter.found - quarter.stayed,
-                    },
-              }))}
-            />
-          </Section>
-        )}
+        {quarters.length > 1 &&
+          quarters.reduce((sum, quarter) => sum + quarter.found, 0) >=
+            MIN_FOUND && (
+            <Section
+              title="New artists"
+              description="Artists you heard for the first time, and whether you still played them 90 days later.">
+              <StackedColumns
+                label="New artists per quarter"
+                height={220}
+                format={formatCount}
+                series={[
+                  { key: "stayed", label: "Stayed", color: "var(--accent)" },
+                  {
+                    key: "gone",
+                    label: "Did not stay",
+                    color: "var(--line-strong)",
+                  },
+                  {
+                    key: "open",
+                    label: "Too early to say",
+                    color: "var(--heat-1)",
+                  },
+                ].filter(
+                  ({ key }) => key !== "open" || quarters.some((q) => q.open),
+                )}
+                data={quarters.map((quarter) => ({
+                  key: quarter.from,
+                  title: `${formatMonth(quarter.from)} – ${formatMonth(quarter.to)}`,
+                  tick: quarter.from.endsWith("-01")
+                    ? `’${quarter.from.slice(2, 4)}`
+                    : undefined,
+                  values: quarter.open
+                    ? { open: quarter.found }
+                    : {
+                        stayed: quarter.stayed,
+                        gone: quarter.found - quarter.stayed,
+                      },
+                }))}
+              />
+            </Section>
+          )}
       </div>
 
       <div className={s.pair}>
-        {narrowest && (
+        {focus.length > 1 && (
           <Section
             title="Few or many"
-            description={`How many artists make half of your listening time. ${narrowest.year} was your most loyal year, with only ${formatCount(narrowest.artistsForHalf)}.`}>
+            description={`How many artists make half of your listening time.${narrowest ? ` ${narrowest.year} was your most loyal year, with ${formatCount(narrowest.artistsForHalf)}.` : ""}`}>
             <Bars
               label="Artists that make half of the listening time per year"
               height={170}
@@ -120,7 +131,7 @@ function DiscoveryStory({
                 key: String(year),
                 label: `’${String(year).slice(2)}`,
                 value: artistsForHalf,
-                highlighted: year === narrowest.year,
+                highlighted: year === narrowest?.year,
                 title: `${year}: ${formatCount(artistsForHalf)} of ${formatPlural(all, "artist")}`,
               }))}
             />
@@ -247,6 +258,18 @@ function DiscoveryStory({
   );
 }
 
+/** The year with the fewest artists, if it stands out. */
+export function findNarrowest(
+  years: DiscoveryReport["concentration"]["byYear"],
+) {
+  const [first, second] = years.toSorted(
+    (a, b) => a.artistsForHalf - b.artistsForHalf,
+  );
+  return first && second && first.artistsForHalf < second.artistsForHalf
+    ? first
+    : undefined;
+}
+
 /** Months are too thin for a phone, and jump from one to the next. */
 function toQuarters(months: DiscoveryReport["newArtists"]) {
   const quarters: {
@@ -280,7 +303,10 @@ function MusicAge({ release }: { release: DiscoveryReport["release"] }) {
   const first = release.byReleaseYear[0]!.year;
   const end = release.byReleaseYear.at(-1)!.year;
   // Single songs from long ago would press the others to the edge.
-  const start = Math.max(first, Math.min(1970, end - 30));
+  const start = Math.min(
+    end - MIN_RELEASE_YEARS + 1,
+    Math.max(first, Math.min(1970, end - 30)),
+  );
   const byYear = new Map(
     release.byReleaseYear.map(({ year, ms }) => [year, ms]),
   );
@@ -359,7 +385,7 @@ function Comebacks({
             <div>
               <Link to={`/artist/${artist.id}`}>{artist.name}</Link>
               <span>
-                {(comeback.gapDays / 365).toFixed(1)} years of silence
+                {formatDecimal(comeback.gapDays / 365)} years of silence
               </span>
             </div>
             <div className={s.gap} aria-hidden>
