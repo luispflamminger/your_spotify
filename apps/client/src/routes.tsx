@@ -13,6 +13,12 @@ import History from "./scenes/History";
 import Home from "./scenes/Home";
 import Library from "./scenes/Library";
 import LongestSessions from "./scenes/LongestSessions";
+import {
+  RadarArtists,
+  RadarConcerts,
+  RadarReleases,
+  RadarSettings,
+} from "./scenes/Radar";
 import Settings from "./scenes/Settings";
 import Albums from "./scenes/Tops/Albums";
 import Artists from "./scenes/Tops/Artists";
@@ -35,6 +41,10 @@ export const privateRoutes: { path: string; element: ReactNode }[] = [
     path: "/collaborative/top/artists/:mode",
     element: <CollaborativeArtists />,
   },
+  { path: "/radar", element: <RadarConcerts /> },
+  { path: "/radar/releases", element: <RadarReleases /> },
+  { path: "/radar/artists", element: <RadarArtists /> },
+  { path: "/radar/settings", element: <RadarSettings /> },
   { path: "/artist/:id", element: <ArtistStats /> },
   { path: "/album/:id", element: <AlbumStats /> },
   { path: "/song/:id", element: <TrackStats /> },

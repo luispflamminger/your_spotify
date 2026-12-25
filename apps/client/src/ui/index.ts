@@ -8,6 +8,7 @@ export { Chip, Range, Segmented, Switch, TabLinks } from "./controls";
 export { CountUp } from "./CountUp";
 export { Dialog } from "./Dialog";
 export { EntityList, EntityRow } from "./EntityRow";
+export { Progress, Select, TextField } from "./fields";
 export * from "./format";
 export { Meter } from "./Meter";
 export { Page, Section } from "./Page";

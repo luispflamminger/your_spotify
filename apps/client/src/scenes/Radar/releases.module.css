@@ -1,0 +1,112 @@
+.lists {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(168px, 44%), 1fr));
+  gap: var(--space-5) var(--space-4);
+}
+
+.cover {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cover > :first-child {
+  margin-bottom: var(--space-2);
+  transition: transform var(--medium) var(--ease-out);
+}
+
+.cover:hover > :first-child {
+  transform: translateY(-4px) rotate(-1deg);
+}
+
+.cover strong,
+.cover strong ~ span,
+.cover small {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cover strong {
+  font-weight: 600;
+}
+
+.cover strong ~ span {
+  color: var(--ink-2);
+}
+
+.cover small {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.details a {
+  color: inherit;
+}
+
+.details p {
+  margin: 0 0 var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.details .artists {
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.playlists {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 480px) {
+  .details {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+}

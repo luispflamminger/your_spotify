@@ -8,6 +8,7 @@ import {
   NotificationsNoneOutlined,
   PeopleOutlined,
   PersonOutlined,
+  RadarOutlined,
   SettingsOutlined,
   TimerOutlined,
 } from "@mui/icons-material";
@@ -32,7 +33,18 @@ export interface NavigationGroup {
 
 /** The sidebar, the phone menu and the command palette use this list. */
 export const navigation: NavigationGroup[] = [
-  { links: [{ to: "/", label: "Home", icon: <HomeOutlined />, tab: true }] },
+  {
+    links: [
+      { to: "/", label: "Home", icon: <HomeOutlined />, tab: true },
+      {
+        to: "/radar",
+        label: "Radar",
+        icon: <RadarOutlined />,
+        tab: true,
+        ownerOnly: true,
+      },
+    ],
+  },
   {
     label: "Charts",
     links: [
