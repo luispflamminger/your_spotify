@@ -3,7 +3,9 @@ import {
   BarChartOutlined,
   History as HistoryIcon,
   HomeOutlined,
+  LibraryMusicOutlined,
   MusicNoteOutlined,
+  NotificationsNoneOutlined,
   PeopleOutlined,
   PersonOutlined,
   SettingsOutlined,
@@ -50,7 +52,25 @@ export const navigation: NavigationGroup[] = [
     ],
   },
   {
+    label: "Library",
     links: [
+      {
+        to: "/library",
+        label: "Library",
+        icon: <LibraryMusicOutlined />,
+        tab: true,
+        ownerOnly: true,
+      },
+    ],
+  },
+  {
+    links: [
+      {
+        to: "/activity",
+        label: "Activity",
+        icon: <NotificationsNoneOutlined />,
+        ownerOnly: true,
+      },
       {
         to: "/settings/account",
         label: "Settings",
