@@ -25,8 +25,8 @@ const validators = {
   SPOTIFY_READ_ONLY: z.preprocess(toBoolean, z.boolean().optional()),
   // Turns off all scheduled background work, for example for tests.
   DISABLE_JOBS: z.preprocess(toBoolean, z.boolean().optional()),
-  // Optional source of concerts.
-  TICKETMASTER_API_KEY: z.string().optional(),
+  // Source of concerts. Without it, there are none.
+  JAMBASE_API_KEY: z.string().optional(),
   PROMETHEUS_USERNAME: z.string().optional(),
   PROMETHEUS_PASSWORD: z.string().optional(),
 } as const;

@@ -38,13 +38,17 @@ export function RadarSettings() {
     <RadarPage>
       <div className={s.settings}>
         <Section
-          title={`Near ${settings.place.city}`}
-          description="Radar looks for concerts around this city."
+          title={settings.place ? `Near ${settings.place.city}` : "Your city"}
+          description={
+            settings.place
+              ? "Radar looks for concerts around this city."
+              : "Choose a city, and Radar looks for concerts around it."
+          }
           actions={
             <Button
               icon={<PlaceOutlined />}
               onClick={() => setChoosesPlace(true)}>
-              Change city
+              {settings.place ? "Change city" : "Choose city"}
             </Button>
           }>
           <div className={s.stack}>
@@ -121,6 +125,7 @@ export function RadarSettings() {
       </div>
       {choosesPlace && (
         <PlaceDialog
+          city={settings.place?.city}
           onClose={() => setChoosesPlace(false)}
           onChoose={(place) => {
             change({ place });

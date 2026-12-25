@@ -19,9 +19,6 @@ beforeEach(async () => {
     }
     return [];
   });
-  vi.spyOn(identityApi, "getMusicBrainzArtistsByUrl").mockResolvedValue(
-    new Map(),
-  );
   ({ userId } = await createTestUser());
 });
 afterEach(resetJobs);

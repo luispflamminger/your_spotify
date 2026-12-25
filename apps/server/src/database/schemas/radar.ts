@@ -2,147 +2,66 @@ import { Schema, Types } from "mongoose";
 
 import { SpotifyImage } from "./types";
 
-/** The places that concerts come from, see features/radar/sources. */
-export const CONCERT_PROVIDERS = [
-  "privatclub",
-  "landstreicher",
-  "trinity",
-  "ticketmaster",
-  "musicbrainz",
-] as const;
-export type ConcertProvider = (typeof CONCERT_PROVIDERS)[number];
-
 export type EventStatus = "scheduled" | "postponed" | "cancelled";
-export type TicketStatus = "available" | "limited" | "sold-out";
 export type ArtistRole = "main" | "support";
 
-/** An act that a source names, with IDs if the source has them. */
-export interface ListedArtist {
-  name: string;
-  role: ArtistRole;
-  mbid?: string;
-}
-
 /** One artist of the line-up of an event. */
-export interface EventArtist extends ListedArtist {
+export interface EventArtist {
+  /** ID of the artist at JamBase. */
+  jamBaseId: string;
+  name: string;
   /** The name without accents, case and punctuation. */
   key: string;
-  /**
-   * The name is one part of a title like "A & B", which can also be the name
-   * of a duo that has nothing to do with an artist called "A".
-   */
-  partOfTitle?: boolean;
+  role: ArtistRole;
 }
 
-export interface EventPrice {
-  amount: number;
-  /** ISO 4217 code. */
-  currency: string;
-}
-
-/** An event as one source describes it. */
-export interface EventListing {
-  provider: ConcertProvider;
-  /** Identifies the event at the source. */
+/** What JamBase says about a concert or a festival. */
+export interface EventDetails {
+  /** ID of the event at JamBase. */
   key: string;
   url: string;
   title: string;
   /** Local date at the venue, for example "2027-03-20". */
   day: string;
-  /** Last day of an event that is longer than one day. */
-  endDay?: string;
-  /** Local time at the venue, for example "20:00". */
-  time?: string;
-  timeZone?: string;
-  festival?: boolean;
-  venue?: string;
-  city?: string;
-  latitude?: number;
-  longitude?: number;
-  /** Only when the source names the artists apart from the title. */
-  artists?: ListedArtist[];
-  status: EventStatus;
-  tickets?: TicketStatus;
-  price?: EventPrice;
-  /** When the date or the status at the source changed last. */
-  changedAt: Date;
-  /** The source works, but does not show the event any more. */
-  goneAt?: Date;
-}
-
-export interface EventChange {
-  at: Date;
-  field: "date" | "time" | "venue" | "status" | "tickets";
-  from?: string;
-  to?: string;
-}
-
-/** A concert or festival, merged from the listings of all sources. */
-export interface RadarEvent {
-  _id: Types.ObjectId;
-  title: string;
-  day: string;
-  /** `endDay`, or `day` for an event of one day. */
+  /** The same as `day` for an event of one day. */
   lastDay: string;
+  /** Local time at the venue, for example "20:00". */
   time?: string;
   timeZone?: string;
   festival: boolean;
   venue?: string;
   city?: string;
-  latitude?: number;
-  longitude?: number;
+  latitude: number;
+  longitude: number;
   artists: EventArtist[];
   status: EventStatus;
-  tickets?: TicketStatus;
-  price?: EventPrice;
-  /** No source shows the event any more. */
+  /** Where to buy tickets, at the first seller and not at a reseller. */
+  tickets?: { seller: string; url: string };
+}
+
+export interface EventChange {
+  at: Date;
+  field: "date" | "time" | "venue" | "status";
+  from?: string;
+  to?: string;
+}
+
+/** A concert or a festival. */
+export interface RadarConcert extends EventDetails {
+  _id: Types.ObjectId;
+  /** JamBase removed the event. It is only kept for users who marked it. */
   goneAt?: Date;
-  listings: EventListing[];
   /** Newest last. */
   changes: EventChange[];
   firstSeenAt: Date;
+  /** The last time that a search returned the event. */
+  seenAt: Date;
   updatedAt: Date;
 }
 
-const priceSchema = new Schema<EventPrice>(
-  { amount: Number, currency: String },
-  { _id: false },
-);
-
-const listingSchema = new Schema<EventListing>(
-  {
-    provider: { type: String, enum: CONCERT_PROVIDERS, required: true },
-    key: { type: String, required: true },
-    url: { type: String, required: true },
-    title: { type: String, required: true },
-    day: { type: String, required: true },
-    endDay: String,
-    time: String,
-    timeZone: String,
-    festival: Boolean,
-    venue: String,
-    city: String,
-    latitude: Number,
-    longitude: Number,
-    artists: {
-      type: [
-        new Schema<ListedArtist>(
-          { name: String, role: String, mbid: String },
-          { _id: false },
-        ),
-      ],
-      default: undefined,
-    },
-    status: { type: String, required: true },
-    tickets: String,
-    price: priceSchema,
-    changedAt: { type: Date, required: true },
-    goneAt: Date,
-  },
-  { _id: false },
-);
-
-export const RadarEventSchema = new Schema<RadarEvent>({
+export const RadarConcertSchema = new Schema<RadarConcert>({
+  key: { type: String, required: true, unique: true },
+  url: { type: String, required: true },
   title: { type: String, required: true },
   day: { type: String, required: true },
   lastDay: { type: String, required: true, index: true },
@@ -151,25 +70,17 @@ export const RadarEventSchema = new Schema<RadarEvent>({
   festival: { type: Boolean, default: false },
   venue: String,
   city: String,
-  latitude: Number,
-  longitude: Number,
+  latitude: { type: Number, required: true },
+  longitude: { type: Number, required: true },
   artists: [
     new Schema<EventArtist>(
-      {
-        name: String,
-        key: String,
-        role: String,
-        mbid: String,
-        partOfTitle: Boolean,
-      },
+      { jamBaseId: String, name: String, key: String, role: String },
       { _id: false },
     ),
   ],
   status: { type: String, required: true },
-  tickets: String,
-  price: priceSchema,
+  tickets: new Schema({ seller: String, url: String }, { _id: false }),
   goneAt: Date,
-  listings: [listingSchema],
   changes: [
     new Schema<EventChange>(
       { at: Date, field: String, from: String, to: String },
@@ -177,51 +88,51 @@ export const RadarEventSchema = new Schema<RadarEvent>({
     ),
   ],
   firstSeenAt: { type: Date, required: true },
+  seenAt: { type: Date, required: true },
   updatedAt: { type: Date, required: true },
 });
 
-/** When a source was read, and whether that worked. */
-export interface RadarSourceState {
-  /** ID of the source, with the place for sources that need one. */
+/** A search for events around one place, and whether it worked. */
+export interface RadarSearch {
+  /** Kind, place and radius. Users with the same key share the search. */
   key: string;
   attemptedAt: Date;
   succeededAt?: Date;
+  /** The last time that all events were read, and not only the changes. */
+  completedAt?: Date;
   /** First failure since the last success. */
   failingSince?: Date;
   error?: string;
-  /** Events in the last successful answer. */
-  events?: number;
 }
 
-export const RadarSourceStateSchema = new Schema<RadarSourceState>({
+export const RadarSearchSchema = new Schema<RadarSearch>({
   key: { type: String, required: true, unique: true },
   attemptedAt: { type: Date, required: true },
   succeededAt: Date,
+  completedAt: Date,
   failingSince: Date,
   error: String,
-  events: Number,
 });
 
-/** Position of a venue from MusicBrainz. It does not change, so it is kept. */
-export interface RadarVenue {
-  mbid: string;
-  latitude?: number;
-  longitude?: number;
-  city?: string;
+/** Requests to JamBase on one day, because each one above the limit costs. */
+export interface JamBaseUsage {
+  /** For example "2027-03-20", in UTC. */
+  day: string;
+  requests: number;
 }
 
-export const RadarVenueSchema = new Schema<RadarVenue>({
-  mbid: { type: String, required: true, unique: true },
-  latitude: Number,
-  longitude: Number,
-  city: String,
+export const JamBaseUsageSchema = new Schema<JamBaseUsage>({
+  day: { type: String, required: true, unique: true },
+  requests: { type: Number, default: 0 },
 });
 
-/** The IDs of an artist in open databases, and the state of its releases. */
+/** The IDs of an artist in other databases, and the state of its releases. */
 export interface RadarIdentity {
   artistId: string;
   name: string;
-  mbid?: string;
+  /** Null: JamBase does not know the Spotify ID. */
+  jamBaseId?: string | null;
+  jamBaseCheckedAt?: Date;
   deezerId?: string;
   image?: string;
   /**
@@ -229,7 +140,7 @@ export interface RadarIdentity {
    * fans. Then the name alone does not say who plays a concert.
    */
   namesakes?: number;
-  /** When the IDs were looked up. */
+  /** When the ID at Deezer was looked up. */
   checkedAt?: Date;
   /** The last lookup failed. The next one does not start before this time. */
   retryAt?: Date;
@@ -239,7 +150,8 @@ export interface RadarIdentity {
 export const RadarIdentitySchema = new Schema<RadarIdentity>({
   artistId: { type: String, required: true, unique: true },
   name: { type: String, required: true },
-  mbid: String,
+  jamBaseId: String,
+  jamBaseCheckedAt: Date,
   deezerId: String,
   image: String,
   namesakes: Number,
@@ -374,7 +286,6 @@ RadarMarkSchema.index({ owner: 1, target: 1 }, { unique: true });
 export interface RadarSimilarArtist {
   name: string;
   key: string;
-  mbid?: string;
   /** The user's artists that it is similar to, best first. */
   similarTo: string[];
   score: number;
@@ -403,13 +314,7 @@ export const RadarProfileSchema = new Schema<RadarProfile>({
   updatedAt: Date,
   similar: [
     new Schema<RadarSimilarArtist>(
-      {
-        name: String,
-        key: String,
-        mbid: String,
-        similarTo: [String],
-        score: Number,
-      },
+      { name: String, key: String, similarTo: [String], score: Number },
       { _id: false },
     ),
   ],

@@ -2,11 +2,11 @@ import { UserModel } from "../../database/Models";
 import { registerJob, runJob } from "../../jobs/scheduler";
 import { logger } from "../../tools/logger";
 import { updateArtists } from "./artists";
-import { readConcertSources, removeOldEvents } from "./concertSync";
+import { removeOldEvents, syncConcerts } from "./concertSync";
 import { identifyArtists } from "./identities";
+import { isJamBaseEnabled } from "./jambase";
 import { notifyUser } from "./notifications";
 import { checkReleases, linkToSpotify, removeOldReleases } from "./releaseSync";
-import { concertSources } from "./sources";
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -38,20 +38,18 @@ export function registerRadarJobs() {
   });
   registerJob({
     name: "radar.concerts",
-    // The job runs each hour, but asks each source only once a day.
+    // The job runs each hour, but asks JamBase only once a day.
     description: "Looks for concerts and sends reminders",
     everyMs: HOUR_MS,
     run: async () => {
-      const results = await readConcertSources(concertSources);
+      const results = isJamBaseEnabled() ? await syncConcerts() : [];
       await removeOldEvents();
       await forEachUser(notifyUser);
       return results.length === 0
-        ? "no source was due"
+        ? "no search was due"
         : results
-            .map(({ source, ...result }) =>
-              "error" in result
-                ? `${source}: failed`
-                : `${source}: ${result.events} events`,
+            .map(({ key, events, error }) =>
+              error ? `${key}: failed` : `${key}: ${events} events`,
             )
             .join(", ");
     },

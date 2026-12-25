@@ -100,7 +100,7 @@ You can follow the instructions [here](https://github.com/Yooooomi/your_spotify/
 | IMPORT_DIRECTORY      | /tmp/imports/ | The directory for uploaded import files. They stay there until the import succeeds or is cleaned up in the settings. Use a persistent directory, so that an import continues after a restart |
 | MONGO_NO_ADMIN_RIGHTS | false | Do not ask for admin right on the Mongo database |
 | PORT                  | 8080 | The port of the server, **do not** modify if you're using docker |
-| TICKETMASTER_API_KEY  | _not defined_ | A free key of the [Ticketmaster Discovery API](https://developer.ticketmaster.com). With it, Radar also finds the concerts that Ticketmaster sells |
+| JAMBASE_API_KEY       | _not defined_ | A free key of the [JamBase concert API](https://data.jambase.com) (Developer plan). Radar needs it to find concerts, everywhere in the world. The server never does more requests than the free plan has |
 | FRAME_ANCESTORS       | _not defined_ | Sites allowed to frame the website, comma separated list of URLs (`i-want-a-security-vulnerability-and-want-to-allow-all-frame-ancestors` to allow every website) |
 
 ## Advanced CORS settings

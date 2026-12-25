@@ -6,7 +6,6 @@ const KINDS_OF_CHANGE: Record<ConcertChange["field"], string> = {
   time: "New time",
   venue: "New venue",
   status: "",
-  tickets: "",
 };
 
 /** The most important thing to know about an event, if there is one. */
@@ -18,13 +17,7 @@ export function getNotice(concert: Concert) {
     return { text: "Postponed", bad: true };
   }
   if (concert.unlisted) {
-    return { text: "No longer listed, check the source", bad: true };
-  }
-  if (concert.tickets === "sold-out") {
-    return { text: "Sold out", bad: true };
-  }
-  if (concert.tickets === "limited") {
-    return { text: "Few tickets left", bad: false };
+    return { text: "No longer listed, check with the venue", bad: true };
   }
   const change = concert.changes.findLast(
     ({ field }) => KINDS_OF_CHANGE[field],
@@ -42,18 +35,6 @@ export function getNotice(concert: Concert) {
   };
 }
 
-const formatPrice = ({ amount, currency }: NonNullable<Concert["price"]>) => {
-  try {
-    return new Intl.NumberFormat("en-GB", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-    }).format(amount);
-  } catch {
-    return `${amount} ${currency}`;
-  }
-};
-
 /** "Astra, Berlin" */
 export function getPlace({ venue, city }: Concert) {
   // Some venues have the city in their name: "Privatclub Berlin".
@@ -61,12 +42,11 @@ export function getPlace({ venue, city }: Concert) {
   return parts.filter(Boolean).join(", ");
 }
 
-/** "until 6 Jun", "20:00", "Astra, Berlin", "120 km away", "from €32" */
+/** "until 6 Jun", "20:00", "Astra, Berlin", "120 km away" */
 export const getFacts = (concert: Concert) =>
   [
     concert.endDay && `until ${formatDay(concert.endDay)}`,
     concert.time,
     getPlace(concert),
     concert.distanceKm !== undefined && `${concert.distanceKm} km away`,
-    concert.price && `from ${formatPrice(concert.price)}`,
   ].filter((text): text is string => Boolean(text));

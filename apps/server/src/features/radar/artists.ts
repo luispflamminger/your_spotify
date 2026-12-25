@@ -291,7 +291,6 @@ async function updateTaste(userId: string, now: Date) {
       const entry = similar.get(key) ?? {
         name: artist.name,
         key,
-        mbid: artist.mbid,
         similarTo: [],
         score: 0,
       };

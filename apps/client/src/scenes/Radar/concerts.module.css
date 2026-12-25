@@ -26,11 +26,21 @@
   font-weight: 600;
 }
 
-.month ol,
-.sources {
+.month ol {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.credit,
+.state {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.credit a {
+  color: var(--ink);
 }
 
 .concert {
@@ -140,21 +150,6 @@
   gap: var(--space-1);
 }
 
-.sources li {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) auto;
-  gap: 2px var(--space-5);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-}
-
-.sources a {
-  color: var(--ink);
-  font-weight: 600;
-}
-
 @media (max-width: 900px) {
   .concert {
     grid-template-columns: 64px minmax(0, 1fr) 56px;
@@ -175,9 +170,5 @@
   .actions {
     grid-column: 1 / -1;
     flex-wrap: wrap;
-  }
-
-  .sources li {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

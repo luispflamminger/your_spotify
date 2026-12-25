@@ -18,6 +18,7 @@ Object.assign(process.env, {
   SPOTIFY_PUBLIC: "test-client",
   SPOTIFY_SECRET: "test-secret",
   SPOTIFY_API_URL: `http://127.0.0.1:${fakePort}/v1`,
+  JAMBASE_API_KEY: "test-key",
   SPOTIFY_ACCOUNTS_URL: `http://127.0.0.1:${fakePort}`,
   MONGO_ENDPOINT: `${mongo}/${testDatabaseName()}`,
   LOG_LEVEL: process.env.LOG_LEVEL ?? "error",

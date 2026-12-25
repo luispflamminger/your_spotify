@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 
+import { act } from "../../../test/radar";
 import { RadarArtist, RadarIdentity } from "../../database/schemas/radar";
 import { createMatcher } from "./matching";
-import { nameKey, parseLineUp } from "./names";
+import { nameKey } from "./names";
 
 const artist = (name: string, changes: Partial<RadarArtist> = {}) =>
   ({
@@ -19,21 +20,16 @@ const artist = (name: string, changes: Partial<RadarArtist> = {}) =>
   }) as RadarArtist;
 
 const match = (
-  title: string,
+  names: string[],
   artists: RadarArtist[],
   {
     identity = {},
-    mbid,
     similar = [],
   }: {
     identity?: Partial<RadarIdentity>;
-    mbid?: string;
     similar?: { name: string; similarTo: string[] }[];
   } = {},
 ) => {
-  const acts = parseLineUp(title, (key) =>
-    artists.some((entry) => entry.key === key),
-  ).map((act) => ({ ...act, mbid }));
   const result = createMatcher({
     artists,
     identities: new Map(
@@ -48,16 +44,16 @@ const match = (
       })),
     },
     genres: new Map(),
-  })({ artists: acts });
+  })({ artists: names.map((name) => act(name)) });
   return result?.reasons.map(({ kind, artist: name }) => `${kind} ${name}`);
 };
 
 test("matches the full name in any spelling", () => {
   const artists = [artist("Neon Foxes")];
-  expect(match("NEON FOXES + Paper Moon", artists)).toEqual([
+  expect(match(["NEON FOXES", "Paper Moon"], artists)).toEqual([
     "watched Neon Foxes",
   ]);
-  expect(match("The Neon Foxes Tribute", artists)).toBeUndefined();
+  expect(match(["The Neon Foxes Tribute"], artists)).toBeUndefined();
 });
 
 test("says why", () => {
@@ -67,40 +63,48 @@ test("says why", () => {
     profile: null,
     genres: new Map(),
   });
-  const acts = parseLineUp("Neon Foxes", () => false);
-  expect(matcher({ artists: acts })!.reasons[0]!.text).toBe(
+  expect(matcher({ artists: [act("Neon Foxes")] })!.reasons[0]!.text).toBe(
     "41 h of listening, followed",
   );
 });
 
-test("the MusicBrainz ID decides when both have one", () => {
-  const artists = [artist("Moon", { score: 90 })];
-  const identity = { mbid: "a" };
-  expect(match("Moon", artists, { identity, mbid: "a" })).toEqual([
-    "watched Moon",
-  ]);
-  expect(match("Moon", artists, { identity, mbid: "b" })).toBeUndefined();
+test("the ID at JamBase decides when it is known", () => {
+  const artists = [artist("Moon", { score: 20 })];
+  const own = { jamBaseId: "jambase:moon", namesakes: 3 };
+  expect(match(["Moon"], artists, { identity: own })).toEqual(["watched Moon"]);
+  const other = { jamBaseId: "jambase:1" };
+  expect(match(["Moon"], artists, { identity: other })).toBeUndefined();
 });
 
 test("a short name needs a clear favourite", () => {
-  expect(match("OC", [artist("OC", { score: 20 })])).toEqual(["namesake OC"]);
-  expect(match("OC", [artist("OC", { score: 80 })])).toEqual(["watched OC"]);
+  expect(match(["OC"], [artist("OC", { score: 20 })])).toEqual(["namesake OC"]);
+  expect(match(["OC"], [artist("OC", { score: 80 })])).toEqual(["watched OC"]);
 });
 
 test("another known act with the name makes it uncertain", () => {
   const artists = [artist("Paper Moon", { score: 20 })];
-  expect(match("Paper Moon", artists, { identity: { namesakes: 1 } })).toEqual([
-    "namesake Paper Moon",
-  ]);
+  expect(
+    match(["Paper Moon"], artists, { identity: { namesakes: 1 } }),
+  ).toEqual(["namesake Paper Moon"]);
 });
 
 test("leaves out muted artists, also as a suggestion", () => {
   const artists = [artist("Neon Foxes", { choice: "muted" })];
   const similar = [{ name: "Neon Foxes", similarTo: ["Paper Moon"] }];
-  expect(match("Neon Foxes", artists, { similar })).toBeUndefined();
+  expect(match(["Neon Foxes"], artists, { similar })).toBeUndefined();
+});
+
+test("suggests artists that the user plays from time to time", () => {
+  expect(match(["Neon Foxes"], [artist("Neon Foxes", { score: 9 })])).toEqual([
+    "known Neon Foxes",
+  ]);
+  const rare = artist("Neon Foxes", { score: 1 });
+  expect(match(["Neon Foxes"], [rare])).toBeUndefined();
 });
 
 test("suggests similar artists", () => {
   const similar = [{ name: "Neon Foxes", similarTo: ["Paper Moon"] }];
-  expect(match("Neon Foxes", [], { similar })).toEqual(["similar Neon Foxes"]);
+  expect(match(["Neon Foxes"], [], { similar })).toEqual([
+    "similar Neon Foxes",
+  ]);
 });

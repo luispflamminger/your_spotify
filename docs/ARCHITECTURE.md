@@ -52,16 +52,21 @@ IDs must never be sent to Spotify.
 
 ## Radar
 
-- A source of concerts is one `ConcertSource` in
-  `src/features/radar/sources`: a request, a zod schema, and the city that it
-  covers. Add it to the list in `sources/index.ts`, and it gets the daily
-  schedule, the merging with other sources and the error state. When a source
-  gives an error or suddenly no events, its old events stay.
-- Listings of one concert are merged by day, city and artist
-  (`merge.ts`). Matching is by MusicBrainz ID, or by the complete name
-  (`matching.ts`). A short name, or one that several known artists have, needs
-  a clear favourite; otherwise the concert is only a suggestion.
-- Store facts and a link to the source. Do not copy its texts or images.
+- Concerts come only from [JamBase](https://data.jambase.com), which covers the
+  world with one API (`jambase.ts`). The free plan has 1,000 requests a month
+  and does not block more, but bills them. So each request goes through
+  `takeRequest`, which stops at 900 in 31 days.
+- `concertSync.ts` asks per place: everything every 14 days, and once a day
+  only the changes. Users in one city share the requests. Removed events are
+  deleted, except those that a user marked.
+- JamBase knows most artists by their Spotify ID, so `matching.ts` compares
+  IDs. Only for the others it compares the complete name. A short name, or one
+  that several known artists have, then needs a clear favourite; otherwise the
+  concert is only a suggestion.
+- Users have no place until they choose one. Do not guess it on the server:
+  each new place costs requests.
+- The terms of JamBase ask for a link wherever its concerts are shown
+  (`JamBaseCredit`), and for unchanged ticket links.
 
 ## Tests
 

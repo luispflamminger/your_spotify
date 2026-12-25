@@ -13,9 +13,19 @@ export class OpenDataError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** The text that came with the status. */
+    readonly body?: string,
   ) {
     super(message);
   }
+}
+
+interface ClientOptions {
+  intervalMs: number;
+  maxAttempts: number;
+  headers?: () => Record<string, string>;
+  /** Runs before each attempt. An error stops the request. */
+  beforeAttempt?: () => Promise<void>;
 }
 
 interface RequestOptions {
@@ -35,7 +45,7 @@ export class OpenDataClient {
 
   constructor(
     private readonly baseUrl: string,
-    private readonly options: { intervalMs: number; maxAttempts: number },
+    private readonly options: ClientOptions,
   ) {}
 
   /** Returns the JSON answer, or undefined when the server has no entry. */
@@ -61,6 +71,7 @@ export class OpenDataClient {
     for (let attempt = 1; ; attempt += 1) {
       await wait(Math.max(0, this.nextRequestAt - Date.now()));
       this.nextRequestAt = Date.now() + this.options.intervalMs;
+      await this.options.beforeAttempt?.();
       let error: OpenDataError;
       let retryAfterMs = 0;
       try {
@@ -70,6 +81,7 @@ export class OpenDataClient {
             Accept: "application/json",
             "User-Agent": USER_AGENT,
             ...(json ? { "Content-Type": "application/json" } : {}),
+            ...this.options.headers?.(),
           },
           body: json ? JSON.stringify(json) : undefined,
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -77,13 +89,14 @@ export class OpenDataClient {
         if (response.ok) {
           return (await response.json()) as T;
         }
-        await response.body?.cancel();
+        const body = await response.text();
         if (response.status === 404) {
           return undefined;
         }
         error = new OpenDataError(
           `${url.host} answered ${response.status}`,
           response.status,
+          body,
         );
         if (response.status !== 429 && response.status < 500) {
           throw error;

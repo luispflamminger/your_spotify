@@ -10,19 +10,14 @@ import {
   searchDeezerArtists,
   searchDeezerTracks,
 } from "../../tools/apis/deezerApi";
-import { getMusicBrainzArtistsByUrl } from "../../tools/apis/musicBrainzApi";
 import { logger } from "../../tools/logger";
-import { chunk, uniqBy } from "../../tools/misc";
+import { uniqBy } from "../../tools/misc";
 import { isWatched } from "./artists";
 import { nameKey } from "./names";
 import { releaseKey } from "./releaseTitles";
 
 /** The requests that this file makes. Tests replace them. */
-export const identityApi = {
-  getMusicBrainzArtistsByUrl,
-  searchDeezerArtists,
-  searchDeezerTracks,
-};
+export const identityApi = { searchDeezerArtists, searchDeezerTracks };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RECHECK_FOUND_MS = 120 * DAY_MS;
@@ -30,14 +25,10 @@ const RECHECK_MISSED_MS = 14 * DAY_MS;
 const RETRY_FAILED_MS = DAY_MS;
 /** After so many failures in a row, Deezer itself has a problem. */
 const MAX_CONSECUTIVE_FAILURES = 5;
-const URLS_PER_REQUEST = 50;
 const TITLES_TO_TRY = 3;
 /** Another artist with fewer fans than this share is not worth a doubt. */
 const RELEVANT_NAMESAKE_SHARE = 0.3;
 const MIN_NAMESAKE_FANS = 500;
-
-const spotifyUrl = (id: string) => `https://open.spotify.com/artist/${id}`;
-const deezerUrl = (id: string) => `https://www.deezer.com/artist/${id}`;
 
 /** The watched artists of all users, the most important ones first. */
 export async function getAllWatchedArtists() {
@@ -60,31 +51,6 @@ const save = (artistId: string, name: string, found: Partial<RadarIdentity>) =>
     { $set: { ...found, name } },
     { upsert: true },
   );
-
-/**
- * Finds the MusicBrainz IDs that belong to the Spotify IDs. Many artists fit
- * into one request, so this is done for all of them at once.
- */
-async function findMbids(artists: RadarArtist[]) {
-  const known = await RadarIdentityModel.find({
-    mbid: { $exists: true },
-  }).distinct("artistId");
-  const skip = new Set(known);
-  const open = artists.filter(
-    ({ artistId }) => !artistId.startsWith("local-") && !skip.has(artistId),
-  );
-  for (const part of chunk(open, URLS_PER_REQUEST)) {
-    const found = await identityApi.getMusicBrainzArtistsByUrl(
-      part.map(({ artistId }) => spotifyUrl(artistId)),
-    );
-    for (const { artistId, name } of part) {
-      const mbid = found.get(spotifyUrl(artistId))?.id;
-      if (mbid) {
-        await save(artistId, name, { mbid });
-      }
-    }
-  }
-}
 
 /** Titles by the artist, to recognise the right one of several namesakes. */
 async function getTitles(artistIds: string[]) {
@@ -142,9 +108,8 @@ async function identify(artist: RadarArtist, now: Date) {
   // The genre collector finds the same IDs, by the Spotify ID if possible.
   const collected = await ArtistGenresModel.find(
     { artistId: { $in: artistIds } },
-    { _id: 0, mbid: 1, deezerId: 1 },
+    { _id: 0, deezerId: 1 },
   ).lean();
-  const mbid = collected.find((entry) => entry.mbid)?.mbid;
   const deezerId =
     collected.find((entry) => entry.deezerId)?.deezerId ??
     (await findByTitles(artist));
@@ -155,7 +120,6 @@ async function identify(artist: RadarArtist, now: Date) {
   // The name of an artist in the search can differ from the one we know.
   const biggest = sameName.toSorted((a, b) => b.nb_fan - a.nb_fan)[0];
   await save(artistId, name, {
-    ...(mbid ? { mbid } : {}),
     ...(deezerId ? { deezerId } : {}),
     ...(details?.picture_medium ? { image: details.picture_medium } : {}),
     namesakes: details
@@ -167,28 +131,8 @@ async function identify(artist: RadarArtist, now: Date) {
   });
 }
 
-/** Local artists have no Spotify ID, but Deezer pages are linked as well. */
-async function findMbidsByDeezer(artists: RadarArtist[]) {
-  const open = await RadarIdentityModel.find({
-    artistId: { $in: artists.map(({ artistId }) => artistId) },
-    deezerId: { $exists: true },
-    mbid: { $exists: false },
-  }).lean();
-  for (const part of chunk(open, URLS_PER_REQUEST)) {
-    const found = await identityApi.getMusicBrainzArtistsByUrl(
-      part.map(({ deezerId }) => deezerUrl(deezerId!)),
-    );
-    for (const { artistId, name, deezerId } of part) {
-      const mbid = found.get(deezerUrl(deezerId!))?.id;
-      if (mbid) {
-        await save(artistId, name, { mbid });
-      }
-    }
-  }
-}
-
 /**
- * Looks up the IDs of watched artists, until `maxMs` is over. The next call
+ * Looks up watched artists at Deezer, until `maxMs` is over. The next call
  * goes on with the rest. Returns how many are left.
  */
 export async function identifyArtists({
@@ -217,12 +161,7 @@ export async function identifyArtists({
   if (open.length === 0) {
     return 0;
   }
-  const tryMusicBrainz = (find: () => Promise<void>) =>
-    find().catch((e) =>
-      logger.warn("Radar: MusicBrainz did not give artist IDs", e),
-    );
-  await tryMusicBrainz(() => findMbids(open));
-  const done: RadarArtist[] = [];
+  let done = 0;
   let failed = 0;
   let failuresInARow = 0;
   for (const artist of open) {
@@ -231,7 +170,7 @@ export async function identifyArtists({
     }
     try {
       await identify(artist, now);
-      done.push(artist);
+      done += 1;
       failuresInARow = 0;
     } catch (e) {
       logger.warn(`Radar: could not look up ${artist.name}`, e);
@@ -242,6 +181,5 @@ export async function identifyArtists({
       failuresInARow += 1;
     }
   }
-  await tryMusicBrainz(() => findMbidsByDeezer(done));
-  return open.length - done.length - failed;
+  return open.length - done - failed;
 }

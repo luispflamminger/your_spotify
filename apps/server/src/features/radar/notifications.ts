@@ -6,7 +6,7 @@ import {
 } from "../../database/Models";
 import {
   EventChange,
-  RadarEvent,
+  RadarConcert,
   RadarMark,
 } from "../../database/schemas/radar";
 import { get } from "../../tools/env";
@@ -20,7 +20,7 @@ import {
   toObjectId,
 } from "./concerts";
 import { radarSettings, RadarSettings } from "./settings";
-import { addDays, daysBetween, formatDay, toLocal } from "./time";
+import { addDays, daysBetween, formatDay } from "./time";
 import { sendWebhook } from "./webhook";
 
 /** With more new concerts at once, one message tells about all. */
@@ -82,7 +82,7 @@ async function tell(
   return true;
 }
 
-const describeTime = (event: RadarEvent) =>
+const describeTime = (event: RadarConcert) =>
   [
     formatDay(event.day),
     event.time,
@@ -184,7 +184,7 @@ async function tellAboutNewConcerts(
   return fresh.length;
 }
 
-function describeChange(event: RadarEvent, { field, to }: EventChange) {
+function describeChange(event: RadarConcert, { field, to }: EventChange) {
   switch (field) {
     case "status":
       return to === "cancelled"
@@ -198,29 +198,23 @@ function describeChange(event: RadarEvent, { field, to }: EventChange) {
       return `${event.title} moved to ${event.venue}`;
     case "time":
       return `${event.title} now starts at ${event.time}`;
-    case "tickets":
-      return to === "sold-out"
-        ? `${event.title} is sold out`
-        : `${event.title} has tickets again`;
   }
 }
 
 async function tellAboutChanges(
   userId: string,
   settings: RadarSettings,
-  marked: { event: RadarEvent; mark: RadarMark }[],
+  marked: { event: RadarConcert; mark: RadarMark }[],
   now: Date,
 ) {
   for (const { event, mark } of marked) {
     const changes = event.changes.filter(
-      ({ at, field }) =>
+      ({ at }) =>
         at > mark.createdAt &&
         daysBetween(
           at.toISOString().slice(0, 10),
           now.toISOString().slice(0, 10),
-        ) <= CHANGE_DAYS &&
-        // With a ticket, it does not matter that there are no others.
-        !(field === "tickets" && mark.mark === "going"),
+        ) <= CHANGE_DAYS,
     );
     for (const change of changes) {
       await tell(userId, settings, {
@@ -239,7 +233,7 @@ const describeDistance = (days: number) =>
 async function remind(
   userId: string,
   settings: RadarSettings,
-  marked: { event: RadarEvent; mark: RadarMark }[],
+  marked: { event: RadarConcert; mark: RadarMark }[],
   today: string,
 ) {
   for (const { event, mark } of marked) {
@@ -251,7 +245,7 @@ async function remind(
     ) {
       continue;
     }
-    const markedOn = toLocal(mark.createdAt, settings.place.timeZone).day;
+    const markedOn = getToday(settings.place, mark.createdAt);
     // No reminder for a date that was over when the user marked the event.
     const isDue = (before: number) =>
       days <= before && markedOn < addDays(event.day, -before);

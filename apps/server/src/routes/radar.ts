@@ -195,8 +195,7 @@ router.put("/settings", logged, async (req, res) => {
   }
   const userId = userIdOf(req);
   await radarSettings.update(userId, changes);
-  if (changes.place) {
-    // Some sources need a request for the new place.
+  if (changes.place || changes.radiusKm || changes.festivalRadiusKm) {
     refreshConcerts().catch(logger.error);
   }
   res.status(200).send(await describeSettings(userId));
