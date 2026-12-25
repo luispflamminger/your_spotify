@@ -4,7 +4,7 @@ import { CoverArt, useCoverColors } from "./art/CoverArt";
 
 import s from "./RecapBanner.module.css";
 
-function Banner({ year, next }: { year: RecapPeriod; next?: RecapPeriod }) {
+function Banner({ year, daysLeft }: { year: RecapPeriod; daysLeft: number }) {
   const colors = useCoverColors(year.cover, year.period);
   return (
     <section
@@ -21,46 +21,46 @@ function Banner({ year, next }: { year: RecapPeriod; next?: RecapPeriod }) {
       <div className={s.words}>
         <h2>{year.period}</h2>
         <p>
-          The year that sounded like {year.topArtist.name}. Your recap is ready.
+          {year.running
+            ? `The year that sounds like ${year.topArtist.name}, so far. ${describeDaysLeft(daysLeft)}`
+            : `The year that sounded like ${year.topArtist.name}. Your recap is ready.`}
         </p>
         <div className={s.actions}>
           <LinkButton to={`/recap/${year.period}`} className={s.watch}>
-            Watch the recap
+            {year.running ? "Watch the year so far" : "Watch the recap"}
           </LinkButton>
-          {next && (
-            <LinkButton
-              to={`/recap/${next.period}`}
-              variant="ghost"
-              className={s.next}>
-              {next.period} so far
-            </LinkButton>
-          )}
         </div>
       </div>
     </section>
   );
 }
 
-const DECEMBER = 11;
+const describeDaysLeft = (days: number) =>
+  days === 0
+    ? "Today is its last day."
+    : days === 1
+      ? "One day is left."
+      : `${days} days are left.`;
 
-/** On Home around New Year: the way into the recap of the last full year. */
+const JANUARY = 0;
+const DECEMBER = 11;
+const LAST_DAY = 31;
+
+/**
+ * On Home around New Year: the way into the recap of the running year in
+ * December, and into the one of the finished year in January.
+ */
 export function RecapBanner() {
   const today = new Date();
-  const inSeason = today.getMonth() === DECEMBER || today.getMonth() === 0;
+  const month = today.getMonth();
+  const inSeason = month === DECEMBER || month === JANUARY;
   const { data } = useQuery(inSeason ? "recaps" : null, recapApi.periods);
-  const finished = data?.years.find((year) => !year.running);
-  // A user who paused for years does not need a reminder of an old one.
-  if (finished?.period !== String(today.getFullYear() - 1)) {
-    return null;
-  }
-  return (
-    <Banner
-      year={finished}
-      next={
-        today.getMonth() === DECEMBER
-          ? data?.years.find((year) => year.running)
-          : undefined
-      }
-    />
+  const running = month === DECEMBER;
+  const wanted = String(today.getFullYear() - (running ? 0 : 1));
+  const year = data?.years.find(
+    (entry) => entry.period === wanted && entry.running === running,
   );
+  return year ? (
+    <Banner year={year} daysLeft={LAST_DAY - today.getDate()} />
+  ) : null;
 }
