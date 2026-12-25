@@ -4,6 +4,7 @@ import {
   TrackModel,
 } from "../../database/Models";
 import { ArtistNeighbour, StoredGenre } from "../../database/schemas/genres";
+import { HAS_NAME } from "../../spotify/unknownNames";
 import { chunk } from "../../tools/misc";
 import { Associations, getArtistAssociations } from "./association";
 import {
@@ -31,6 +32,7 @@ interface Entry {
 
 async function getTitlesByArtist() {
   const rows = await TrackModel.aggregate<{ _id: string; titles: string[] }>([
+    { $match: { name: HAS_NAME } },
     { $project: { name: 1, artist: { $first: "$artists" } } },
     { $group: { _id: "$artist", titles: { $addToSet: "$name" } } },
   ]);

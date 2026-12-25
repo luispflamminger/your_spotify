@@ -5,6 +5,7 @@ import {
   TrackModel,
 } from "../../database/Models";
 import { RadarArtist, RadarIdentity } from "../../database/schemas/radar";
+import { HAS_NAME } from "../../spotify/unknownNames";
 import {
   DeezerArtistDetails,
   searchDeezerArtists,
@@ -89,7 +90,7 @@ async function findMbids(artists: RadarArtist[]) {
 /** Titles by the artist, to recognise the right one of several namesakes. */
 async function getTitles(artistIds: string[]) {
   const tracks = await TrackModel.aggregate<{ name: string }>([
-    { $match: { artists: { $in: artistIds } } },
+    { $match: { artists: { $in: artistIds }, name: HAS_NAME } },
     { $match: { $expr: { $in: [{ $first: "$artists" }, artistIds] } } },
     {
       $lookup: {

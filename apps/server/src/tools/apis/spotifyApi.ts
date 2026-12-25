@@ -439,7 +439,7 @@ export class SpotifyAPI {
         },
       });
       for (const track of data.tracks.items) {
-        if (track?.album.id === album.id) {
+        if (track?.album?.id === album.id) {
           tracks.set(track.id, track);
         }
       }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isLocalId } from "../../../spotify/localIds";
+import { isUnknownName } from "../../../spotify/unknownNames";
 import { uniqBy } from "../../../tools/misc";
 import { albumKey, getAlbumCoverage } from "../albumCoverage";
 import { joinNames } from "../text";
@@ -25,6 +26,7 @@ export const saveLikedAlbums = defineRule({
     ).filter(
       (album) =>
         !isLocalId(album.id) &&
+        !isUnknownName(album.name) &&
         album.type !== "compilation" &&
         (album.totalTracks ?? 0) >= minTracks &&
         !savedKeys.has(albumKey(album)) &&

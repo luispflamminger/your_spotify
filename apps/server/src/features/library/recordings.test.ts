@@ -40,7 +40,13 @@ const track = (
     durationMs = 200_000,
     isrc = undefined as string | undefined,
   } = {},
-) => ({ id, name, durationMs, isrc, artists: [{ name: artist }] });
+) => ({
+  id,
+  name,
+  durationMs,
+  isrc,
+  artists: [{ id: `id of ${artist}`, name: artist }],
+});
 
 test("groups releases of one recording", () => {
   const groups = groupSameRecordings([
@@ -57,5 +63,19 @@ test("groups releases of one recording", () => {
 });
 
 test("the song key needs no artist", () => {
-  expect(songKey({ name: "Song", artists: [] })).toBe("|song");
+  expect(songKey({ id: "1", name: "Song", artists: [] })).toBe("|song");
+});
+
+test("songs without a name are never the same song", () => {
+  const nameless = (id: string, name: string | null) =>
+    track(id, name as string);
+  expect(
+    groupSameRecordings([
+      nameless("a", null),
+      nameless("b", null),
+      nameless("c", ""),
+      nameless("d", "Unknown song"),
+      nameless("e", "Unknown song"),
+    ]),
+  ).toEqual([]);
 });

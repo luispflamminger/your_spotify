@@ -8,6 +8,7 @@ import { SpotifyAPI } from "../tools/apis/spotifyApi";
 import { logger } from "../tools/logger";
 import { retryPromise, wait } from "../tools/misc";
 import { addArtistPictures } from "./artwork";
+import { hasSpotifyId } from "./catalog";
 import { storeIterationOfLoop } from "./dbTools";
 
 const RETRY = 10;
@@ -22,9 +23,7 @@ const loop = async (user: User) => {
     return;
   }
 
-  const url = `/me/player/recently-played?after=${
-    user.lastTimestamp - 1000 * 60 * 60 * 2
-  }`;
+  const url = `/me/player/recently-played?after=${user.lastTimestamp - 1000 * 60 * 60 * 2}`;
   const spotifyApi = new SpotifyAPI(user._id.toString());
 
   const items: RecentlyPlayedTrack[] = [];
@@ -39,8 +38,8 @@ const loop = async (user: User) => {
     const { data } = response;
     // Local files have no Spotify IDs, so they cannot be stored.
     items.push(
-      ...(data.items as RecentlyPlayedTrack[]).filter(
-        (item) => item.track.id && !item.track.is_local,
+      ...(data.items as RecentlyPlayedTrack[]).filter((item) =>
+        hasSpotifyId(item.track),
       ),
     );
     nextUrl = data.next;

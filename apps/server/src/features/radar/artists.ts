@@ -12,6 +12,7 @@ import {
   RadarArtist,
   RadarSimilarArtist,
 } from "../../database/schemas/radar";
+import { HAS_NAME } from "../../spotify/unknownNames";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { getGenreProfile, getSimilarArtists } from "../genres";
 import { getFollowedArtists, getLikedTracks, getSavedAlbums } from "../library";
@@ -188,7 +189,7 @@ export async function updateArtists(userId: string, now = new Date()) {
     ArtistModel.find(
       {
         id: { $in: [...signals.keys()] },
-        name: { $nin: [null, "", "Various Artists"] },
+        name: { $nin: [...HAS_NAME.$nin, "Various Artists"] },
       },
       { _id: 0, id: 1, name: 1 },
     ).lean<{ id: string; name: string }[]>(),

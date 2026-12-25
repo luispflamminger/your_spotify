@@ -1,6 +1,7 @@
 import { TrackModel } from "../../database/Models";
+import { isUnknownName } from "../../spotify/unknownNames";
 import { getArtistNames, LikedTrack } from "./queries";
-import { normaliseTitle, simplify, songKey } from "./recordings";
+import { artistKey, normaliseTitle, songKey } from "./recordings";
 
 export interface Song {
   id: string;
@@ -27,13 +28,15 @@ export async function getSongs(filter: object): Promise<Song[]> {
   );
   // There are many songs per artist, and this runs for all played songs.
   const artistKeys = new Map(
-    [...artists.values()].map(({ id, name }) => [id, simplify(name)]),
+    [...artists.values()].map((artist) => [artist.id, artistKey(artist)]),
   );
   return tracks.map(({ id, name, album, isrc, artists: [artistId] }) => ({
     id,
     album,
     isrc,
-    song: `${artistKeys.get(artistId!) ?? ""}|${normaliseTitle(name)}`,
+    song: isUnknownName(name)
+      ? id
+      : `${artistKeys.get(artistId!) ?? ""}|${normaliseTitle(name)}`,
   }));
 }
 

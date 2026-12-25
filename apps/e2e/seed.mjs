@@ -1,6 +1,6 @@
 // Fills an empty database with invented music, so that each page has something
 // to show. It also has what real databases have: albums without a cover or a
-// date, an artist known only by name, and long names.
+// date, an artist known only by name, long names, and music without a name.
 import { randomBytes } from "node:crypto";
 
 import { MongoClient, ObjectId } from "mongodb";
@@ -98,6 +98,22 @@ export async function seed(endpoint) {
       disc_number: 1,
     })),
   );
+  // Older versions stored music that Spotify has removed like this.
+  artists.push({ id: "removed-artist", name: null, genres: [], images: [] });
+  albums.push({
+    id: "removed-album",
+    name: null,
+    artists: ["removed-artist"],
+    images: [],
+  });
+  const removed = ["removed-album", null].map((album, index) => ({
+    id: `removed-${index}`,
+    name: null,
+    album,
+    artists: album ? ["removed-artist"] : [],
+    duration_ms: 0,
+  }));
+  tracks.push(...removed);
   const plays = Array.from({ length: 900 }, (_, index) => {
     // Squares favour the first songs, so that there is a clear order.
     const track = tracks[(index * index) % tracks.length];
@@ -132,7 +148,10 @@ export async function seed(endpoint) {
 
   const owner = new ObjectId(OWNER_ID);
   const firstSeenAt = new Date();
-  const liked = tracks.slice(0, 12).map(({ id }) => ({ kind: "track", id }));
+  const liked = [...tracks.slice(0, 12), ...removed].map(({ id }) => ({
+    kind: "track",
+    id,
+  }));
   const saved = albums.slice(0, 2).map(({ id }) => ({ kind: "album", id }));
   const followed = [{ kind: "artist", id: "artist-0" }];
   await db
@@ -156,11 +175,12 @@ export async function seed(endpoint) {
       own: true,
       snapshotId: "1",
       itemsSnapshotId: "1",
-      total: 5,
+      total: 7,
       position: 0,
-      items: tracks
-        .slice(5, 10)
-        .map(({ id }) => ({ id, addedAt: firstSeenAt })),
+      items: [...tracks.slice(5, 10), ...removed].map(({ id }) => ({
+        id,
+        addedAt: firstSeenAt,
+      })),
       firstSeenAt,
     });
   const synced = { syncedAt: firstSeenAt, fullSyncedAt: firstSeenAt };

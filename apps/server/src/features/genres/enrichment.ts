@@ -12,6 +12,7 @@ import {
   SimilarityEdge,
   SourceTag,
 } from "../../database/schemas/genres";
+import { HAS_NAME } from "../../spotify/unknownNames";
 import {
   getDeezerAlbumGenres,
   getDeezerRelatedArtists,
@@ -124,11 +125,11 @@ export async function getArtistsToCheck(now = new Date()) {
 async function loadCandidates(artistIds: string[]): Promise<Candidate[]> {
   const [artists, tracks] = await Promise.all([
     ArtistModel.find(
-      { id: { $in: artistIds } },
+      { id: { $in: artistIds }, name: HAS_NAME },
       { _id: 0, id: 1, name: 1 },
     ).lean(),
     TrackModel.find(
-      { artists: { $in: artistIds } },
+      { artists: { $in: artistIds }, name: HAS_NAME },
       { _id: 0, id: 1, name: 1, artists: 1 },
     ).lean(),
   ]);

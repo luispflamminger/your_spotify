@@ -136,6 +136,33 @@ export class FakeSpotify {
     return track;
   }
 
+  /**
+   * Songs that Spotify has removed, as it returns them in the library, in
+   * playlists and in the recently played songs: with an ID, but without most
+   * of what a page shows.
+   */
+  removedTracks() {
+    const artist = this.artist("", { id: pad("arRemoved"), name: null });
+    const album = this.album("", [artist], {
+      id: pad("alRemoved"),
+      name: null,
+    });
+    const removed = (id: string, overrides: Record<string, any>) =>
+      this.track("", album, { id: pad(id), name: null, ...overrides });
+    return [
+      removed("trNoName", {}),
+      removed("trEmptyName", { name: "", artists: [] }),
+      removed("trNoArtists", { artists: [], album: { ...album, artists: [] } }),
+      removed("trNoAlbum", { album: null }),
+      removed("trNothing", {
+        album: null,
+        artists: null,
+        duration_ms: undefined,
+        external_ids: undefined,
+      }),
+    ];
+  }
+
   like(track: any, addedAt = new Date().toISOString()) {
     this.savedTracks.unshift({ added_at: addedAt, id: track.id });
   }
@@ -329,7 +356,7 @@ export class FakeSpotify {
   /** Lists of saved albums give the first tracks of each album too. */
   private albumWithTracks(id: string) {
     const items = [...this.tracks.values()]
-      .filter((track) => track.album.id === id)
+      .filter((track) => track.album?.id === id)
       .map(({ album: _, external_ids: __, ...track }) => track);
     return {
       ...this.albums.get(id),
@@ -569,7 +596,7 @@ export class FakeSpotify {
       return ok(
         this.page(
           url,
-          [...this.tracks.values()].filter((track) => track.album.id === id),
+          [...this.tracks.values()].filter((track) => track.album?.id === id),
         ),
       );
     }

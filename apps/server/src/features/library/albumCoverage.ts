@@ -1,6 +1,7 @@
 import { AlbumModel } from "../../database/Models";
+import { isUnknownName } from "../../spotify/unknownNames";
 import { AlbumInfo, getArtistNames } from "./queries";
-import { simplify } from "./recordings";
+import { artistKey, simplify } from "./recordings";
 import { createLikedMatcher, getSongs, Song } from "./songs";
 import { LibraryView } from "./view";
 
@@ -27,7 +28,7 @@ async function findEditions(albums: AlbumInfo[]) {
   );
   for (const { id, name, artists } of stored) {
     const artist = names.get(artists[0]!);
-    const key = albumKey({ name, artists: artist ? [artist] : [] });
+    const key = albumKey({ id, name, artists: artist ? [artist] : [] });
     if (wanted.has(key)) {
       keyByAlbumId.set(id, key);
     }
@@ -81,9 +82,13 @@ const EDITION =
   /\b(?:deluxe|expanded|extended|special|anniversary|remaster(?:ed)?|edition|version|bonus|explicit|clean|complete|super|\d+(?:th|st|nd|rd)|years?)\b/;
 
 /** Equal for the standard, the deluxe and the remastered edition. */
-export function albumKey(album: Pick<AlbumInfo, "name" | "artists">) {
+export function albumKey(album: Pick<AlbumInfo, "id" | "name" | "artists">) {
+  if (isUnknownName(album.name)) {
+    return album.id;
+  }
+  const [artist] = album.artists;
   const title = normaliseAlbumTitle(album.name);
-  return `${simplify(album.artists[0]?.name ?? "")}|${title}`;
+  return `${artist ? artistKey(artist) : ""}|${title}`;
 }
 
 function normaliseAlbumTitle(name: string) {

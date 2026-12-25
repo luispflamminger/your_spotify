@@ -1,3 +1,4 @@
+import { UNKNOWN_ALBUM } from "../../spotify/unknownNames";
 import { hoursOfDay } from "./habits";
 import { History, Play } from "./history";
 import { Period, PeriodKind, previousRange } from "./period";
@@ -95,7 +96,7 @@ export class RecapContext {
     const album = this.history.albums.get(id);
     return {
       id,
-      name: album?.name ?? "Unknown album",
+      name: album?.name ?? UNKNOWN_ALBUM,
       artist: this.history.artists.get(album?.artist ?? "")?.name ?? "",
       images: album?.images ?? [],
     };

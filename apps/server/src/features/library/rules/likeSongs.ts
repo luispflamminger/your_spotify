@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isUnknownName } from "../../../spotify/unknownNames";
 import { getTrackInfos, TrackInfo } from "../queries";
 import { songKey } from "../recordings";
 import { createLikedMatcher } from "../songs";
@@ -32,7 +33,11 @@ export const likePlayedSongs = defineRule({
     const songs = new Map<string, { track: TrackInfo; stats: PlayStats }[]>();
     for (const [id, stats] of played) {
       const track = tracks.get(id);
-      if (track && !track.artists.some((artist) => hidden.has(artist.id))) {
+      if (
+        track &&
+        !isUnknownName(track.name) &&
+        !track.artists.some((artist) => hidden.has(artist.id))
+      ) {
         const song = songKey(track);
         songs.set(song, [...(songs.get(song) ?? []), { track, stats }]);
       }

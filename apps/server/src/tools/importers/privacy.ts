@@ -12,6 +12,7 @@ import { Infos } from "../../database/schemas/info";
 import { RecentlyPlayedTrack } from "../../database/schemas/track";
 import { User } from "../../database/schemas/user";
 import { addArtistPictures } from "../../spotify/artwork";
+import { isCatalogTrack } from "../../spotify/catalog";
 import { storeTracksOfPlays } from "../../spotify/dbTools";
 import { SpotifyAPI } from "../apis/spotifyApi";
 import { logger } from "../logger";
@@ -166,10 +167,10 @@ export class PrivacyImporter implements HistoryImporter<"privacy"> {
         removeDiacritics(beforeParenthesis(artistName)),
       );
     }
-    if (!found) {
-      return { exists: false };
-    }
-    return { exists: true, track: found };
+    // Spotify can find a removed track, which has no name or no artist.
+    return isCatalogTrack(found)
+      ? { exists: true, track: found }
+      : { exists: false };
   };
 
   run = async (id: string) => {
@@ -186,9 +187,7 @@ export class PrivacyImporter implements HistoryImporter<"privacy"> {
         logger.info(
           `Track ${content.trackName} - ${
             content.artistName
-          } was passed, only listened for ${Math.floor(
-            content.msPlayed / 1000,
-          )} seconds`,
+          } was passed, only listened for ${Math.floor(content.msPlayed / 1000)} seconds`,
         );
         continue;
       }

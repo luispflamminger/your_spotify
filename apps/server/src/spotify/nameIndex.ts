@@ -1,5 +1,6 @@
 import { AlbumModel, ArtistModel, TrackModel } from "../database/Models";
 import { NOT_LOCAL_ID, localAlbumId, localArtistId } from "./localIds";
+import { isUnknownName } from "./unknownNames";
 
 interface KnownAlbum {
   id: string;
@@ -45,8 +46,7 @@ export async function loadNameIndex() {
   const artistIdByLocalId = new Map<string, string>();
   const artistNames = new Map<string, string>();
   for (const { id, name } of artists) {
-    if (!name) {
-      // Spotify gives no name for some removed artists.
+    if (isUnknownName(name)) {
       continue;
     }
     artistNames.set(id, name);
@@ -58,6 +58,9 @@ export async function loadNameIndex() {
 
   const albumByLocalId = new Map<string, KnownAlbum>();
   for (const { id, name, artists: artistIds } of albums) {
+    if (isUnknownName(name)) {
+      continue;
+    }
     for (const artistId of artistIds) {
       const artistName = artistNames.get(artistId);
       if (artistName === undefined) {

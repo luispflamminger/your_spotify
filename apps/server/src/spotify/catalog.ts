@@ -1,3 +1,5 @@
+import { Model } from "mongoose";
+
 import { insertNewById } from "../database/insertNew";
 import { AlbumModel, ArtistModel, TrackModel } from "../database/Models";
 import { Album, SpotifyAlbum } from "../database/schemas/album";
@@ -15,15 +17,30 @@ import {
 } from "./catalogMerge";
 import { isLocalId, localAlbumId, localArtistId } from "./localIds";
 import { loadNameIndex } from "./nameIndex";
+import { unknownAlbum, unknownArtist } from "./provisional";
+import {
+  isUnknownName,
+  UNKNOWN_ALBUM,
+  UNKNOWN_ARTIST,
+  UNKNOWN_NAME,
+  UNKNOWN_SONG,
+} from "./unknownNames";
 
 const TRACKS_PER_STEP = 500;
 
 /** A track object can have another ID than the one that was asked for. */
 type CatalogTrack = SpotifyTrack & { linked_from?: { id?: string } };
 
-export const trackFromSpotify = (track: SpotifyTrack): Track => ({
-  album: track.album.id,
-  artists: track.artists.map((artist) => artist.id),
+const nameOr = (name: string | null | undefined, unknown: string) =>
+  isUnknownName(name) ? unknown : name!;
+
+/** The artists of a track or an album that Spotify still knows. */
+const artistsOf = (item: { artists?: SpotifyArtist[] } | null | undefined) =>
+  (item?.artists ?? []).filter((artist) => artist?.id);
+
+const trackFromSpotify = (track: SpotifyTrack): Track => ({
+  album: track.album?.id || unknownAlbum.id,
+  artists: artistIdsOf(track),
   disc_number: track.disc_number,
   duration_ms: track.duration_ms,
   explicit: track.explicit,
@@ -31,28 +48,36 @@ export const trackFromSpotify = (track: SpotifyTrack): Track => ({
   href: track.href,
   id: track.id,
   is_local: track.is_local,
-  name: track.name,
+  name: nameOr(track.name, UNKNOWN_SONG),
   preview_url: track.preview_url,
   track_number: track.track_number,
   type: track.type,
   uri: track.uri,
 });
 
+function artistIdsOf(track: SpotifyTrack) {
+  const [own, ofAlbum] = [artistsOf(track), artistsOf(track.album)];
+  const ids = (own.length > 0 ? own : ofAlbum).map((artist) => artist.id);
+  return ids.length > 0 ? ids : [unknownArtist.id];
+}
+
 /**
  * Turns the album object inside a Spotify track into a stored album. That
  * object lacks only the track list and the copyrights of a full album, which
  * your_spotify does not show. Spotify no longer gives album genres.
  */
-const albumFromSpotify = (album: SpotifyAlbum): Album => ({
+export const albumFromSpotify = (
+  album: Omit<SpotifyAlbum, "tracks">,
+): Album => ({
   album_type: album.album_type,
-  artists: album.artists.map((artist) => artist.id),
+  artists: artistsOf(album).map((artist) => artist.id),
   copyrights: [],
   external_urls: album.external_urls,
   genres: [],
   href: album.href,
   id: album.id,
   images: album.images ?? [],
-  name: album.name,
+  name: nameOr(album.name, UNKNOWN_ALBUM),
   release_date: album.release_date,
   release_date_precision: album.release_date_precision,
   type: album.type,
@@ -66,24 +91,28 @@ export const artistFromSpotify = (artist: SpotifyArtist): Artist => ({
   href: artist.href,
   id: artist.id,
   images: artist.images ?? [],
-  name: artist.name,
+  name: nameOr(artist.name, UNKNOWN_ARTIST),
   type: artist.type,
   uri: artist.uri,
 });
+
+/** Local files have no ID at Spotify. */
+export const hasSpotifyId = (
+  track: SpotifyTrack | null | undefined,
+): track is SpotifyTrack => Boolean(track?.id && !track.is_local);
 
 /**
  * Local files and podcast episodes are not in the catalog. A track that
  * Spotify removed is an object without a name, which must not replace the
  * name from the streaming history.
  */
-export const isCatalogTrack = (track: SpotifyTrack) =>
-  Boolean(
-    track.id &&
-    !track.is_local &&
-    track.name &&
-    track.album?.id &&
-    track.artists?.[0],
-  );
+export const isCatalogTrack = (
+  track: SpotifyTrack | null | undefined,
+): track is SpotifyTrack =>
+  hasSpotifyId(track) &&
+  !isUnknownName(track.name) &&
+  Boolean(track.album?.id) &&
+  artistsOf(track).length > 0;
 
 /**
  * Stores Spotify track objects with their albums and artists, and replaces
@@ -121,19 +150,16 @@ export async function storeCatalogTracks(spotifyTracks: CatalogTrack[]) {
     (album) => album.id,
   );
   const artists = uniqBy(
-    [
-      ...albums.flatMap((album) => album.artists),
-      ...spotifyTracks.flatMap((track) => track.artists),
-    ],
+    [...albums.flatMap(artistsOf), ...spotifyTracks.flatMap(artistsOf)],
     (artist) => artist.id,
   );
   // Artists before albums before tracks, so that no stored document ever
   // refers to a missing one.
-  const newArtists = await insertNewById(
+  const newArtists = await storeWithName(
     ArtistModel,
     artists.map(artistFromSpotify),
   );
-  const newAlbums = await insertNewById(
+  const newAlbums = await storeWithName(
     AlbumModel,
     albums.map(albumFromSpotify),
   );
@@ -161,6 +187,72 @@ export async function storeCatalogTracks(spotifyTracks: CatalogTrack[]) {
     albumIds: newAlbums.map((album) => album.id),
     artistIds: newArtists.map((artist) => artist.id),
   };
+}
+
+/**
+ * Stores the tracks of plays, for callers that hold longWriteDbLock already.
+ * Every track gets an entry in the catalogue, also if Spotify has removed it
+ * and gives no name: the play happened.
+ */
+export async function storePlayedTracks(spotifyTracks: SpotifyTrack[]) {
+  const added = await storeCatalogTracks(spotifyTracks.filter(isCatalogTrack));
+  const incomplete = uniqBy(
+    spotifyTracks.filter(
+      (track): boolean => hasSpotifyId(track) && !isCatalogTrack(track),
+    ),
+    (track) => track.id,
+  );
+  const stored = new Set(
+    await TrackModel.distinct("id", {
+      id: { $in: incomplete.map((track) => track.id) },
+    }),
+  );
+  const missing = incomplete.filter((track) => !stored.has(track.id));
+  if (missing.length === 0) {
+    return added;
+  }
+  const albums = missing.flatMap(({ album }) => (album?.id ? [album] : []));
+  const artists = [...missing, ...albums].flatMap(artistsOf);
+  const newArtists = await insertNewById(ArtistModel, [
+    unknownArtist,
+    ...artists.map(artistFromSpotify),
+  ]);
+  const newAlbums = await insertNewById(AlbumModel, [
+    unknownAlbum,
+    ...albums.map(albumFromSpotify),
+  ]);
+  await insertNewById(
+    TrackModel,
+    missing.map((track) => ({ ...trackFromSpotify(track), provisional: true })),
+  );
+  return {
+    trackIds: [...added.trackIds, ...missing.map((track) => track.id)],
+    albumIds: [...added.albumIds, ...newAlbums.map((album) => album.id)],
+    artistIds: [...added.artistIds, ...newArtists.map((artist) => artist.id)],
+  };
+}
+
+/**
+ * Inserts the artists or albums that are not stored yet, and returns them.
+ * One that is stored without a name gets the name that it has now.
+ */
+async function storeWithName<T extends { id: string; name: string }>(
+  model: Model<T>,
+  items: T[],
+) {
+  const added = await insertNewById(model, items);
+  const named = items.filter(({ name }) => !isUnknownName(name));
+  const unnamed = await model
+    .find(
+      { id: { $in: named.map(({ id }) => id) }, name: UNKNOWN_NAME },
+      { _id: 0, id: 1 },
+    )
+    .lean<{ id: string }[]>();
+  for (const { id } of unnamed) {
+    const { name } = named.find((item) => item.id === id)!;
+    await model.updateOne({ id }, { $set: { name } });
+  }
+  return added;
 }
 
 /** Finds the stored provisional tracks that `spotifyTracks` describe. */
@@ -200,12 +292,13 @@ function findRenamedArtists(provisional: Track[], resolved: SpotifyTrack[]) {
   provisional.forEach((old, i) => {
     const track = resolved[i]!;
     const oldId = old.artists[0] ?? "";
-    const hasOldName = [...track.artists, ...track.album.artists].some(
+    const artists = artistsOf(track);
+    const hasOldName = [...artists, ...artistsOf(track.album)].some(
       ({ name }) => name && localArtistId(name) === oldId,
     );
     if (isLocalId(oldId) && !hasOldName) {
       const realIds = renamed.get(oldId) ?? new Set();
-      renamed.set(oldId, realIds.add(track.artists[0]!.id));
+      renamed.set(oldId, realIds.add(artists[0]!.id));
     }
   });
   return renamed;
@@ -222,8 +315,8 @@ async function mergeByName(albums: SpotifyAlbum[], artists: SpotifyArtist[]) {
     }
   }
   const realAlbums = new Map<string, string>();
-  for (const album of albums) {
-    for (const artist of album.artists.filter(({ name }) => name)) {
+  for (const album of albums.filter(({ name }) => name)) {
+    for (const artist of artistsOf(album).filter(({ name }) => name)) {
       const localId = localAlbumId(artist.name, album.name);
       if (!realAlbums.has(localId)) {
         realAlbums.set(localId, album.id);
@@ -259,7 +352,7 @@ export async function upsertArtistsFromSpotify(
     return;
   }
   await longWriteDbLock.run(async () => {
-    await insertNewById(ArtistModel, artists.map(artistFromSpotify));
+    await storeWithName(ArtistModel, artists.map(artistFromSpotify));
     const withPicture = artists.filter((artist) => artist.images?.[0]);
     if (withPicture.length > 0) {
       await ArtistModel.bulkWrite(

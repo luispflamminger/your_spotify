@@ -4,6 +4,7 @@ import {
   LibraryItemModel,
   LibraryPlaylistModel,
   LibraryStateModel,
+  TrackModel,
   UserModel,
 } from "../../database/Models";
 import {
@@ -11,11 +12,11 @@ import {
   LibraryList,
   LibraryListState,
 } from "../../database/schemas/library";
-import { SpotifyTrack } from "../../database/schemas/track";
 import {
   isCatalogTrack,
   upsertArtistsFromSpotify,
 } from "../../spotify/catalog";
+import { HAS_NAME, isUnknownName } from "../../spotify/unknownNames";
 import { HttpError } from "../../tools/apis/queueHttpClient";
 import {
   SavedAlbum,
@@ -25,6 +26,7 @@ import {
 } from "../../tools/apis/spotifyApi";
 import { logger } from "../../tools/logger";
 import { chunk } from "../../tools/misc";
+import { compact } from "../../tools/utils";
 import { storeCatalog } from "./catalog";
 import { announceNewLikedTracks } from "./events";
 import { isPermissionError } from "./permissions";
@@ -196,18 +198,13 @@ async function syncSortedList<T>(
   return { added, removed };
 }
 
-/** Spotify gives null for a song that is no longer available. */
-const isStorable = (
-  track: SpotifyTrack | null | undefined,
-): track is SpotifyTrack => Boolean(track && isCatalogTrack(track));
-
 const syncTracks = (sync: ListSync) =>
   syncSortedList<SavedTrack>(
     sync,
     "track",
     sync.api.savedTracksPages(REQUEST_CONFIG),
     ({ track, added_at }) =>
-      isStorable(track)
+      isCatalogTrack(track)
         ? { id: track.id, addedAt: new Date(added_at) }
         : undefined,
     (entries) => storeCatalog({ tracks: entries.map((entry) => entry.track) }),
@@ -219,7 +216,9 @@ const syncAlbums = (sync: ListSync) =>
     "album",
     sync.api.savedAlbumsPages(REQUEST_CONFIG),
     ({ album, added_at }) =>
-      album?.id ? { id: album.id, addedAt: new Date(added_at) } : undefined,
+      album?.id && !isUnknownName(album.name)
+        ? { id: album.id, addedAt: new Date(added_at) }
+        : undefined,
     (entries) =>
       storeCatalog({
         albums: entries.map((entry) => entry.album),
@@ -233,7 +232,9 @@ const syncAlbums = (sync: ListSync) =>
   );
 
 async function syncArtists(sync: ListSync) {
-  const artists = await sync.api.followedArtists(REQUEST_CONFIG);
+  const artists = compact(
+    await sync.api.followedArtists(REQUEST_CONFIG),
+  ).filter(({ id, name }) => id && !isUnknownName(name));
   await upsertArtistsFromSpotify(artists);
   const items = artists.map(({ id }) => ({ id }));
   const added = await storeItems(sync, "artist", items);
@@ -256,12 +257,12 @@ async function storePlaylists(
         filter: { owner, id: playlist.id },
         update: {
           $set: {
-            name: playlist.name,
+            name: playlist.name?.trim() || "Playlist without a name",
             description: playlist.description ?? "",
             image: playlist.images?.[0]?.url ?? "",
-            creatorId: playlist.owner.id,
-            creatorName: playlist.owner.display_name ?? "",
-            own: playlist.owner.id === spotifyId,
+            creatorId: playlist.owner?.id ?? "",
+            creatorName: playlist.owner?.display_name ?? "",
+            own: Boolean(spotifyId) && playlist.owner?.id === spotifyId,
             collaborative: playlist.collaborative,
             public: playlist.public ?? false,
             snapshotId: playlist.snapshot_id,
@@ -328,8 +329,18 @@ async function syncPlaylistItems({ owner, api }: ListSync) {
       }
       throw e;
     }
+    // A song that is no longer available has no name, but it is still in the
+    // playlist. Keep it if the catalogue has its name from before.
+    const known = new Set(
+      await TrackModel.distinct("id", {
+        id: { $in: entries.flatMap(({ item }) => item?.id ?? []) },
+        name: HAS_NAME,
+      }),
+    );
     const items = entries.flatMap(({ item, added_at }) =>
-      isStorable(item) ? [{ item, added_at }] : [],
+      (item && known.has(item.id)) || isCatalogTrack(item)
+        ? [{ item, added_at }]
+        : [],
     );
     for (const part of chunk(items, 200)) {
       await storeCatalog({ tracks: part.map((entry) => entry.item) });
