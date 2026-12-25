@@ -84,7 +84,7 @@ function RhythmStory({ report }: { report: RhythmReport }) {
             title="Your week"
             description={
               total > 0
-                ? `Most music plays on ${WEEKDAYS[Math.floor(peak / 24)]}s from ${peak % 24}:00 to ${(peak % 24) + 1}:00. Darker or lighter fields are hours with more music.`
+                ? `Most music plays on ${WEEKDAYS[Math.floor(peak / 24)]}s from ${peak % 24}:00 to ${(peak % 24) + 1}:00.`
                 : undefined
             }>
             {years.length > 1 && (

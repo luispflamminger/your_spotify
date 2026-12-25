@@ -23,6 +23,10 @@ const HOURS = Array.from(
   (_, index) => (index + START_HOUR) % 24,
 );
 
+/** How much of the day has passed, from 0 at the start hour to 1. */
+const dayPart = (minute: number) =>
+  ((minute - START_HOUR * 60 + 24 * 60) % (24 * 60)) / (24 * 60);
+
 /** One hill per year over the hours of the day. */
 export function ClockRidges({ years }: { years: RhythmYear[] }) {
   const [box, width] = useWidth();
@@ -64,23 +68,25 @@ export function ClockRidges({ years }: { years: RhythmYear[] }) {
             role="img"
             aria-label="Share of the listening time per hour in each year"
             {...handlers}>
-            {rows.map(({ year, shares, middle }, row) => {
-              const passed = (middle - START_HOUR * 60 + 24 * 60) % (24 * 60);
-              return (
-                <g key={year} transform={`translate(0 ${RIDGE + row * ROW})`}>
-                  <path className={s.hill} d={shape(shares) ?? ""} />
-                  <line className={s.base} x1={LABEL_WIDTH} x2={width} />
-                  <text className={s.year} y={-4}>
-                    {year}
-                  </text>
-                  <circle
-                    className={s.middle}
-                    cx={LABEL_WIDTH + (passed / (24 * 60)) * inner}
-                    r={5}
-                  />
-                </g>
-              );
-            })}
+            {rows.map(({ year, shares }, row) => (
+              <g key={year} transform={`translate(0 ${RIDGE + row * ROW})`}>
+                <path className={s.hill} d={shape(shares) ?? ""} />
+                <line className={s.base} x1={LABEL_WIDTH} x2={width} />
+                <text className={s.year} y={-4}>
+                  {year}
+                </text>
+              </g>
+            ))}
+            {/* After all hills, because each hill reaches into the row above. */}
+            {rows.map(({ year, middle }, row) => (
+              <circle
+                key={year}
+                className={s.middle}
+                cx={LABEL_WIDTH + dayPart(middle) * inner}
+                cy={RIDGE + row * ROW}
+                r={5}
+              />
+            ))}
             {index !== undefined && (
               <line
                 className={s.crosshair}

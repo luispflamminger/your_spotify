@@ -119,13 +119,13 @@ function GenreSky({
   return (
     <div className={s.layout}>
       <div ref={box} className={s.sky}>
-        <div className={s.controls}>{controls}</div>
         {width > 0 && (
           <Stars
             map={map}
             width={width}
             selected={genre?.genre}
             family={family}
+            controls={controls}
             onSelect={setSelected}
           />
         )}
@@ -150,22 +150,22 @@ function GenreSky({
           Large stars are genres with much listening time. Lines join genres
           that share artists, so related music is near.
         </p>
-        <ol className={s.top} aria-label="Most played genres">
-          {map.nodes.slice(0, TOP_GENRES).map((node) => (
-            <li key={node.genre}>
-              <button
-                type="button"
-                aria-pressed={node.genre === genre?.genre}
-                onClick={() => setSelected(node.genre)}>
-                <i style={{ background: familyColor(node.family) }} />
-                {node.label}
-                <span>{formatListening(node.durationMs)}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
       </div>
       {genre && <GenreDetail node={genre} range={range} />}
+      <ol className={s.top} aria-label="Most played genres">
+        {map.nodes.slice(0, TOP_GENRES).map((node) => (
+          <li key={node.genre}>
+            <button
+              type="button"
+              aria-pressed={node.genre === genre?.genre}
+              onClick={() => setSelected(node.genre)}>
+              <i style={{ background: familyColor(node.family) }} />
+              {node.label}
+              <span>{formatListening(node.durationMs)}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -178,12 +178,14 @@ function Stars({
   width,
   selected,
   family,
+  controls,
   onSelect,
 }: {
   map: GenreMap;
   width: number;
   selected?: string;
   family?: string;
+  controls: ReactNode;
   onSelect: (genre: string) => void;
 }) {
   const height = Math.round(Math.min(640, Math.max(420, width * 0.78)));
@@ -210,9 +212,28 @@ function Stars({
   );
   const isDimmed = (star: GenreNode) =>
     family !== undefined && star.family !== family;
-  const labels = placeLabels(stars, selected);
+  const labels = placeLabels(stars, width, selected);
   return (
     <figure className={s.stars}>
+      <div className={s.controls}>
+        {controls}
+        <span className={s.zoom}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Add />}
+            aria-label="Zoom in"
+            onClick={() => zoomBy(1.8)}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Remove />}
+            aria-label="Zoom out"
+            onClick={() => zoomBy(1 / 1.8)}
+          />
+        </span>
+      </div>
       <svg
         ref={ref}
         width={width}
@@ -269,20 +290,6 @@ function Stars({
           </text>
         ))}
       </svg>
-      <span className={s.zoom}>
-        <Button
-          size="sm"
-          icon={<Add />}
-          aria-label="Zoom in"
-          onClick={() => zoomBy(1.8)}
-        />
-        <Button
-          size="sm"
-          icon={<Remove />}
-          aria-label="Zoom out"
-          onClick={() => zoomBy(1 / 1.8)}
-        />
-      </span>
       <DataList
         label="Genres"
         rows={map.nodes.map(
@@ -300,7 +307,7 @@ const LINE_HEIGHT = 15;
 /** Names in the order of the size, each one only where it covers no other. */
 function placeLabels<
   Star extends GenreNode & { left: number; top: number; radius: number },
->(stars: Star[], selected?: string) {
+>(stars: Star[], width: number, selected?: string) {
   const placed: (Star & { labelX: number; labelY: number; half: number })[] =
     [];
   const order = [...stars].sort(
@@ -311,7 +318,11 @@ function placeLabels<
     const label = {
       ...star,
       half,
-      labelX: star.left,
+      // At the edge, the name moves inwards, but not away from its star.
+      labelX:
+        star.left < 0 || star.left > width
+          ? star.left
+          : Math.min(width - half, Math.max(half, star.left)),
       labelY:
         star.radius > half + 2
           ? star.top

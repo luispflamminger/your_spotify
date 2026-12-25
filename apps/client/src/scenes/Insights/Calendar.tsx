@@ -86,18 +86,16 @@ export function Calendar({
         <h3>{year}</h3>
         <span>{formatListening(total * 60_000)} of music</span>
         <div>
-          <Button
-            size="sm"
-            disabled={year === firstYear}
-            onClick={() => setYear(year - 1)}>
-            {year - 1}
-          </Button>
-          <Button
-            size="sm"
-            disabled={year === lastYear}
-            onClick={() => setYear(year + 1)}>
-            {year + 1}
-          </Button>
+          {year > firstYear && (
+            <Button size="sm" onClick={() => setYear(year - 1)}>
+              {year - 1}
+            </Button>
+          )}
+          {year < lastYear && (
+            <Button size="sm" onClick={() => setYear(year + 1)}>
+              {year + 1}
+            </Button>
+          )}
         </div>
       </div>
       <div className={s.months}>

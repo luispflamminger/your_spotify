@@ -184,13 +184,16 @@ function LifeStory({
                       key={entry.from}
                       type="button"
                       aria-pressed={index === eraIndex}
+                      data-shown={entry === (era ?? longest)}
                       aria-label={`${eraName(entry, artists)}, ${datesOf(entry)}`}
                       title={`${eraName(entry, artists)}, ${datesOf(entry)}`}
                       style={{ left, width: right - left - 2 }}
                       onClick={() =>
                         selectEra(index === eraIndex ? undefined : index)
                       }>
-                      {right - left > 76 && eraName(entry, artists)}
+                      {right - left > 76
+                        ? eraName(entry, artists)
+                        : right - left > 14 && index + 1}
                     </button>
                   )
                 );
@@ -398,7 +401,10 @@ function EraDetail({
   position: number;
   count: number;
 }) {
-  const known = era.artists.filter(({ id }) => artists[id]);
+  // The first ones name the era: they were played much more than at other times.
+  const known = era.artists
+    .filter(({ id }) => artists[id])
+    .sort((a, b) => b.ms - a.ms);
   return (
     <section className={s.era}>
       <header>
@@ -427,7 +433,7 @@ function EraDetail({
       </header>
       <div className={s.eralists}>
         <div>
-          <h3>Artists of this era</h3>
+          <h3>Played much more than at other times</h3>
           <EntityList ordered>
             {known.map(({ id, ms, share }) => (
               <EntityRow

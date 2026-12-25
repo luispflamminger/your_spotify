@@ -51,7 +51,10 @@
 }
 
 .note {
-  fill: var(--ink-3);
+  fill: var(--ink-2);
+  stroke: var(--bg);
+  stroke-width: 4px;
+  paint-order: stroke;
   font-size: var(--text-xs);
 }
 

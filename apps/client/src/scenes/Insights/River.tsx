@@ -218,7 +218,7 @@ export function visibleStreams(
 }
 
 const niceHours = (hours: number) =>
-  [50, 25, 20, 10, 5, 2, 1].find((step) => step <= hours / 2.5) ?? 1;
+  [50, 25, 20, 10, 5, 2, 1].find((step) => step <= hours / 6) ?? 1;
 
 function yearTicks(firstMonth: string, [from, to]: TimeWindow) {
   const [year, month] = firstMonth.split("-").map(Number) as [number, number];
