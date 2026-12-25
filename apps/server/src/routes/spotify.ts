@@ -17,7 +17,9 @@ import {
   getBest,
   ItemType,
   getBestOfHour,
-  getMostListenedSongOfArtist,
+  getHistory,
+  getMostListenedOf,
+  getRanks,
   getArtists,
 } from "../database";
 import {
@@ -84,6 +86,35 @@ router.get("/gethistory", isLoggedOrGuest, async (req, res) => {
     start && end ? { start, end } : undefined,
   );
   res.status(200).send(tracks);
+});
+
+const isTimezone = (value: string) => {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const historySchema = z.object({
+  number: z.preprocess(toNumber, z.number().int().min(1).max(100).default(50)),
+  offset: z.preprocess(toNumber, z.number().int().min(0).default(0)),
+  start: z.preprocess(
+    toDate,
+    z.date().default(() => new Date(0)),
+  ),
+  end: z.preprocess(
+    toDate,
+    z.date().default(() => new Date()),
+  ),
+  timezone: z.string().refine(isTimezone),
+});
+
+router.get("/history", isLoggedOrGuest, async (req, res) => {
+  const { user } = req as LoggedRequest;
+  const query = validate(req.query, historySchema);
+  res.status(200).send(await getHistory(user._id.toString(), query));
 });
 
 const interval = z.object({
@@ -187,6 +218,9 @@ router.get("/best_artists_per", isLoggedOrGuest, async (req, res) => {
   res.status(200).send(result);
 });
 
+/** Without a value, the setting of the user decides. */
+const metricSchema = z.enum(["number", "duration"]);
+
 const intervalPerSchemaNbOffset = z.object({
   start: z.preprocess(toDate, z.date()),
   end: z.preprocess(
@@ -195,38 +229,86 @@ const intervalPerSchemaNbOffset = z.object({
   ),
   nb: z.preprocess(toNumber, z.number().min(1).max(30)),
   offset: z.preprocess(toNumber, z.number().min(0).default(0)),
+  metric: metricSchema.optional(),
 });
 
 router.get("/top/songs", isLoggedOrGuest, async (req, res) => {
   const { user } = req as LoggedRequest;
-  const { start, end, nb, offset } = validate(
+  const { start, end, nb, offset, metric } = validate(
     req.query,
     intervalPerSchemaNbOffset,
   );
 
-  const result = await getBest(ItemType.track, user, start, end, nb, offset);
+  const result = await getBest(
+    ItemType.track,
+    user,
+    start,
+    end,
+    nb,
+    offset,
+    metric,
+  );
   res.status(200).send(result);
 });
 
 router.get("/top/artists", isLoggedOrGuest, async (req, res) => {
   const { user } = req as LoggedRequest;
-  const { start, end, nb, offset } = validate(
+  const { start, end, nb, offset, metric } = validate(
     req.query,
     intervalPerSchemaNbOffset,
   );
 
-  const result = await getBest(ItemType.artist, user, start, end, nb, offset);
+  const result = await getBest(
+    ItemType.artist,
+    user,
+    start,
+    end,
+    nb,
+    offset,
+    metric,
+  );
   res.status(200).send(result);
 });
 
 router.get("/top/albums", isLoggedOrGuest, async (req, res) => {
   const { user } = req as LoggedRequest;
-  const { start, end, nb, offset } = validate(
+  const { start, end, nb, offset, metric } = validate(
     req.query,
     intervalPerSchemaNbOffset,
   );
 
-  const result = await getBest(ItemType.album, user, start, end, nb, offset);
+  const result = await getBest(
+    ItemType.album,
+    user,
+    start,
+    end,
+    nb,
+    offset,
+    metric,
+  );
+  res.status(200).send(result);
+});
+
+const ranksSchema = z.object({
+  type: z.enum(["track", "artist", "album"]),
+  ids: z.string(),
+  start: z.preprocess(toDate, z.date()),
+  end: z.preprocess(toDate, z.date()),
+  metric: metricSchema.optional(),
+});
+
+router.get("/top/ranks", isLoggedOrGuest, async (req, res) => {
+  const { user } = req as LoggedRequest;
+  const { type, ids, start, end, metric } = validate(req.query, ranksSchema);
+
+  const result = await getRanks(
+    ItemType[type],
+    user,
+    start,
+    end,
+    ids.split(","),
+    metric,
+  );
   res.status(200).send(result);
 });
 
@@ -382,6 +464,7 @@ const createPlaylistFromTop = z.object({
     ),
   }),
   nb: z.number(),
+  metric: metricSchema.optional(),
 });
 
 const createPlaylistFromAffinity = z.object({
@@ -428,7 +511,7 @@ router.post("/playlist/create", logged, withHttpClient, async (req, res) => {
   let playlistName = body.name;
   let spotifyIds: string[];
   if (body.type === "top") {
-    const { interval: intervalData, nb } = body;
+    const { interval: intervalData, nb, metric } = body;
     const items = await getBest(
       ItemType.track,
       user,
@@ -436,6 +519,7 @@ router.post("/playlist/create", logged, withHttpClient, async (req, res) => {
       intervalData.end,
       nb,
       0,
+      metric,
     );
     spotifyIds = items.map((item) => item.track.id);
     if (!playlistName) {
@@ -463,9 +547,11 @@ router.post("/playlist/create", logged, withHttpClient, async (req, res) => {
       res.status(404).end();
       return;
     }
-    const mostListened = await getMostListenedSongOfArtist(
+    const mostListened = await getMostListenedOf(
+      ItemType.artist,
       user,
       artist.id,
+      "track",
       body.nb,
     );
     spotifyIds = mostListened.map((item) => item.track.id);

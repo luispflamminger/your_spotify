@@ -24,17 +24,101 @@
   z-index: -1;
   inset: 1px 0;
   border-radius: inherit;
-  background: var(--accent-soft);
+  background: linear-gradient(90deg, transparent, var(--accent-soft));
   transform-origin: left;
+}
+
+.selected,
+.selected:hover,
+.current {
+  background: var(--accent-soft);
+}
+
+/* In selection mode, the whole row is the checkbox. */
+.checkbox {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.checkbox::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.artwork {
+  position: relative;
+  flex: none;
+}
+
+.play {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: none;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: min(8%, 12px);
+  background: rgb(0 0 0 / 55%);
+  color: white;
+  cursor: pointer;
+}
+
+.play:focus-visible {
+  display: grid;
+}
+
+/* A touch screen has the same action in the menu of the row. */
+@media (hover: hover) {
+  .play {
+    display: grid;
+    opacity: 0;
+    transition: opacity var(--fast);
+  }
+
+  .root:hover .play,
+  .play:focus-visible {
+    opacity: 1;
+  }
 }
 
 .rank {
   flex: none;
+  display: grid;
+  justify-items: end;
   min-width: 1.6em;
+  line-height: 1.3;
   color: var(--ink-3);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+.withchange {
+  min-width: 2.6em;
+}
+
+.rank small {
+  font-size: 0.6875rem;
+  font-weight: 550;
+}
+
+.up {
+  color: var(--good);
+}
+
+.down {
+  color: var(--danger);
+}
+
+.new {
+  color: var(--accent);
 }
 
 .texts {
@@ -102,4 +186,16 @@
 .detail a:hover {
   color: var(--ink);
   text-decoration: underline;
+}
+
+/* On a phone, the name needs the room more than the gaps do. */
+@media (max-width: 599px) {
+  .root {
+    gap: var(--space-2);
+    padding-inline: var(--space-2) 0;
+  }
+
+  .trailing {
+    gap: 0;
+  }
 }

@@ -42,7 +42,13 @@ jobs:
         run: pnpm -r --if-present typecheck
 
       - name: Test
-        run: pnpm --filter @your_spotify/server test
+        run: pnpm -r --if-present test
 
       - name: Build
         run: pnpm -r --if-present build
+
+      - name: Install Chromium
+        run: pnpm --filter @your_spotify/e2e exec playwright install --with-deps --only-shell chromium
+
+      - name: Open every page
+        run: pnpm --filter @your_spotify/e2e smoke

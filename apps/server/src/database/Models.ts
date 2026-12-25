@@ -28,6 +28,7 @@ import {
   RadarSourceStateSchema,
   RadarVenueSchema,
 } from "./schemas/radar";
+import { RecapSchema } from "./schemas/recap";
 import { SkipSchema } from "./schemas/skip";
 import { TrackSchema } from "./schemas/track";
 import { UserSchema } from "./schemas/user";
@@ -64,6 +65,7 @@ export const LibraryBacklogModel = model(
   "LibraryBacklog",
   LibraryBacklogSchema,
 );
+export const RecapModel = model("Recap", RecapSchema);
 export const PrivateDataModel = model("PrivateData", PrivateDataSchema);
 export const ArtistGenresModel = model("ArtistGenres", ArtistGenresSchema);
 export const ArtistSimilarityModel = model(

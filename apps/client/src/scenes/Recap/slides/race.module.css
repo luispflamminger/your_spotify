@@ -1,0 +1,107 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--u));
+  padding: calc(var(--top) + 2 * var(--u)) calc(6 * var(--u)) var(--bottom);
+}
+
+.title {
+  display: grid;
+  align-content: start;
+  gap: calc(2 * var(--u));
+  min-height: calc(37 * var(--u));
+}
+
+.track {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(3 * var(--u));
+  min-height: 0;
+}
+
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 calc(6 * var(--u)) 0 calc(2 * var(--u));
+}
+
+.plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.line {
+  fill: none;
+  stroke-width: calc(1.9 * var(--u));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.head {
+  position: absolute;
+  width: calc(12.5 * var(--u));
+  margin: calc(-6.25 * var(--u));
+  border: calc(0.9 * var(--u)) solid;
+  border-radius: 50%;
+}
+
+.legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(1.4 * var(--u)) calc(4 * var(--u));
+  margin: 0;
+  padding: 0;
+  font-size: calc(3.9 * var(--t));
+  font-weight: 600;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: calc(1.6 * var(--u));
+  min-width: 0;
+}
+
+.legend i {
+  flex: none;
+  width: calc(3 * var(--u));
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.legend span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .root {
+    padding-inline: calc(12 * var(--u));
+  }
+
+  .title {
+    min-height: calc(22 * var(--u));
+  }
+
+  .track {
+    flex-direction: row;
+    gap: calc(4 * var(--u));
+  }
+
+  /* The names stand at the end of their lines. */
+  .legend {
+    grid-template: repeat(7, minmax(0, 1fr)) / calc(38 * var(--u));
+    gap: 0;
+    font-size: calc(3.2 * var(--u));
+  }
+}

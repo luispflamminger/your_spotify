@@ -99,7 +99,10 @@ test("the calendar works without a cookie, but only with the address", async () 
   const answer = await read(calendarUrl);
   expect(answer.status).toBe(200);
   expect(answer.headers.get("content-type")).toContain("text/calendar");
-  expect((await read(calendarUrl.replace(/.\.ics/, "_.ics"))).status).toBe(404);
+  const wrong = calendarUrl.replace(/(.)\.ics/, (_: string, last: string) =>
+    last === "a" ? "b.ics" : "a.ics",
+  );
+  expect((await read(wrong)).status).toBe(404);
   const renewed = (await call("POST", "/calendar/renew")).body;
   expect((await read(calendarUrl)).status).toBe(404);
   expect((await read(renewed.calendarUrl)).status).toBe(200);

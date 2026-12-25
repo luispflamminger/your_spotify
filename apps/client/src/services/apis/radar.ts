@@ -163,6 +163,10 @@ export const radarApi = {
     get<{ concerts: Concert[]; releases: Release[] }>("/radar/teaser"),
 
   artists: () => get<{ artists: WatchedArtist[] }>("/radar/artists"),
+  ofArtist: (id: string) =>
+    get<{ concerts: Concert[]; releases: Release[] }>(
+      `/radar/artist/${encodeURIComponent(id)}`,
+    ),
   chooseArtist: (id: string, choice: ArtistChoice | null) =>
     put<void>(`/radar/artists/${encodeURIComponent(id)}`, { choice }),
 

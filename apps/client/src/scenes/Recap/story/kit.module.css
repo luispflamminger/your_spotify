@@ -1,0 +1,81 @@
+.words {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 780;
+  font-stretch: 82%;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+/* The mask hides a word below its line. It is larger than the line, so that
+   it does not cut off accents and descenders. */
+.mask {
+  display: inline-block;
+  margin: -0.14em 0.22em -0.2em -0.04em;
+  padding: 0.14em 0 0.2em 0.04em;
+  overflow: clip;
+  vertical-align: bottom;
+}
+
+.mask:last-child {
+  margin-right: 0;
+}
+
+.mask > span {
+  display: inline-block;
+}
+
+.count {
+  position: relative;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+.countspace {
+  opacity: 0;
+}
+
+.countvalue {
+  position: absolute;
+  inset: 0;
+  text-align: inherit;
+}
+
+.cover {
+  position: relative;
+  display: block;
+  flex: none;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: calc(0.8 * var(--u));
+  background: var(--fill);
+}
+
+.round {
+  border-radius: 50%;
+}
+
+.cover > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.letter {
+  font-family: var(--font-display);
+  font-size: 50px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+/* For screen readers: the animated text next to it is split into words. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

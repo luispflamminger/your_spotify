@@ -6,8 +6,7 @@
     "start": "rsbuild dev --host",
     "build": "rsbuild build",
     "preview": "rsbuild preview",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject",
+    "test": "vitest run",
     "lint": "oxlint -c ../dev/.oxlintrc.json . && oxfmt -c ../dev/.oxfmtrc.json --check .",
     "lint:fix": "oxlint -c ../dev/.oxlintrc.json --fix . && oxfmt -c ../dev/.oxfmtrc.json .",
     "typecheck": "tsc --noEmit"
@@ -19,7 +18,6 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@mui/icons-material": "^9.1.1",
     "@mui/material": "^9.1.1",
-    "@mui/system": "^9.1.1",
     "@mui/x-date-pickers": "^9.6.0",
     "@reduxjs/toolkit": "^2.12.0",
     "axios": "^1.18.0",
@@ -30,26 +28,25 @@
     "react": "^19.2.7",
     "react-copy-to-clipboard": "^5.1.1",
     "react-dom": "^19.2.7",
-    "react-infinite-scroll-component": "^7.2.1",
     "react-redux": "^9.3.0",
-    "react-router-dom": "^7.18.0",
-    "recharts": "^3.8.1",
-    "redux": "^5.0.1"
+    "react-router-dom": "^7.18.0"
   },
   "devDependencies": {
-    "@babel/preset-react": "^8.0.1",
     "@rsbuild/core": "catalog:",
     "@rsbuild/plugin-babel": "^2.0.0",
     "@rsbuild/plugin-react": "^2.1.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^26.0.0",
     "@types/react": "^19.2.17",
     "@types/react-copy-to-clipboard": "^5.0.7",
-    "@types/react-date-range": "^1.4.10",
     "@types/react-dom": "^19.2.3",
     "@your_spotify/dev": "workspace:*",
+    "happy-dom": "^21.0.4",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "^5.1.1"
   },
   "browserslist": {
     "production": [

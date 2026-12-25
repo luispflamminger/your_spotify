@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import App from "./App";
 import store from "./services/redux";
 
-import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/bricolage-grotesque/wdth.css";
 import "@fontsource-variable/geist";
 
 import "./index.css";

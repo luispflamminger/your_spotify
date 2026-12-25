@@ -1,0 +1,116 @@
+.root {
+  position: absolute;
+  inset: 0;
+}
+
+.record {
+  position: absolute;
+  right: calc(-26 * var(--u));
+  top: calc(var(--top) + 2 * var(--u));
+  width: calc(100 * var(--u));
+  aspect-ratio: 1;
+}
+
+.record > div {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.vinyl {
+  fill: #0b0908;
+}
+
+.groove {
+  fill: none;
+  stroke: rgb(255 255 255 / 9%);
+  stroke-width: 0.6;
+}
+
+.gleam {
+  fill: rgb(255 255 255 / 8%);
+}
+
+.label {
+  position: absolute;
+  inset: 25%;
+}
+
+.hole {
+  position: absolute;
+  inset: 48.6%;
+  border-radius: 50%;
+  background: var(--ground);
+}
+
+.arm {
+  position: absolute;
+  left: calc(1 * var(--u));
+  top: calc(var(--top) - 4 * var(--u));
+  height: calc(84 * var(--u));
+  overflow: visible;
+  transform-origin: 73% 8%;
+}
+
+.arm circle,
+.arm rect {
+  fill: var(--type);
+}
+
+.arm path {
+  fill: none;
+  stroke: var(--type);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.words {
+  position: absolute;
+  inset: auto calc(6 * var(--u)) calc(var(--bottom) + 2 * var(--u));
+  display: grid;
+  gap: calc(2.4 * var(--u));
+}
+
+.artist {
+  font-family: var(--font-display);
+  font-size: calc(6.4 * var(--u));
+  font-weight: 650;
+  line-height: 1.1;
+  color: var(--pop);
+}
+
+/* Short screens and exported pictures. */
+@container stage (min-aspect-ratio: 1/2) and (max-aspect-ratio: 1/1) {
+  .record {
+    width: calc(76 * var(--u));
+  }
+
+  .arm {
+    height: calc(64 * var(--u));
+  }
+
+  .words h2 {
+    zoom: 0.78;
+  }
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .record {
+    right: calc(-12 * var(--u));
+    top: calc(50% - 62 * var(--u));
+    width: calc(124 * var(--u));
+  }
+
+  .arm {
+    left: calc(100% - 128 * var(--u));
+    top: calc(8 * var(--u));
+    height: calc(100 * var(--u));
+  }
+
+  .words {
+    inset: 0 auto 0 calc(12 * var(--u));
+    width: calc(88 * var(--u));
+    align-content: center;
+  }
+}

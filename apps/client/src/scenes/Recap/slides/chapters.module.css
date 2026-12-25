@@ -1,0 +1,64 @@
+.shelf {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 calc(-3 * var(--u));
+  border-bottom: calc(1.6 * var(--u)) solid var(--type);
+}
+
+.book {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: calc(2.4 * var(--u)) 0;
+  overflow: hidden;
+  border-radius: calc(0.8 * var(--u)) calc(0.8 * var(--u)) 0 0;
+  box-shadow: inset calc(-0.8 * var(--u)) 0 rgb(0 0 0 / 14%);
+}
+
+.book b {
+  font-family: var(--font-display);
+  font-size: calc(9 * var(--u));
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* Like on a spine: the title runs down. */
+.names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+}
+
+.names strong {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 80%;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.names span {
+  max-height: 100%;
+  margin-right: calc(1 * var(--u));
+  overflow: hidden;
+  font-size: calc(3.4 * var(--t));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book time {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: calc(2.9 * var(--t));
+  font-weight: 650;
+  line-height: 1.15;
+  text-align: center;
+}

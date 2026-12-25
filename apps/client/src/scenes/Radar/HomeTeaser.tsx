@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 
-import { radarApi } from "../../services/apis/radar";
+import { Concert, radarApi, Release } from "../../services/apis/radar";
 import { useIsGuest } from "../../services/hooks/hooks";
 import { Artwork, LinkButton, Section, useQuery } from "../../ui";
 import { getPlace } from "./concertText";
@@ -9,19 +9,20 @@ import { artistNames, TYPE_NAMES } from "./ReleaseCover";
 
 import s from "./teaser.module.css";
 
-/**
- * The next concerts and the newest releases, for the home page. It shows
- * nothing when there is nothing new, and nothing to guests.
- */
-export function HomeTeaser() {
-  const isGuest = useIsGuest();
-  const { data } = useQuery(isGuest ? null : "radar-teaser", radarApi.teaser);
+const MAX_RELEASES = 4;
+
+interface TeaserProps {
+  title: string;
+  data: { concerts: Concert[]; releases: Release[] } | undefined;
+}
+
+function Teaser({ title, data }: TeaserProps) {
   if (!data || (data.concerts.length === 0 && data.releases.length === 0)) {
     return null;
   }
   return (
     <Section
-      title="On your radar"
+      title={title}
       actions={
         <LinkButton to="/radar" variant="ghost" size="sm">
           Open Radar
@@ -49,7 +50,7 @@ export function HomeTeaser() {
         )}
         {data.releases.length > 0 && (
           <ul className={s.releases}>
-            {data.releases.map((release) => (
+            {data.releases.slice(0, MAX_RELEASES).map((release) => (
               <li key={release.id}>
                 <Link to="/radar/releases">
                   <Artwork
@@ -69,4 +70,23 @@ export function HomeTeaser() {
       </div>
     </Section>
   );
+}
+
+/**
+ * The next concerts and the newest releases, for the home page. It shows
+ * nothing when there is nothing new, and nothing to guests.
+ */
+export function HomeTeaser() {
+  const isGuest = useIsGuest();
+  const { data } = useQuery(isGuest ? null : "radar-teaser", radarApi.teaser);
+  return <Teaser title="On your radar" data={data} />;
+}
+
+/** The same for the page of one artist. */
+export function ArtistTeaser({ id }: { id: string }) {
+  const isGuest = useIsGuest();
+  const { data } = useQuery(isGuest ? null : `radar-artist-${id}`, () =>
+    radarApi.ofArtist(id),
+  );
+  return <Teaser title="Coming up and new" data={data} />;
 }

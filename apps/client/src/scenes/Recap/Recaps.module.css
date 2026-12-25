@@ -1,0 +1,82 @@
+.posters {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-7);
+}
+
+.years {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 44%), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.cover {
+  display: block;
+  border-radius: var(--radius);
+  text-decoration: none;
+  transition: transform 400ms var(--ease-out);
+}
+
+.cover:hover {
+  transform: translateY(-4px);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.months {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.month {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+}
+
+.month:hover {
+  background: var(--surface-hover);
+}
+
+.month > span:last-child {
+  display: grid;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+.month strong {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+}
+
+.month > span:last-child > span {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover {
+    transition: none;
+  }
+
+  .cover:hover {
+    transform: none;
+  }
+}

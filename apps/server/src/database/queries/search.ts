@@ -1,13 +1,11 @@
 import { Model } from "mongoose";
 
+import { escapeRegex } from "../../tools/misc";
 import { AlbumModel, ArtistModel, TrackModel } from "../Models";
 
 // More results than a search view shows at once. A short text matches
 // thousands of tracks in a complete history.
 const MAX_RESULTS = 30;
-
-const escapeRegex = (text: string) =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Finds the items whose name contains the text, ignoring case. The best

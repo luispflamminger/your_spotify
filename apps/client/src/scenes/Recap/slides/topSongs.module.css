@@ -1,0 +1,89 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 2.3fr) repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: var(--top) 0 var(--bottom);
+  list-style: none;
+}
+
+.band {
+  display: grid;
+  grid-template-columns: calc(17 * var(--u)) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(2 * var(--u));
+  min-height: 0;
+  padding: 0 calc(5 * var(--u)) 0 0;
+  overflow: hidden;
+}
+
+.place {
+  align-self: center;
+  margin-left: calc(3 * var(--u));
+  font-family: var(--font-display);
+  font-size: calc(25 * var(--u));
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.7;
+  letter-spacing: -0.06em;
+}
+
+.band:first-child .place {
+  font-size: calc(48 * var(--u));
+  margin-left: calc(-1 * var(--u));
+}
+
+.band strong {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 780;
+  font-stretch: 85%;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.band p {
+  margin: calc(1 * var(--u)) 0 0;
+  overflow: hidden;
+  font-size: calc(3.5 * var(--t));
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cover {
+  width: calc(15 * var(--u));
+}
+
+.band:first-child {
+  grid-template-columns: calc(22 * var(--u)) minmax(0, 1fr) auto;
+}
+
+.band:first-child .cover {
+  display: none;
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .root {
+    grid-template: repeat(4, minmax(0, 1fr)) / 1fr 1.15fr;
+  }
+
+  .band {
+    padding-right: calc(10 * var(--u));
+  }
+
+  .band:first-child {
+    grid-row: 1 / -1;
+    grid-template-columns: calc(26 * var(--u)) minmax(0, 1fr);
+    align-content: center;
+    padding-left: calc(8 * var(--u));
+  }
+
+  .band:first-child .cover {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: calc(48 * var(--u));
+  }
+}
