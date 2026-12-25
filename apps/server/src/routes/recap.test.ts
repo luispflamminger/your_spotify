@@ -159,6 +159,11 @@ test("makes a stored recap again only when something changed", async () => {
     settings: { ...user.settings, timezone: "America/New_York" },
   });
   expect((await get<Recap>("/2022")).body.timezone).toBe("America/New_York");
+
+  await UserModel.findByIdAndUpdate(user._id, {
+    settings: { ...user.settings, metricUsed: "duration" },
+  });
+  expect((await get<Recap>("/2022")).body.metric).toBe("duration");
 });
 
 test("ignores hidden artists", async () => {
