@@ -18,6 +18,16 @@ import {
 } from "./schemas/library";
 import { MigrationSchema } from "./schemas/migration";
 import { PrivateDataSchema } from "./schemas/privateData";
+import {
+  RadarArtistSchema,
+  RadarEventSchema,
+  RadarIdentitySchema,
+  RadarMarkSchema,
+  RadarProfileSchema,
+  RadarReleaseSchema,
+  RadarSourceStateSchema,
+  RadarVenueSchema,
+} from "./schemas/radar";
 import { SkipSchema } from "./schemas/skip";
 import { TrackSchema } from "./schemas/track";
 import { UserSchema } from "./schemas/user";
@@ -60,3 +70,14 @@ export const ArtistSimilarityModel = model(
   "ArtistSimilarity",
   ArtistSimilaritySchema,
 );
+export const RadarEventModel = model("RadarEvent", RadarEventSchema);
+export const RadarSourceStateModel = model(
+  "RadarSourceState",
+  RadarSourceStateSchema,
+);
+export const RadarVenueModel = model("RadarVenue", RadarVenueSchema);
+export const RadarIdentityModel = model("RadarIdentity", RadarIdentitySchema);
+export const RadarArtistModel = model("RadarArtist", RadarArtistSchema);
+export const RadarReleaseModel = model("RadarRelease", RadarReleaseSchema);
+export const RadarMarkModel = model("RadarMark", RadarMarkSchema);
+export const RadarProfileModel = model("RadarProfile", RadarProfileSchema);
