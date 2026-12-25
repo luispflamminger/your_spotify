@@ -1,5 +1,5 @@
 import { Timesplit } from "../../tools/types";
-import { InfosModel } from "../Models";
+import { AlbumModel, InfosModel } from "../Models";
 import { User } from "../schemas/user";
 import {
   basicMatch,
@@ -204,67 +204,76 @@ export const getTimePer = async (
   return res;
 };
 
+interface AlbumDateRatio {
+  _id: Partial<
+    Record<"year" | "month" | "week" | "day" | "hour", number>
+  > | null;
+  /** The average release year of the played albums. */
+  totalYear: number;
+  count: number;
+}
+
 export const albumDateRatio = async (
   user: User,
   start: Date,
   end: Date,
   timeSplit = Timesplit.day,
 ) => {
-  // infos already carries `albumId`, so the per-play `tracks` lookup is
-  // unnecessary. Group by (timeBucket, albumId) first to collapse repeat
-  // plays into a single row, then look the album up once per unique row.
-  const res = await InfosModel.aggregate([
+  // Provisional albums have no release date. The query for the years runs once
+  // instead of a $lookup per album, which is slow for a large history.
+  const years = AlbumModel.find(
+    { release_date: /^\d{4}/ },
+    { _id: 0, id: 1, release_date: 1 },
+  ).lean();
+  const plays = InfosModel.aggregate<{
+    _id: { period: AlbumDateRatio["_id"]; albumId: string };
+    plays: number;
+  }>([
     ...basicMatch(user._id, start, end),
-    {
-      $project: {
-        ...getGroupByDateProjection(user.settings.timezone),
-        albumId: 1,
-      },
-    },
+    // Without periods, the time zone of a play does not matter.
+    ...(timeSplit === Timesplit.all
+      ? []
+      : [
+          {
+            $project: {
+              ...getGroupByDateProjection(user.settings.timezone),
+              albumId: 1,
+            },
+          },
+        ]),
     {
       $group: {
-        _id: { ...getGroupingByTimeSplit(timeSplit), albumId: "$albumId" },
+        _id: { period: getGroupingByTimeSplit(timeSplit), albumId: "$albumId" },
         plays: { $sum: 1 },
       },
     },
-    {
-      $lookup: {
-        from: "albums",
-        localField: "_id.albumId",
-        foreignField: "id",
-        as: "album",
-      },
-    },
-    { $unwind: "$album" },
-    {
-      $group: {
-        _id: getGroupingByTimeSplit(timeSplit, "_id"),
-        totalYear: {
-          $sum: {
-            $multiply: [
-              "$plays",
-              {
-                $toInt: {
-                  $arrayElemAt: [{ $split: ["$album.release_date", "-"] }, 0],
-                },
-              },
-            ],
-          },
-        },
-        count: { $sum: "$plays" },
-      },
-    },
-    {
-      $project: {
-        _id: 1,
-        totalYear: { $divide: ["$totalYear", "$count"] },
-        count: 1,
-      },
-    },
-    ...sortByTimeSplit(timeSplit, "_id"),
+    ...sortByTimeSplit(timeSplit, "_id.period"),
   ]);
+  const yearOfAlbum = new Map(
+    (await years).map(({ id, release_date }) => [
+      id,
+      Number(release_date.slice(0, 4)),
+    ]),
+  );
 
-  return res;
+  // The rows are sorted by period, and a Map keeps this order.
+  const periods = new Map<string, AlbumDateRatio>();
+  for (const { _id, plays: count } of await plays) {
+    const year = yearOfAlbum.get(_id.albumId);
+    if (!year) {
+      continue;
+    }
+    const period = _id.period ?? null;
+    const key = JSON.stringify(period);
+    const sum = periods.get(key) ?? { _id: period, totalYear: 0, count: 0 };
+    sum.totalYear += year * count;
+    sum.count += count;
+    periods.set(key, sum);
+  }
+  return [...periods.values()].map((sum) => ({
+    ...sum,
+    totalYear: sum.totalYear / sum.count,
+  }));
 };
 
 export const featRatio = async (

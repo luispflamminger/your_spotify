@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useSelector } from "react-redux";
 
 import BlacklistArtistDialog from "../../../components/BlacklistArtistDialog";
-import IdealImage from "../../../components/IdealImage";
 import InlineArtist from "../../../components/InlineArtist";
 import ResourceSearch from "../../../components/SiderSearch";
 import Text from "../../../components/Text";
@@ -13,6 +12,7 @@ import { useLoadArtists } from "../../../services/hooks/artist";
 import { selectBlacklistedArtists } from "../../../services/redux/modules/user/selector";
 import { compact } from "../../../services/tools";
 import { Artist } from "../../../services/types";
+import { Artwork } from "../../../ui";
 
 import s from "./index.module.css";
 
@@ -58,13 +58,12 @@ export default function BlacklistArtist() {
         )}
         {compact(blacklisted.map((b) => artists[b])).map((artist) => (
           <div key={artist.id} className={s.artist}>
-            <IdealImage
-              className={s.artistcover}
+            <Artwork
               images={artist.images}
+              name={artist.name}
               size={48}
-              width={48}
-              height={48}
-              alt="artist"
+              round
+              className={s.artistcover}
             />
             <InlineArtist artist={artist} size="normal" />
             <IconButton

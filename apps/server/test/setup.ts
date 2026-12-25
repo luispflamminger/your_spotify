@@ -1,8 +1,7 @@
-import { randomUUID } from "crypto";
-
 import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach } from "vitest";
 
+import { testDatabaseName } from "./databases";
 import { FakeSpotify } from "./fakeSpotify";
 
 // env.ts reads the environment when it is loaded, so all values must be set
@@ -19,7 +18,7 @@ Object.assign(process.env, {
   SPOTIFY_SECRET: "test-secret",
   SPOTIFY_API_URL: `http://127.0.0.1:${fakePort}/v1`,
   SPOTIFY_ACCOUNTS_URL: `http://127.0.0.1:${fakePort}`,
-  MONGO_ENDPOINT: `${mongo}/ys_test_${randomUUID().slice(0, 8)}`,
+  MONGO_ENDPOINT: `${mongo}/${testDatabaseName()}`,
   LOG_LEVEL: process.env.LOG_LEVEL ?? "error",
   TIMEZONE: "Europe/Berlin",
 });
@@ -30,6 +29,11 @@ export const spotify = new FakeSpotify();
 beforeAll(async () => {
   await spotify.listen(fakePort);
   await mongoose.connect(process.env.MONGO_ENDPOINT!);
+  // Mongoose makes the indexes in the background. One that is made after the
+  // end of the tests would bring the dropped database back.
+  await Promise.all(
+    Object.values(mongoose.models).map((model) => model.init()),
+  );
 });
 
 beforeEach(async () => {

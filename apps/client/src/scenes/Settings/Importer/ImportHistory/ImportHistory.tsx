@@ -9,9 +9,13 @@ import {
   cleanupImport,
   retryImport,
 } from "../../../../services/redux/modules/import/thunk";
-import { ImporterStateStatus } from "../../../../services/redux/modules/import/types";
+import {
+  ImporterStateStatus,
+  ImporterStateType,
+} from "../../../../services/redux/modules/import/types";
 import { useAppDispatch } from "../../../../services/redux/tools";
 import { compact } from "../../../../services/tools";
+import { formatCount, formatPlural } from "../../../../ui";
 import SettingLine from "../../SettingLine";
 
 import s from "./index.module.css";
@@ -21,6 +25,11 @@ const statusToString: Record<ImporterStateStatus, string> = {
   failure: "Failed",
   progress: "In progress",
   success: "Success",
+};
+
+const typeToString: Record<ImporterStateType, string> = {
+  privacy: "account data",
+  "full-privacy": "extended streaming history",
 };
 
 export default function ImportHistory() {
@@ -51,14 +60,18 @@ export default function ImportHistory() {
             <Text size="normal">
               Import of {DateFormatter.listenedAt(new Date(st.createdAt))}
               <Text className={s.importertype} size="normal">
-                from {st.type}
+                from {typeToString[st.type]}
               </Text>
             </Text>
           }
           right={
             <div className={s.right}>
               <Text size="normal">
-                {statusToString[st.status]} ({st.current}/{st.total})
+                {statusToString[st.status]} (
+                {st.status === "success"
+                  ? formatPlural(st.total, "play")
+                  : `${formatCount(st.current)} of ${formatPlural(st.total, "play")}`}
+                )
               </Text>
               <ThreePoints
                 items={compact([

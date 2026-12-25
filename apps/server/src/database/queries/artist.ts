@@ -6,9 +6,6 @@ import { getGroupByDateProjection, getGroupingByTimeSplit } from "./statsTools";
 export const getArtists = (artistIds: string[]) =>
   ArtistModel.find({ id: { $in: artistIds } });
 
-export const searchArtist = (str: string) =>
-  ArtistModel.find({ name: { $regex: new RegExp(str, "i") } });
-
 export const getArtistInfos = (artistId: string) => [
   {
     $lookup: {

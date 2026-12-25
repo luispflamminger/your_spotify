@@ -29,6 +29,7 @@ Import from `src/ui`:
 | Part of a page | `Section` |
 | Box, grid of boxes | `Card`, `CardGrid` |
 | Number with label | `Stat`, `CountUp` |
+| Share of a whole | `Meter` |
 | Song, artist, album, playlist in a list | `EntityList`, `EntityRow` |
 | Cover or picture, with a fallback | `Artwork` |
 | Actions | `Button`, `LinkButton` (primary: at most one per screen) |

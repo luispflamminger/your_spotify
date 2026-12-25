@@ -3,7 +3,6 @@ import { useSelector } from "react-redux";
 import { useParams, useSearchParams } from "react-router-dom";
 
 import Header from "../../../../components/Header";
-import IdealImage from "../../../../components/IdealImage";
 import InlineArtist from "../../../../components/InlineArtist";
 import Text from "../../../../components/Text";
 import { api } from "../../../../services/apis/api";
@@ -14,6 +13,7 @@ import { AdminAccount } from "../../../../services/redux/modules/admin/reducer";
 import { selectAccounts } from "../../../../services/redux/modules/admin/selector";
 import { selectUser } from "../../../../services/redux/modules/user/selector";
 import { CollaborativeMode } from "../../../../services/types";
+import { Artwork } from "../../../../ui";
 import { AFFINITY_PREFIX } from "../types";
 
 import s from "./index.module.css";
@@ -87,10 +87,11 @@ export default function Artists() {
               <Text element="strong" className={s.ranking} size="normal">
                 #{index + 1}
               </Text>
-              <IdealImage
-                alt="cover"
+              <Artwork
                 images={res.artist.images}
+                name={res.artist.name}
                 size={48}
+                round
                 className={s.artistimage}
               />
               <div className={s.artistname}>

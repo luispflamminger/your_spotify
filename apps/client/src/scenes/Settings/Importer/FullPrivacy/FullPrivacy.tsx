@@ -1,5 +1,5 @@
 import { Button } from "@mui/material";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import Text from "../../../../components/Text";
 import { ImporterStateType } from "../../../../services/redux/modules/import/types";
@@ -7,64 +7,56 @@ import ImportButton from "../ImportButton";
 
 import s from "./index.module.css";
 
+// The older exports of Spotify are named "endsong_0.json".
+const HISTORY_FILE = /^(Streaming_History_|endsong)/;
+
 export default function FullPrivacy() {
   const [files, setFiles] = useState<FileList | null>(null);
+  const input = useRef<HTMLInputElement>(null);
 
-  const wrongFiles = (() => {
-    if (!files) {
-      return false;
-    }
-    return Array.from(Array(files.length).keys()).some(
-      (i) => !files.item(i)?.name.startsWith("Streaming_History_Audio"),
-    );
-  })();
+  const names = Array.from(files ?? [], (file) => file.name);
+  const wrongFiles = names.filter((name) => !HISTORY_FILE.test(name));
 
   return (
     <div>
       <Text className={s.import} size="normal">
-        Here you can import previous data from Spotify privacy data. This is the
-        data you requested by mail specifically asking for extended data. It
-        usually takes a few weeks for them to get back to you. Once received,
-        upload here your files beginning with&nbsp;
-        <code>Streaming_History_Audio</code>
-        .
-        <br />
-        Read more&nbsp;
+        Imports every play since you opened your Spotify account. Request the
+        “Extended streaming history” on the{" "}
         <a
           target="_blank"
           href="https://www.spotify.com/account/privacy/"
           rel="noreferrer">
-          here
+          privacy page of Spotify
         </a>
+        . Spotify sends it by email, which can take up to 30 days. Unpack the
+        file and select all files beginning with <code>Streaming_History</code>{" "}
+        or <code>endsong</code>.
       </Text>
-      <label htmlFor="contained-button-file">
-        <input
-          accept=".json"
-          id="contained-button-file"
-          multiple
-          type="file"
-          style={{ display: "none" }}
-          onChange={(ev) => setFiles(ev.target.files)}
-        />
-        <Button component="span">
-          Select your Streaming_History_Audio.json files
-        </Button>
-      </label>
-      {files &&
-        Array.from(Array(files.length).keys()).map((i) => (
-          <Text key={i} element="div" size="normal">
-            {files.item(i)?.name}
-          </Text>
-        ))}
-      {wrongFiles && (
-        <Text className={s.alert} size="normal">
-          Some file do not being with <code>Streaming_History_Audio</code>,
-          import might not work
+      <Text className={s.import} size="normal">
+        The import takes a few minutes at most. Your plays, songs, artists and
+        albums are there at once. Covers and other details follow over the next
+        weeks, beginning with the music you hear most.
+      </Text>
+      <input
+        ref={input}
+        accept=".json"
+        multiple
+        type="file"
+        hidden
+        onChange={(ev) => setFiles(ev.target.files)}
+      />
+      <Button onClick={() => input.current?.click()}>
+        Select your history files
+      </Button>
+      {names.map((name) => (
+        <Text key={name} element="div" size="normal">
+          {name}
         </Text>
-      )}
-      {files && !wrongFiles && (
-        <Text className={s.noalert} size="normal">
-          Everything looks fine for the import to work
+      ))}
+      {wrongFiles.length > 0 && (
+        <Text className={s.alert} size="normal">
+          The extended streaming history has no files with these names, so the
+          import may fail: {wrongFiles.join(", ")}
         </Text>
       )}
       {files && (
