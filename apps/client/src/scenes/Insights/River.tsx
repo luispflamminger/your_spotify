@@ -1,6 +1,7 @@
 import { area, curveMonotoneX } from "d3-shape";
 import { ReactNode, useRef } from "react";
 
+import { isFullWidth, isInvisible } from "../../services/letters";
 import { formatListening } from "../../ui";
 import {
   ChartTip,
@@ -17,7 +18,6 @@ import s from "./River.module.css";
 
 const HOUR_MS = 3_600_000;
 const TIP_ROWS = 8;
-const LETTER_WIDTH = 7.2;
 const MIN_LABEL_HEIGHT = 15;
 
 interface RiverProps {
@@ -241,6 +241,18 @@ function yearTicks(firstMonth: string, [from, to]: TimeWindow) {
   }
 }
 
+/** About how wide a name is, as a multiple of the font size. */
+export const nameWidth = (name: string) =>
+  [...name].reduce((sum, character) => {
+    if (isInvisible(character)) {
+      return sum;
+    }
+    if (isFullWidth(character)) {
+      return sum + 1;
+    }
+    return sum + (/\p{Lu}/u.test(character) ? 0.68 : 0.55);
+  }, 0);
+
 /** Writes each name where its stream is widest, if it fits in there. */
 function placeLabels(
   layers: Layer[],
@@ -256,7 +268,7 @@ function placeLabels(
       return [];
     }
     const size = Math.min(22, Math.max(12, thickness * 0.42));
-    const half = (stream.name.length * LETTER_WIDTH * size) / 13 / 2;
+    const half = (nameWidth(stream.name) * size) / 2;
     const center = Math.min(width - half - 4, Math.max(half + 4, middle(peak)));
     const [low, high] = edges[peak]!;
     const line = (y(low) + y(high)) / 2;

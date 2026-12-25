@@ -6,7 +6,7 @@ import { formatClock, formatDays, nameOfMonth, nameOfWeekday } from "./dates";
 import { findNarrowest } from "./Discovery";
 import { describe } from "./Records";
 import { describeSeasons, findPeak, getShift } from "./rhythmText";
-import { niceHours } from "./River";
+import { nameWidth, niceHours } from "./River";
 import { assignColors } from "./streams";
 
 afterEach(() => setLocale("en-US"));
@@ -115,4 +115,12 @@ test("two artists of the same time never have the same colour", () => {
     ),
   );
   expect(apart.size).toBe(12);
+});
+
+test("names in Korean and Japanese need more space in the river", () => {
+  expect(nameWidth("에스파")).toBe(3);
+  expect(nameWidth("米津玄師")).toBe(4);
+  expect(nameWidth("aespa")).toBeLessThan(3);
+  // The marks around a name from right to left are not visible.
+  expect(nameWidth("\u2068فيروز\u2069")).toBe(nameWidth("فيروز"));
 });
