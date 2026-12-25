@@ -200,9 +200,13 @@ export const playlistsApi = {
   setAutoUpdate: (id: string, autoUpdate: boolean) =>
     put(`${BASE}/${id}`, { autoUpdate }),
   refresh: (id: string) =>
-    post<{ added: number; removed: number; error?: string }>(
-      `${BASE}/${id}/refresh`,
-    ),
+    post<{
+      added: number;
+      removed: number;
+      /** No song matches any more, so nothing changed. */
+      kept?: boolean;
+      error?: string;
+    }>(`${BASE}/${id}/refresh`),
   /** The playlist stays in Spotify. */
   forget: (id: string) => del(`${BASE}/${id}`),
   seeds: (query: string) => get<Seeds>(`${BASE}/seeds`, { query }),

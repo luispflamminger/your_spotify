@@ -34,7 +34,7 @@ import {
 import { genresInName, PlaylistProfile } from "./profile";
 import { explainFit } from "./reasons";
 import { playlistsSettings } from "./settings";
-import { addTracks, PlaylistChange } from "./spotifyPlaylists";
+import { addTracks, settle } from "./spotifyPlaylists";
 import { summarise } from "./summary";
 
 const THRESHOLDS = [
@@ -377,18 +377,10 @@ async function addToPlaylists(
   const context = await getContext(userId);
   const results: SortingResult[] = [];
   for (const [playlistId, trackIds] of additions) {
-    let change: PlaylistChange;
-    try {
-      change = await addTracks(userId, playlistId, trackIds);
-    } catch (e) {
-      logger.error(`Could not add songs to the playlist ${playlistId}`, e);
-      change = {
-        changed: [],
-        unchanged: [],
-        failed: trackIds,
-        error: String(e?.message ?? e),
-      };
-    }
+    const change = await settle(
+      addTracks(userId, playlistId, trackIds),
+      trackIds,
+    );
     const { changed, unchanged, failed, error } = change;
     const result: SortingResult = {
       playlistId,
@@ -538,6 +530,12 @@ export async function refreshInbox(userId: string) {
 }
 
 const updating = new Map<string, Promise<unknown>>();
+
+/** Removes what is in memory about a deleted user. */
+export function forgetUser(userId: string) {
+  learnedByUser.delete(userId);
+  forgetContext(userId);
+}
 
 /** Learns again in the background, once at a time. */
 export function startSortingUpdate(userId: string) {

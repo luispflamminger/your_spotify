@@ -5,3 +5,8 @@
   gap: var(--space-3) var(--space-5);
   margin-bottom: var(--space-5);
 }
+
+.problem {
+  margin: 0 0 var(--space-4);
+  color: var(--danger);
+}

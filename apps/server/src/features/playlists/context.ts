@@ -303,7 +303,12 @@ export function getContext(
   if (Date.now() - cached.loadedAt > FRESH_MS && !cached.refresh) {
     const context = loadContext(userId);
     cached.refresh = context
-      .then(() => store(userId, context))
+      .then(() => {
+        // Meanwhile, a change can have made it outdated.
+        if (cache.get(userId) === cached) {
+          store(userId, context);
+        }
+      })
       .catch((e) => {
         cached.refresh = undefined;
         logger.error("Could not refresh the music context", e);
