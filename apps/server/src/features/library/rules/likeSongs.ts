@@ -48,6 +48,10 @@ export const likePlayedSongs = defineRule({
       }
       releases.sort((a, b) => b.stats.plays - a.stats.plays);
       const total = {
+        song,
+        aliases: releases.flatMap(({ track: { id, isrc } }) =>
+          isrc ? [id, isrc] : [id],
+        ),
         track: releases[0]!.track,
         plays: releases.reduce((sum, { stats }) => sum + stats.plays, 0),
         days: new Set(releases.flatMap(({ stats }) => [...stats.days])).size,
@@ -61,8 +65,9 @@ export const likePlayedSongs = defineRule({
     });
     return candidates
       .sort((a, b) => b.plays - a.plays)
-      .map(({ track, plays: count, days, lastPlayedAt }) => ({
-        key: track.id,
+      .map(({ song, aliases, track, plays: count, days, lastPlayedAt }) => ({
+        key: song,
+        aliases,
         entry: {
           kind: "track",
           id: track.id,
