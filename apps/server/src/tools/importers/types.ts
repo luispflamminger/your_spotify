@@ -33,9 +33,13 @@ export interface PrivacyImporterState extends BaseImporterState {
 export interface FullPrivacyImporterState extends BaseImporterState {
   type: "full-privacy";
   metadata: string[];
-  // The order of the plays that `current` counts in. Unset for imports
-  // that started before plays were imported newest first: they read the
-  // plays in file order.
+  // How the plays are imported. "bulk": `current` counts the plays in the
+  // order of the files. Unset for an import that an older version started,
+  // which counted another order and stored less data of each play: it starts
+  // again.
+  method?: "bulk";
+  // Used only by older versions. It must be unset together with `method`, so
+  // that an older version does not take `current` for its own position.
   playOrder?: "newest-first";
 }
 
