@@ -1,10 +1,8 @@
 import { AlbumModel, ArtistModel, TrackModel } from "../../database/Models";
 import { SpotifyArtist } from "../../database/schemas/artist";
 import { SpotifyTrack } from "../../database/schemas/track";
-import {
-  getTracksAlbumsArtists,
-  storeTrackAlbumArtist,
-} from "../../spotify/dbTools";
+import { upsertCatalogFromSpotifyTracks } from "../../spotify/catalog";
+import { storeTrackAlbumArtist } from "../../spotify/dbTools";
 import { SavedAlbum } from "../../tools/apis/spotifyApi";
 import { uniqBy } from "../../tools/misc";
 
@@ -63,7 +61,7 @@ export async function storeCatalog(
       genres: [],
     })),
   });
-  await storeTrackAlbumArtist(await getTracksAlbumsArtists(userId, tracks));
+  await upsertCatalogFromSpotifyTracks(tracks);
 
   // Older entries of the catalogue lack these fields.
   const isrcs = tracks.flatMap(({ id, external_ids }) =>
