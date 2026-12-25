@@ -1,16 +1,16 @@
 import { ReactNode } from "react";
 
-import IdealImage from "../../../components/IdealImage";
 import ImageTwoLines from "../../../components/ImageTwoLines";
 import TitleCard from "../../../components/TitleCard";
 import { DateFormatter } from "../../../services/date";
-import { SpotifyImage } from "../../../services/types";
+import { Album } from "../../../services/types";
+import { Artwork } from "../../../ui";
 
 import s from "./index.module.css";
 
 interface FirstAndLastProps {
-  firstImages: SpotifyImage[];
-  lastImages: SpotifyImage[];
+  firstAlbum: Album;
+  lastAlbum: Album;
   firstDate: Date;
   lastDate: Date;
   firstElement: ReactNode;
@@ -20,8 +20,8 @@ interface FirstAndLastProps {
 export default function FirstAndLast({
   firstDate,
   lastDate,
-  firstImages,
-  lastImages,
+  firstAlbum,
+  lastAlbum,
   firstElement,
   lastElement,
 }: FirstAndLastProps) {
@@ -30,11 +30,10 @@ export default function FirstAndLast({
       <div className={s.item}>
         <ImageTwoLines
           image={
-            <IdealImage
-              className={s.cover}
-              images={lastImages}
+            <Artwork
+              images={lastAlbum.images}
+              name={lastAlbum.name}
               size={48}
-              alt="album cover"
             />
           }
           first={lastElement}
@@ -44,11 +43,10 @@ export default function FirstAndLast({
       <div className={s.item}>
         <ImageTwoLines
           image={
-            <IdealImage
-              className={s.cover}
-              images={firstImages}
+            <Artwork
+              images={firstAlbum.images}
+              name={firstAlbum.name}
               size={48}
-              alt="cover"
             />
           }
           first={firstElement}

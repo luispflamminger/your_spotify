@@ -1,6 +1,6 @@
 import { TrackModel } from "../../database/Models";
 import { getArtistNames, LikedTrack } from "./queries";
-import { songKey } from "./recordings";
+import { normaliseTitle, simplify, songKey } from "./recordings";
 
 export interface Song {
   id: string;
@@ -22,12 +22,18 @@ const TRACK_FIELDS = {
 /** Tracks of the catalogue with what is needed to compare songs. */
 export async function getSongs(filter: object): Promise<Song[]> {
   const tracks = await TrackModel.find(filter, TRACK_FIELDS).lean();
-  const names = await getArtistNames(tracks.flatMap((track) => track.artists));
-  return tracks.map(({ id, name, album, isrc, artists }) => ({
+  const artists = await getArtistNames(
+    tracks.flatMap((track) => track.artists),
+  );
+  // There are many songs per artist, and this runs for all played songs.
+  const artistKeys = new Map(
+    [...artists.values()].map(({ id, name }) => [id, simplify(name)]),
+  );
+  return tracks.map(({ id, name, album, isrc, artists: [artistId] }) => ({
     id,
     album,
     isrc,
-    song: songKey({ name, artists: [names.get(artists[0]!) ?? { name: "" }] }),
+    song: `${artistKeys.get(artistId!) ?? ""}|${normaliseTitle(name)}`,
   }));
 }
 

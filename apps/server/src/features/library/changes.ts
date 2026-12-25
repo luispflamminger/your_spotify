@@ -46,6 +46,8 @@ export interface ChangeResult {
   unchanged: LibraryEntry[];
   failed: LibraryEntry[];
   error?: ChangeError;
+  /** The entry in the activity feed, which can undo the change. */
+  activityId?: string;
 }
 
 const REQUEST_CONFIG = { waitForQuota: false } as const;
@@ -294,6 +296,7 @@ export function changeLibrary(
       ? { changed: [], unchanged: [], failed: remove }
       : await write(userId, remove, false);
     const changed = [...added.changed, ...removed.changed];
+    let activityId: string | undefined;
     if (changed.length > 0) {
       const toRef = ({ kind, id }: LibraryEntry) => ({ kind, id });
       const undo: UndoData = {
@@ -302,7 +305,7 @@ export function changeLibrary(
         removed: (await sortByAddedAt(userId, removed.changed)).map(toRef),
         suggestions: description.suggestions?.(changed),
       };
-      await addActivity(userId, {
+      activityId = await addActivity(userId, {
         kind: `library.${description.event}`,
         title: description.title(changed),
         detail: describeNames(changed),
@@ -316,6 +319,7 @@ export function changeLibrary(
       unchanged: [...added.unchanged, ...removed.unchanged],
       failed: [...added.failed, ...removed.failed],
       error: added.error ?? removed.error,
+      activityId,
     };
   });
 }
@@ -353,6 +357,25 @@ export async function dismissSuggestions(
     })),
     { ordered: false },
   );
+}
+
+/**
+ * Reverses `dismissSuggestions`. With `ids`, also forgets that the user
+ * removed these entries from the library, which hides suggestions too.
+ */
+export async function restoreSuggestions(
+  userId: string,
+  rule: string,
+  keys: string[],
+  ids: string[] = [],
+) {
+  const owner = new Types.ObjectId(userId);
+  await LibraryDismissalModel.deleteMany({ owner, rule, key: { $in: keys } });
+  await LibraryItemModel.deleteMany({
+    owner,
+    id: { $in: ids },
+    removedAt: { $type: "date" },
+  });
 }
 
 class IncompleteUndoError extends YourSpotifyError {

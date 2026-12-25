@@ -4,7 +4,7 @@ import { getTrackInfos, TrackInfo } from "../queries";
 import { songKey } from "../recordings";
 import { createLikedMatcher } from "../songs";
 import { formatMonth, joinNames } from "../text";
-import { PlayStats } from "../view";
+import { daysAgo, PlayStats } from "../view";
 import { defineRule } from "./types";
 
 // Releases with fewer plays do not add much to a song.
@@ -73,7 +73,12 @@ export const likePlayedSongs = defineRule({
           track.artists.map((artist) => artist.name),
           3,
         ),
-        reason: `Played ${count} times on ${days} days in the last 12 months, last in ${formatMonth(lastPlayedAt)}`,
+        reason: [
+          `Played ${count} times on ${days} days in the last 12 months`,
+          ...(lastPlayedAt < daysAgo(90)
+            ? [`last in ${formatMonth(lastPlayedAt)}`]
+            : []),
+        ].join(", "),
       }));
   },
 });

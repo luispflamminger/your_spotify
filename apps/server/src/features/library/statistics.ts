@@ -1,11 +1,13 @@
+import { PlayCount } from "./playHistory";
 import {
+  getArtistImages,
   getLikedTracksWithoutPlaylist,
   LikedTrack,
   PlaylistWithItems,
 } from "./queries";
 import { songKey } from "./recordings";
 import { createLikedMatcher, getSongs } from "./songs";
-import { createLibraryView, LibraryView, PlayCount } from "./view";
+import { createLibraryView, LibraryView } from "./view";
 
 const LIST_LENGTH = 12;
 const HOUR_MS = 60 * 60 * 1000;
@@ -56,13 +58,13 @@ function countByMonth(dates: Date[], timezone: string) {
 
 /** How much of the listening time went to liked songs and saved albums. */
 async function getShareInLibrary(view: LibraryView) {
-  const [plays, playsOfYear, liked, saved] = await Promise.all([
+  const [songs, plays, playsOfYear, liked, saved] = await Promise.all([
+    view.playedTracks(),
     view.plays(),
     view.playsOfYear(),
     view.liked(),
     view.saved(),
   ]);
-  const songs = await getSongs({ id: { $in: [...plays.keys()] } });
   const isLiked = createLikedMatcher(liked);
   const savedIds = new Set(saved.map((album) => album.id));
   const inLibrary = new Set(
@@ -82,7 +84,7 @@ async function getShareInLibrary(view: LibraryView) {
   return { allTime: shareOf(plays), lastYear: shareOf(playsOfYear) };
 }
 
-function getMostLikedArtists(liked: LikedTrack[]) {
+async function getMostLikedArtists(liked: LikedTrack[]) {
   const counts = new Map<string, { id: string; name: string; count: number }>();
   for (const { artists } of liked) {
     const [artist] = artists;
@@ -92,9 +94,11 @@ function getMostLikedArtists(liked: LikedTrack[]) {
       counts.set(artist.id, entry);
     }
   }
-  return [...counts.values()]
+  const artists = [...counts.values()]
     .sort((a, b) => b.count - a.count)
     .slice(0, LIST_LENGTH);
+  const images = await getArtistImages(artists.map(({ id }) => id));
+  return artists.map((artist) => ({ ...artist, image: images.get(artist.id) }));
 }
 
 export async function getLibraryOverview(userId: string) {
@@ -142,7 +146,7 @@ export async function getLibraryOverview(userId: string) {
     oldestLikes: oldestFirst
       .slice(0, LIST_LENGTH)
       .map((track) => toListEntry(track, plays)),
-    mostLikedArtists: getMostLikedArtists(liked),
+    mostLikedArtists: await getMostLikedArtists(liked),
   };
 }
 

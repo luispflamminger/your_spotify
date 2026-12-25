@@ -2,16 +2,17 @@ import { CircularProgress, Grid } from "@mui/material";
 import { useSelector } from "react-redux";
 
 import Header from "../../components/Header";
-import IdealImage from "../../components/IdealImage";
 import ImageTwoLines from "../../components/ImageTwoLines";
 import InlineAlbum from "../../components/InlineAlbum";
 import InlineTrack from "../../components/InlineTrack";
+import SpotifyLink from "../../components/SpotifyLink";
 import Text from "../../components/Text";
 import TitleCard from "../../components/TitleCard";
 import { ArtistStatsResponse } from "../../services/apis/api";
 import { DateFormatter } from "../../services/date";
 import { selectBlacklistedArtist } from "../../services/redux/modules/user/selector";
 import { buildFromDateId } from "../../services/stats";
+import { Artwork } from "../../ui";
 import ArtistContextMenu from "./ArtistContextMenu";
 import ArtistRank from "./ArtistRank/ArtistRank";
 import DayRepartition from "./DayRepartition";
@@ -38,19 +39,23 @@ export default function ArtistStats({ artistId, stats }: ArtistStatsProps) {
     <div>
       <Header
         left={
-          <IdealImage
-            className={s.headerimage}
+          <Artwork
             images={stats.artist.images}
-            size={60}
-            alt="Artist"
+            name={stats.artist.name}
+            size={72}
+            round
+            eager
           />
         }
         right={
-          <ArtistContextMenu
-            artistId={stats.artist.id}
-            artistName={stats.artist.name}
-            blacklisted={blacklisted}
-          />
+          <>
+            <SpotifyLink type="artist" item={stats.artist} />
+            <ArtistContextMenu
+              artistId={stats.artist.id}
+              artistName={stats.artist.name}
+              blacklisted={blacklisted}
+            />
+          </>
         }
         title={stats.artist.name}
         subtitle={stats.artist.genres.join(", ")}
@@ -79,8 +84,8 @@ export default function ArtistStats({ artistId, stats }: ArtistStatsProps) {
             </Grid>
             <Grid size={{ xs: 12 }}>
               <FirstAndLast
-                firstImages={stats.firstLast.first.track.album.images}
-                lastImages={stats.firstLast.last.track.album.images}
+                firstAlbum={stats.firstLast.first.track.album}
+                lastAlbum={stats.firstLast.last.track.album}
                 firstDate={new Date(stats.firstLast.first.played_at)}
                 lastDate={new Date(stats.firstLast.last.played_at)}
                 firstElement={
@@ -153,11 +158,10 @@ export default function ArtistStats({ artistId, stats }: ArtistStatsProps) {
                     </Text>
                     <ImageTwoLines
                       image={
-                        <IdealImage
-                          className={s.cardimg}
+                        <Artwork
                           images={ml.track.album.images}
+                          name={ml.track.album.name}
                           size={48}
-                          alt="album cover"
                         />
                       }
                       first={<InlineTrack track={ml.track} size="normal" />}
@@ -176,11 +180,10 @@ export default function ArtistStats({ artistId, stats }: ArtistStatsProps) {
                     </Text>
                     <ImageTwoLines
                       image={
-                        <IdealImage
-                          className={s.cardimg}
+                        <Artwork
                           images={ml.album.images}
+                          name={ml.album.name}
                           size={48}
-                          alt="album cover"
                         />
                       }
                       first={<InlineAlbum album={ml.album} size="normal" />}

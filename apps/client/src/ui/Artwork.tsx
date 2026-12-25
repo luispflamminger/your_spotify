@@ -7,7 +7,8 @@ import { SpotifyImage } from "../services/types";
 import s from "./Artwork.module.css";
 
 interface ArtworkProps {
-  images: SpotifyImage[] | null | undefined;
+  /** The sizes of a picture, or the address of the only one. */
+  images: SpotifyImage[] | string | null | undefined;
   /** Name of the album, artist or playlist. Used for the fallback. */
   name: string;
   /** Width in pixels, or "fill" for the width of the parent. */
@@ -38,7 +39,12 @@ export function Artwork({
 }: ArtworkProps) {
   const [failedUrl, setFailedUrl] = useState<string>();
   const pixels = size === "fill" ? 320 : size;
-  const url = images?.length ? getAtLeastImage(images, pixels) : undefined;
+  const url =
+    typeof images === "string"
+      ? images
+      : images?.length
+        ? getAtLeastImage(images, pixels)
+        : undefined;
   const style = size === "fill" ? undefined : { width: size, height: size };
   const classes = clsx(
     s.root,

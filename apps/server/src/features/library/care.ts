@@ -1,11 +1,7 @@
 import { Types } from "mongoose";
 import { z } from "zod";
 
-import {
-  LibraryBacklogModel,
-  LibraryDismissalModel,
-  LibraryItemModel,
-} from "../../database/Models";
+import { LibraryBacklogModel } from "../../database/Models";
 import { isLocalId } from "../../spotify/localIds";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { addActivity } from "../activity";
@@ -15,6 +11,7 @@ import {
   changeLibrary,
   dismissSuggestions,
   LibraryEntry,
+  restoreSuggestions,
 } from "./changes";
 import { getRule, RULE_IDS, RuleId } from "./rules";
 import { Suggestion } from "./rules/types";
@@ -31,6 +28,8 @@ export type RuleMode = (typeof RULE_MODES)[number];
  * plays, not from what the user does from day to day.
  */
 const MAX_AUTOMATIC_CHANGES = 25;
+/** So many suggestions of each rule are in the overview, for their images. */
+const SAMPLE_LENGTH = 5;
 
 // The settings of each rule are checked on their own when they are read, so
 // that one invalid value does not reset the other rules.
@@ -112,14 +111,19 @@ export async function getCareOverview(userId: string) {
   return Promise.all(
     states.map(async (state) => {
       if (state.mode === "off") {
-        return { ...state, open: 0, hidden: 0 };
+        return { ...state, open: 0, hidden: 0, sample: [] };
       }
       const { open, hidden } = await findSuggestions(
         view,
         state.id,
         state.settings,
       );
-      return { ...state, open: open.length, hidden: hidden.length };
+      return {
+        ...state,
+        open: open.length,
+        hidden: hidden.length,
+        sample: open.slice(0, SAMPLE_LENGTH).map(({ entry }) => entry),
+      };
     }),
   );
 }
@@ -301,7 +305,7 @@ export const dismissRuleSuggestions = (
 ) => dismissSuggestions(userId, id, keys);
 
 /** Shows dismissed suggestions of the rule again: the given or all ones. */
-export async function restoreSuggestions(
+export async function restoreRuleSuggestions(
   userId: string,
   id: RuleId,
   keys?: string[],
@@ -314,19 +318,12 @@ export async function restoreSuggestions(
   );
   const wanted = keys && new Set(keys);
   const restored = hidden.filter(({ key }) => !wanted || wanted.has(key));
-  const owner = new Types.ObjectId(userId);
-  await LibraryDismissalModel.deleteMany({
-    owner,
-    rule: id,
-    key: { $in: restored.map(({ key }) => key) },
-  });
-  if (getRule(id).action === "add") {
-    await LibraryItemModel.deleteMany({
-      owner,
-      id: { $in: restored.map(({ entry }) => entry.id) },
-      removedAt: { $type: "date" },
-    });
-  }
+  await restoreSuggestions(
+    userId,
+    id,
+    restored.map(({ key }) => key),
+    getRule(id).action === "add" ? restored.map(({ entry }) => entry.id) : [],
+  );
 }
 
 /**

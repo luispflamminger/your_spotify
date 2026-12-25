@@ -9,6 +9,7 @@ export { CountUp } from "./CountUp";
 export { Dialog } from "./Dialog";
 export { EntityList, EntityRow } from "./EntityRow";
 export * from "./format";
+export { Meter } from "./Meter";
 export { Page, Section } from "./Page";
 export { Reveal } from "./Reveal";
 export { EmptyState, ErrorState, Skeleton, SkeletonRows } from "./states";

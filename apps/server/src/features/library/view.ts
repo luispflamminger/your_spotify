@@ -9,6 +9,7 @@ import {
 } from "../../database/Models";
 import { LibraryKind } from "../../database/schemas/library";
 import { getWithDefault } from "../../tools/env";
+import { getPlayHistory, LISTENING_TIME, PlayCount } from "./playHistory";
 import {
   FollowedArtist,
   getFollowedArtists,
@@ -20,14 +21,7 @@ import {
   SavedAlbum,
 } from "./queries";
 import { simplify } from "./recordings";
-import { getSongs } from "./songs";
-
-export interface PlayCount {
-  plays: number;
-  /** Listening time in milliseconds. */
-  time: number;
-  lastPlayedAt: Date;
-}
+import { Song } from "./songs";
 
 export interface PlayStats extends PlayCount {
   /** The days with a play. */
@@ -66,15 +60,11 @@ export interface LibraryView {
   playsOfYear: () => Promise<Map<string, PlayStats>>;
   /** Plays per track ID of all time. */
   plays: () => Promise<Map<string, PlayCount>>;
+  /** All tracks with a play. */
+  playedTracks: () => Promise<Song[]>;
   /** The same as `plays`, but per song: see `songKey`. */
   playedSongs: () => Promise<Map<string, PlayCount>>;
 }
-
-/** Plays without a known listening time count as complete. */
-const LISTENING_TIME = { $sum: { $ifNull: ["$msPlayed", "$durationMs"] } };
-
-const toMap = <T extends { _id: string }>(rows: T[]) =>
-  new Map(rows.map((row) => [row._id, row]));
 
 export function createLibraryView(userId: string): LibraryView {
   const owner = new Types.ObjectId(userId);
@@ -93,21 +83,7 @@ export function createLibraryView(userId: string): LibraryView {
     return keysByRule;
   });
 
-  const plays = lazy(async () =>
-    toMap(
-      await InfosModel.aggregate<PlayCount & { _id: string }>([
-        { $match: { owner } },
-        {
-          $group: {
-            _id: "$id",
-            plays: { $sum: 1 },
-            time: LISTENING_TIME,
-            lastPlayedAt: { $max: "$played_at" },
-          },
-        },
-      ]),
-    ),
-  );
+  const history = lazy(() => getPlayHistory(userId));
 
   return {
     userId,
@@ -169,25 +145,9 @@ export function createLibraryView(userId: string): LibraryView {
       }
       return stats;
     }),
-    plays,
-    playedSongs: lazy(async () => {
-      const playsByTrack = await plays();
-      const songs = new Map<string, PlayCount>();
-      const tracks = await getSongs({ id: { $in: [...playsByTrack.keys()] } });
-      for (const { id, song } of tracks) {
-        const track = playsByTrack.get(id)!;
-        const other = songs.get(song);
-        songs.set(song, {
-          plays: track.plays + (other?.plays ?? 0),
-          time: track.time + (other?.time ?? 0),
-          lastPlayedAt:
-            other && other.lastPlayedAt > track.lastPlayedAt
-              ? other.lastPlayedAt
-              : track.lastPlayedAt,
-        });
-      }
-      return songs;
-    }),
+    plays: async () => (await history()).plays,
+    playedTracks: async () => (await history()).tracks,
+    playedSongs: async () => (await history()).songs,
   };
 }
 

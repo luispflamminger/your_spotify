@@ -1,10 +1,10 @@
 import { ColumnDescription, GridRowWrapper } from "../../../../components/Grid";
-import IdealImage from "../../../../components/IdealImage";
 import InlineArtist from "../../../../components/InlineArtist";
 import Text from "../../../../components/Text";
 import { useMobile } from "../../../../services/hooks/hooks";
 import { msToDuration } from "../../../../services/stats";
 import { Artist as ArtistType } from "../../../../services/types";
+import { Artwork } from "../../../../ui";
 import { useArtistGrid } from "./ArtistGrid";
 
 import s from "./index.module.css";
@@ -43,14 +43,7 @@ export default function Artist({
     {
       ...artistGrid.cover,
       node: (
-        <IdealImage
-          images={artist.images}
-          size={48}
-          alt="Artist cover"
-          className={s.cover}
-          width={48}
-          height={48}
-        />
+        <Artwork images={artist.images} name={artist.name} size={48} round />
       ),
     },
     {

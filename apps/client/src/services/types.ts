@@ -47,6 +47,8 @@ export interface Artist {
   name: string;
   type: string;
   uri: string;
+  /** Known only by its name from an import. The ID is not from Spotify. */
+  provisional?: boolean;
 }
 
 export interface Album {
@@ -65,6 +67,8 @@ export interface Album {
   //  "tracks": ,
   type: string;
   uri: string;
+  /** Known only by its name from an import. The ID is not from Spotify. */
+  provisional?: boolean;
 }
 
 export type AlbumWithFullArtist = Album & { full_artists: Array<Artist> };
@@ -76,7 +80,7 @@ export interface Track {
   disc_number: number;
   duration_ms: number;
   explicit: boolean;
-  external_urls: object;
+  external_urls: any;
   href: string;
   id: string;
   is_local: boolean;
@@ -85,6 +89,8 @@ export interface Track {
   track_number: number;
   type: string;
   uri: string;
+  /** Known from an import, without the data of Spotify. The ID is real. */
+  provisional?: boolean;
 }
 
 export type TrackWithAlbum = Omit<Track, "album"> & { album: Album };

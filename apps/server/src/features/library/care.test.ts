@@ -9,7 +9,7 @@ import {
   dismissRuleSuggestions,
   getCareOverview,
   getSuggestions,
-  restoreSuggestions,
+  restoreRuleSuggestions,
   runAutomaticRules,
   updateRule,
 } from "./care";
@@ -198,7 +198,7 @@ test("a dismissed suggestion stays away until it is restored", async () => {
   expect(await getCareOverview(userId)).toContainEqual(
     expect.objectContaining({ id: "follow-album-artists", open: 1, hidden: 1 }),
   );
-  await restoreSuggestions(userId, "follow-album-artists");
+  await restoreRuleSuggestions(userId, "follow-album-artists");
   expect(await namesOf("follow-album-artists")).toHaveLength(2);
 });
 

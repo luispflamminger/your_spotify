@@ -1,0 +1,121 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--space-6) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cover > * {
+  transition: transform var(--medium) var(--ease-out);
+}
+
+.cover:hover > * {
+  transform: translateY(-4px) rotate(-1deg);
+}
+
+.texts {
+  min-width: 0;
+}
+
+.texts a,
+.texts span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.texts a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.texts a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.texts span {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.texts p {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.listen {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+
+.listen:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.listen svg {
+  width: 18px;
+  height: 18px;
+}
+
+.more {
+  display: flex;
+  margin: var(--space-6) auto 0;
+}
+
+.unfinished > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr));
+  gap: var(--space-2) var(--space-5);
+}
+
+.reason {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--ink-3);
+}
+
+.footnote {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+@media (pointer: coarse) {
+  .listen {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-4);
+  }
+}

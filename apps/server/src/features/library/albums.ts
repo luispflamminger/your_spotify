@@ -1,8 +1,13 @@
 import { isLocalId } from "../../spotify/localIds";
 import { uniqBy } from "../../tools/misc";
 import { albumKey, getAlbumCoverage } from "./albumCoverage";
-import { changeLibrary, ChangeResult, dismissSuggestions } from "./changes";
-import { AlbumInfo, getAlbumInfos, LikedTrack } from "./queries";
+import {
+  changeLibrary,
+  ChangeResult,
+  dismissSuggestions,
+  restoreSuggestions,
+} from "./changes";
+import { AlbumInfo, getAlbumInfos } from "./queries";
 import { plural } from "./text";
 import { createLibraryView, LibraryView } from "./view";
 
@@ -10,6 +15,9 @@ import { createLibraryView, LibraryView } from "./view";
 const ALBUMS_FOR_YOU = "albums-for-you";
 
 const MIN_TRACKS = 5;
+/** One liked song says little, except when the user knows the album well. */
+const MIN_LIKED = 2;
+const MIN_PLAYS_WITH_ONE_LIKE = 30;
 const MAX_ALBUMS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** From this share on, an album counts as heard: intros and bonus tracks. */
@@ -56,7 +64,11 @@ function rate(
   lastContact: Date,
 ) {
   const parts = {
-    liked: saturate(album.liked, 2),
+    // Two of ten songs say more than two of fifty.
+    liked:
+      (saturate(album.liked, 2) +
+        Math.min(1, (2 * album.liked) / album.totalTracks)) /
+      2,
     plays: saturate(album.plays, 30),
     unheard: 1 - album.heard / album.totalTracks,
     artist: saturate(likedSongsOfArtist, 5),
@@ -77,11 +89,10 @@ function rate(
 
 function explain(liked: number, heard: number, total: number) {
   const unheard = total - heard;
-  const likes = `You like ${liked} of its ${total} songs`;
-  if (heard === liked) {
-    return `${likes}, and never played the other ${unheard}`;
-  }
-  return `${likes}, and never played ${unheard} of them`;
+  const count = unheard === 1 ? "one" : unheard;
+  return heard === liked
+    ? `You like ${liked} of its ${total} songs, and never played the other ${count}`
+    : `You like ${liked} of its ${total} songs, and never played ${count} of them`;
 }
 
 const toProgress = (
@@ -117,18 +128,21 @@ async function findAlbumsForYou(view: LibraryView): Promise<AlbumForYou[]> {
   ]);
   const savedKeys = new Set(saved.map(albumKey));
   const likedByArtist = new Map<string, number>();
+  const likedByAlbum = new Map<string, number>();
   const newestLike = new Map<string, Date>();
   for (const { artists, album, addedAt } of liked) {
     for (const { id } of artists) {
       likedByArtist.set(id, (likedByArtist.get(id) ?? 0) + 1);
     }
+    likedByAlbum.set(album.id, (likedByAlbum.get(album.id) ?? 0) + 1);
     // The songs are sorted from new to old.
-    if (!newestLike.has(album.id)) {
-      newestLike.set(album.id, addedAt);
+    const key = albumKey(album);
+    if (!newestLike.has(key)) {
+      newestLike.set(key, addedAt);
     }
   }
-  const candidates = uniqBy(
-    liked.map((track: LikedTrack) => track.album),
+  const editions = uniqBy(
+    liked.map((track) => track.album),
     (album) => album.id,
   ).filter(
     (album) =>
@@ -140,17 +154,22 @@ async function findAlbumsForYou(view: LibraryView): Promise<AlbumForYou[]> {
       !removed.album.has(album.id) &&
       !album.artists.some((artist) => hidden.has(artist.id)),
   );
-  const coverage = await getAlbumCoverage(
-    view,
-    candidates.map((album) => album.id),
+  // Of several editions, show the one with most of the liked songs.
+  const candidates = uniqBy(
+    editions.sort((a, b) => likedByAlbum.get(b.id)! - likedByAlbum.get(a.id)!),
+    albumKey,
   );
+  const coverage = await getAlbumCoverage(view, candidates);
   const albums = candidates.flatMap((album): AlbumForYou[] => {
-    const progress = toProgress(album, coverage.get(album.id));
+    const progress = toProgress(album, coverage.get(albumKey(album)));
     const { liked: likes, heard, totalTracks, lastPlayedAt } = progress;
-    if (heard >= totalTracks * HEARD_SHARE) {
+    if (
+      heard >= totalTracks * HEARD_SHARE ||
+      (likes < MIN_LIKED && progress.plays < MIN_PLAYS_WITH_ONE_LIKE)
+    ) {
       return [];
     }
-    const likedAt = newestLike.get(album.id)!;
+    const likedAt = newestLike.get(albumKey(album))!;
     const { score, parts } = rate(
       progress,
       Math.max(
@@ -162,8 +181,7 @@ async function findAlbumsForYou(view: LibraryView): Promise<AlbumForYou[]> {
       { ...progress, score, parts, reason: explain(likes, heard, totalTracks) },
     ];
   });
-  albums.sort((a, b) => b.score - a.score);
-  return uniqBy(albums, albumKey).slice(0, MAX_ALBUMS);
+  return albums.sort((a, b) => b.score - a.score).slice(0, MAX_ALBUMS);
 }
 
 /** Saved albums that the user has not heard completely. */
@@ -171,12 +189,9 @@ async function findUnfinishedAlbums(
   view: LibraryView,
 ): Promise<AlbumProgress[]> {
   const saved = await view.saved();
-  const coverage = await getAlbumCoverage(
-    view,
-    saved.map((album) => album.id),
-  );
+  const coverage = await getAlbumCoverage(view, saved);
   return saved
-    .map((album) => toProgress(album, coverage.get(album.id)))
+    .map((album) => toProgress(album, coverage.get(albumKey(album))))
     .filter(({ heard, totalTracks }) => heard < totalTracks * HEARD_SHARE)
     .map((album) => ({
       ...album,
@@ -226,3 +241,7 @@ export async function saveAlbums(
 
 export const dismissAlbums = (userId: string, ids: string[]) =>
   dismissSuggestions(userId, ALBUMS_FOR_YOU, ids);
+
+/** The IDs are also those of the albums, see `findAlbumsForYou`. */
+export const restoreAlbums = (userId: string, ids: string[]) =>
+  restoreSuggestions(userId, ALBUMS_FOR_YOU, ids, ids);

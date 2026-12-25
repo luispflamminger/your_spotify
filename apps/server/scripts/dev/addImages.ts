@@ -18,7 +18,11 @@ const { values: options } = parseArgs({
   },
 });
 
-await mongoose.connect(`${options.mongo}/${options.target}`);
+// The work is sequential, and other processes share the database server.
+await mongoose.connect(`${options.mongo}/${options.target}`, {
+  autoIndex: false,
+  maxPoolSize: 2,
+});
 console.log(
   await addMissingImages(Number(options.artists), Number(options.albums)),
 );

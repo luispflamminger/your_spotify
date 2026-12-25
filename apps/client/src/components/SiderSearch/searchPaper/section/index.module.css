@@ -36,10 +36,6 @@
   background-color: var(--selected);
 }
 
-.cover {
-  border-radius: 6px;
-}
-
 .texts {
   display: flex;
   flex-direction: column;

@@ -3,15 +3,12 @@
   margin-bottom: 16px;
 }
 
-.alert {
-  color: orange;
-  font-weight: bold;
-  margin: 16px 0px;
-  display: block;
+.import a {
+  color: var(--accent);
 }
 
-.noalert {
-  color: green;
+.alert {
+  color: var(--warning);
   font-weight: bold;
   margin: 16px 0px;
   display: block;

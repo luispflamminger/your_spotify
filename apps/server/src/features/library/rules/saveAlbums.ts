@@ -30,18 +30,19 @@ export const saveLikedAlbums = defineRule({
         !savedKeys.has(albumKey(album)) &&
         !album.artists.some((artist) => hidden.has(artist.id)),
     );
-    const coverage = await getAlbumCoverage(
-      view,
-      albums.map((album) => album.id),
-    );
+    const coverage = await getAlbumCoverage(view, albums);
     const candidates = albums
       .map((album) => {
-        const likedSongs = coverage.get(album.id)?.liked ?? 0;
+        // With songs of other editions, there can be more than on this one.
+        const likedSongs = Math.min(
+          coverage.get(albumKey(album))?.liked ?? 0,
+          album.totalTracks!,
+        );
         return { album, likedSongs, share: likedSongs / album.totalTracks! };
       })
       .filter(({ share }) => share * 100 >= minLikedPercent)
       .sort((a, b) => b.share - a.share || b.likedSongs - a.likedSongs);
-    // Suggest only the best matching edition of an album.
+    // One edition of an album is enough.
     return uniqBy(candidates, ({ album }) => albumKey(album)).map(
       ({ album, likedSongs }) => ({
         key: album.id,
@@ -56,7 +57,7 @@ export const saveLikedAlbums = defineRule({
           3,
         ),
         reason:
-          likedSongs >= album.totalTracks!
+          likedSongs === album.totalTracks
             ? `You like all ${album.totalTracks} songs`
             : `You like ${likedSongs} of ${album.totalTracks} songs`,
       }),

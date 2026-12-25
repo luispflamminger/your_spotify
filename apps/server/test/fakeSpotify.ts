@@ -122,7 +122,7 @@ export class FakeSpotify {
       uri: `spotify:track:${id}`,
       href: `https://api.spotify.com/v1/tracks/${id}`,
       external_urls: { spotify: `https://open.spotify.com/track/${id}` },
-      external_ids: { isrc: `XX${id.slice(0, 10).toUpperCase()}` },
+      external_ids: { isrc: `XX${id}` },
       duration_ms: 180_000,
       explicit: false,
       is_local: false,

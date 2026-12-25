@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-import { ArtistModel } from "../../../database/Models";
-import { ArtistName, mediumImage } from "../queries";
+import { ArtistName, getArtistImages } from "../queries";
 import { simplify } from "../recordings";
 import { joinNames } from "../text";
 import { LibraryView } from "../view";
@@ -40,7 +39,9 @@ async function collectArtists<T>(
       if (
         followedIds.has(artist.id) ||
         hidden.has(artist.id) ||
-        isVariousArtists(artist)
+        isVariousArtists(artist) ||
+        // Spotify has artists without a name.
+        !artist.name
       ) {
         continue;
       }
@@ -52,21 +53,14 @@ async function collectArtists<T>(
   return [...found.values()].sort((a, b) => b.items.length - a.items.length);
 }
 
-async function toSuggestions<T>(
-  found: { artist: ArtistName; items: T[] }[],
-  reasonOf: (items: T[]) => string,
+async function toSuggestions(
+  found: { artist: ArtistName; reason: string }[],
 ): Promise<Suggestion[]> {
-  const stored = await ArtistModel.find(
-    { id: { $in: found.map(({ artist }) => artist.id) } },
-    { _id: 0, id: 1, images: 1 },
-  ).lean();
-  const images = new Map(
-    stored.map(({ id, images: list }) => [id, mediumImage(list)]),
-  );
-  return found.map(({ artist: { id, name }, items }) => ({
+  const images = await getArtistImages(found.map(({ artist }) => artist.id));
+  return found.map(({ artist: { id, name }, reason }) => ({
     key: id,
     entry: { kind: "artist", id, name, image: images.get(id) },
-    reason: reasonOf(items),
+    reason,
   }));
 }
 
@@ -82,15 +76,19 @@ export const followAlbumArtists = defineRule({
     );
     const found = await collectArtists(view, albums, (album) => album.artists);
     return toSuggestions(
-      found,
-      (items) =>
-        `You saved ${joinNames(
+      found.map(({ artist, items }) => ({
+        artist,
+        reason: `You saved ${joinNames(
           items.map((album) => album.name),
           MAX_ALBUMS_IN_REASON,
         )}`,
+      })),
     );
   },
 });
+
+/** So many songs as a guest say as much as one own song. */
+const GUEST_SONGS_PER_OWN_SONG = 3;
 
 export const followLikedArtists = defineRule({
   action: "add",
@@ -103,9 +101,33 @@ export const followLikedArtists = defineRule({
       await view.liked(),
       (track) => track.artists,
     );
+    const artists = found
+      .map(({ artist, items }) => {
+        const own = items.filter(
+          ({ artists: [main], album }) =>
+            main?.id === artist.id ||
+            album.artists.some(({ id }) => id === artist.id),
+        ).length;
+        const guest = items.length - own;
+        const weight = own + Math.floor(guest / GUEST_SONGS_PER_OWN_SONG);
+        return { artist, own, guest, weight };
+      })
+      .filter(({ weight }) => weight >= minLikedSongs)
+      .sort((a, b) => b.weight - a.weight);
     return toSuggestions(
-      found.filter(({ items }) => items.length >= minLikedSongs),
-      (items) => `You like ${items.length} of their songs`,
+      artists.map(({ artist, own, guest }) => ({
+        artist,
+        reason: explainLikes(own, guest),
+      })),
     );
   },
 });
+
+function explainLikes(own: number, guest: number) {
+  if (guest === 0) {
+    return `You like ${own} of their songs`;
+  }
+  return own === 0
+    ? `You like ${guest} songs with them`
+    : `You like ${own} of their songs, and ${guest} more with them`;
+}
