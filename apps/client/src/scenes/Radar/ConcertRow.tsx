@@ -16,7 +16,7 @@ import {
   getConcertCalendarUrl,
 } from "../../services/apis/radar";
 import { Artwork, Button, Chip, LinkButton } from "../../ui";
-import { getFacts, getNotice } from "./concertText";
+import { getFacts, getNotice, getTicketText } from "./concertText";
 import { formatDay, getDayOfMonth, getWeekday } from "./dates";
 
 import s from "./concerts.module.css";
@@ -106,7 +106,7 @@ export function ConcertRow({ concert, onMark }: ConcertRowProps) {
               href={concert.tickets.url}
               target="_blank"
               rel="noreferrer nofollow">
-              Tickets at {concert.tickets.seller}
+              {getTicketText(concert.tickets.seller)}
             </a>
           </p>
         )}

@@ -50,3 +50,12 @@ export const getFacts = (concert: Concert) =>
     getPlace(concert),
     concert.distanceKm !== undefined && `${concert.distanceKm} km away`,
   ].filter((text): text is string => Boolean(text));
+
+/** What JamBase writes when it does not know the name of the seller. */
+const UNNAMED_SELLER = /^(?:ticketing site|venue website)$/i;
+
+/** "Eventim DE" and "Ticketmaster (mfx-de)" are names for computers. */
+export const getTicketText = (seller: string) =>
+  UNNAMED_SELLER.test(seller)
+    ? "Tickets"
+    : `Tickets at ${seller.replace(/\s+(?:[A-Z]{2}|\(.*\))$/, "")}`;

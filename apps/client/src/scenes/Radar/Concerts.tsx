@@ -147,7 +147,7 @@ export function Concerts() {
       {suggestions.length > 0 && (
         <Section
           title="Might interest you"
-          description="Not by your artists, but close to them. Each concert says why it is here.">
+          description="Artists that you play now and then, or that are close to your favourites.">
           <Timeline concerts={suggestions} onMark={mark} />
         </Section>
       )}
