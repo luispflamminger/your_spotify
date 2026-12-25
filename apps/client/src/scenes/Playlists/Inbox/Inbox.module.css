@@ -241,3 +241,10 @@
     flex: 1;
   }
 }
+
+@media (hover: none), (max-width: 700px) {
+  /* No keyboard. */
+  .keys {
+    display: none;
+  }
+}
