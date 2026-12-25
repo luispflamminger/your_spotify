@@ -25,3 +25,4 @@ export const SkipSchema = new Schema<Skip>({
 });
 
 SkipSchema.index({ owner: 1, id: 1, played_at: 1 }, { unique: true });
+SkipSchema.index({ primaryArtistId: 1 });
