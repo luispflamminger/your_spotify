@@ -1,26 +1,19 @@
-import { Settings, SettingsOutlined } from "@mui/icons-material";
-import {
-  SelectProps,
-  Button,
-  FormControlLabel,
-  IconButton,
-  MenuItem,
-  Radio,
-  RadioGroup,
-  Select,
-} from "@mui/material";
-import { endOfDay, startOfDay } from "date-fns";
-import React, { useState } from "react";
+import { CalendarMonthOutlined, ExpandMore } from "@mui/icons-material";
+import { endOfDay, endOfYear, startOfDay, startOfYear } from "date-fns";
+import { useState } from "react";
+import { useSelector } from "react-redux";
 
-import { getAppropriateTimesplitFromRange } from "../../services/date";
-import { useMobile } from "../../services/hooks/hooks";
+import {
+  DateFormatter,
+  getAppropriateTimesplitFromRange,
+} from "../../services/date";
 import {
   allIntervals,
   getAllIndexFromIntervalDetail,
   IntervalDetail,
 } from "../../services/intervals";
-import Dialog from "../Dialog";
-import Text from "../Text";
+import { selectUser } from "../../services/redux/modules/user/selector";
+import { Button, Dialog } from "../../ui";
 import RangePicker from "./RangePicker";
 import { Range } from "./RangePicker/RangePicker";
 
@@ -29,116 +22,124 @@ import s from "./index.module.css";
 interface IntervalSelectorProps {
   value: IntervalDetail;
   onChange: (newDetails: IntervalDetail) => void;
-  selectType?: SelectProps["variant"];
-  forceTiny?: boolean;
 }
 
-export function IntervalSelector({
-  value,
-  onChange,
-  selectType,
-  forceTiny,
-}: IntervalSelectorProps) {
-  const upmd = !useMobile()[1] && !forceTiny;
+const CUSTOM = "custom";
+
+const customInterval = (start: Date, end: Date): IntervalDetail => ({
+  type: "custom",
+  name: "custom",
+  interval: {
+    start,
+    end,
+    timesplit: getAppropriateTimesplitFromRange(start, end),
+  },
+});
+
+/** The year, if the interval is one whole calendar year. */
+function yearOf(value: IntervalDetail) {
+  if (value.type !== "custom") {
+    return undefined;
+  }
+  const { start, end } = value.interval;
+  const year = start.getFullYear();
+  return start.getTime() === startOfYear(start).getTime() &&
+    end.getTime() === endOfYear(start).getTime()
+    ? year
+    : undefined;
+}
+
+export function IntervalSelector({ value, onChange }: IntervalSelectorProps) {
+  const user = useSelector(selectUser);
   const [open, setOpen] = useState(false);
-  const [customIntervalDate, setCustomIntervalDate] = useState<Range>([
-    undefined,
-    undefined,
-  ]);
+  const [range, setRange] = useState<Range>([undefined, undefined]);
 
-  const existingInterval = getAllIndexFromIntervalDetail(value);
+  const thisYear = new Date().getFullYear();
+  const firstYear = user?.firstListenedAt
+    ? new Date(user.firstListenedAt).getFullYear()
+    : thisYear;
+  const pastYears = Array.from(
+    { length: Math.max(0, thisYear - firstYear) },
+    (_, index) => thisYear - 1 - index,
+  );
 
-  const internOnChange = (index: number) => {
-    if (index === -1) {
-      setOpen(true);
-    } else {
-      const interval = allIntervals[index];
-      if (!interval) {
-        return;
+  const presetIndex = getAllIndexFromIntervalDetail(value);
+  const year = yearOf(value);
+  const selected =
+    presetIndex >= 0
+      ? `preset-${presetIndex}`
+      : year !== undefined && pastYears.includes(year)
+        ? `year-${year}`
+        : CUSTOM;
+
+  function choose(option: string) {
+    const [kind, number] = option.split("-");
+    if (kind === "preset") {
+      const interval = allIntervals[Number(number)];
+      if (interval) {
+        onChange(interval);
       }
-      onChange(interval);
+    } else if (kind === "year") {
+      const start = new Date(Number(number), 0, 1);
+      onChange(customInterval(start, endOfYear(start)));
+    } else {
+      setOpen(true);
     }
-  };
-
-  let content: React.ReactNode;
-
-  if (!upmd) {
-    content = (
-      <Select
-        variant={selectType}
-        value={existingInterval}
-        onChange={(ev) => internOnChange(ev.target.value as number)}>
-        {allIntervals.map((inter, index) => (
-          <MenuItem key={inter.name} value={index}>
-            {inter.name}
-          </MenuItem>
-        ))}
-        <MenuItem value={-1} onClick={() => setOpen(true)}>
-          Custom
-        </MenuItem>
-      </Select>
-    );
-  } else {
-    content = (
-      <div className={s.radiogroup}>
-        <RadioGroup
-          row
-          value={existingInterval}
-          onChange={(ev) =>
-            internOnChange(ev.target.value as unknown as number)
-          }
-          name="interval radio group">
-          {allIntervals.map((inter, index) => (
-            <FormControlLabel
-              key={inter.name}
-              value={index}
-              control={<Radio />}
-              label={<Text size="normal">{inter.name}</Text>}
-            />
-          ))}
-        </RadioGroup>
-        <IconButton size="small" onClick={() => setOpen(true)}>
-          {existingInterval === -1 ? <Settings /> : <SettingsOutlined />}
-        </IconButton>
-      </div>
-    );
   }
 
-  const goodRange = Boolean(customIntervalDate[0] && customIntervalDate[1]);
-
-  const setCustom = () => {
-    const [start, end] = customIntervalDate;
-    if (!start || !end) {
-      return;
-    }
-    onChange({
-      type: "custom",
-      name: "custom",
-      interval: {
-        start: startOfDay(start),
-        end: endOfDay(end),
-        timesplit: getAppropriateTimesplitFromRange(start, end),
-      },
-    });
-    setOpen(false);
-  };
+  const [start, end] = range;
 
   return (
     <>
-      {content}
+      <span className={s.select}>
+        <CalendarMonthOutlined />
+        <select
+          aria-label="Time range"
+          value={selected}
+          onChange={(event) => choose(event.target.value)}>
+          {allIntervals.map((interval, index) => (
+            <option key={interval.name} value={`preset-${index}`}>
+              {interval.name === "All" ? "All time" : interval.name}
+            </option>
+          ))}
+          {pastYears.length > 0 && (
+            <optgroup label="Years">
+              {pastYears.map((pastYear) => (
+                <option key={pastYear} value={`year-${pastYear}`}>
+                  {pastYear}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {selected === CUSTOM && value.type === "custom" && (
+            <option value={CUSTOM}>
+              {DateFormatter.toDayMonthYear(value.interval.start)} –{" "}
+              {DateFormatter.toDayMonthYear(value.interval.end)}
+            </option>
+          )}
+          <option value="pick">Choose dates…</option>
+        </select>
+        <ExpandMore />
+      </span>
       <Dialog
-        title="Custom date range"
+        title="Choose dates"
         open={open}
-        onClose={() => setOpen(false)}>
-        <div className={s.dialogcontent}>
-          <RangePicker
-            value={customIntervalDate}
-            onChange={setCustomIntervalDate}
-          />
-          <Button variant="contained" onClick={setCustom} disabled={!goodRange}>
+        onClose={() => setOpen(false)}
+        width={420}
+        actions={
+          <Button
+            variant="primary"
+            disabled={!start || !end}
+            onClick={() => {
+              if (start && end) {
+                onChange(customInterval(startOfDay(start), endOfDay(end)));
+                setOpen(false);
+              }
+            }}>
             Apply
           </Button>
-        </div>
+        }>
+        <RangePicker value={range} onChange={setRange} />
       </Dialog>
     </>
   );
