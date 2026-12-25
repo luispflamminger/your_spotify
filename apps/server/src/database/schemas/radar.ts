@@ -231,6 +231,8 @@ export interface RadarIdentity {
   namesakes?: number;
   /** When the IDs were looked up. */
   checkedAt?: Date;
+  /** The last lookup failed. The next one does not start before this time. */
+  retryAt?: Date;
   releasesCheckedAt?: Date;
 }
 
@@ -242,6 +244,7 @@ export const RadarIdentitySchema = new Schema<RadarIdentity>({
   image: String,
   namesakes: Number,
   checkedAt: Date,
+  retryAt: Date,
   releasesCheckedAt: Date,
 });
 

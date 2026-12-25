@@ -27,6 +27,9 @@ export const identityApi = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RECHECK_FOUND_MS = 120 * DAY_MS;
 const RECHECK_MISSED_MS = 14 * DAY_MS;
+const RETRY_FAILED_MS = DAY_MS;
+/** After so many failures in a row, Deezer itself has a problem. */
+const MAX_CONSECUTIVE_FAILURES = 5;
 const URLS_PER_REQUEST = 50;
 const TITLES_TO_TRY = 3;
 /** Another artist with fewer fans than this share is not worth a doubt. */
@@ -204,7 +207,10 @@ export async function identifyArtists({
     ]),
   );
   const open = watched.filter(({ artistId }) => {
-    const { checkedAt, deezerId } = identities.get(artistId) ?? {};
+    const { checkedAt, retryAt, deezerId } = identities.get(artistId) ?? {};
+    if (retryAt && retryAt > now) {
+      return false;
+    }
     const wait = deezerId ? RECHECK_FOUND_MS : RECHECK_MISSED_MS;
     return !checkedAt || now.getTime() - checkedAt.getTime() >= wait;
   });
@@ -217,13 +223,25 @@ export async function identifyArtists({
     );
   await tryMusicBrainz(() => findMbids(open));
   const done: RadarArtist[] = [];
+  let failed = 0;
+  let failuresInARow = 0;
   for (const artist of open) {
-    if (Date.now() >= end) {
+    if (Date.now() >= end || failuresInARow >= MAX_CONSECUTIVE_FAILURES) {
       break;
     }
-    await identify(artist, now);
-    done.push(artist);
+    try {
+      await identify(artist, now);
+      done.push(artist);
+      failuresInARow = 0;
+    } catch (e) {
+      logger.warn(`Radar: could not look up ${artist.name}`, e);
+      await save(artist.artistId, artist.name, {
+        retryAt: new Date(now.getTime() + RETRY_FAILED_MS),
+      });
+      failed += 1;
+      failuresInARow += 1;
+    }
   }
   await tryMusicBrainz(() => findMbidsByDeezer(done));
-  return open.length - done.length;
+  return open.length - done.length - failed;
 }
