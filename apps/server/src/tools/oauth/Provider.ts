@@ -1,14 +1,25 @@
 import { spotifyHttpClientFactory } from "../apis/queuedHttpClient.providers";
 import { QueuedHttpClient } from "../apis/queueHttpClient";
 import { generateRandomString } from "../crypto";
+import { getWithDefault } from "../env";
 import { credentials } from "./credentials";
+
+const ACCOUNTS_URL = getWithDefault(
+  "SPOTIFY_ACCOUNTS_URL",
+  "https://accounts.spotify.com",
+);
 
 export interface Provider {
   getRedirect(): Promise<{ url: string; state: string }>;
   exchangeCode(
     code: string,
     state: string,
-  ): Promise<{ accessToken: string; refreshToken?: string; expiresIn: number }>;
+  ): Promise<{
+    accessToken: string;
+    refreshToken?: string;
+    expiresIn: number;
+    scopes: string[];
+  }>;
   refresh(
     refreshToken: string,
   ): Promise<{ accessToken: string; expiresIn: number }>;
@@ -29,7 +40,7 @@ export class Spotify implements Provider {
   ) {}
 
   async getRedirect() {
-    const authorizeUrl = new URL("https://accounts.spotify.com/authorize");
+    const authorizeUrl = new URL(`${ACCOUNTS_URL}/authorize`);
     const state = generateRandomString(32);
 
     authorizeUrl.searchParams.append("client_id", this.clientId);
@@ -42,41 +53,38 @@ export class Spotify implements Provider {
   }
 
   async exchangeCode(code: string, state: string) {
-    const { data } = await this.client.post(
-      "https://accounts.spotify.com/api/token",
-      {
-        params: {
-          grant_type: "authorization_code",
-          code,
-          redirect_uri: this.redirectUri,
-          client_id: this.clientId,
-          client_secret: this.clientSecret,
-          state,
-        },
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    const { data } = await this.client.post(`${ACCOUNTS_URL}/api/token`, {
+      params: {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: this.redirectUri,
+        client_id: this.clientId,
+        client_secret: this.clientSecret,
+        state,
       },
-    );
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    });
 
     return {
       accessToken: data.access_token,
       refreshToken: data.refresh_token,
       expiresIn: Date.now() + data.expires_in * 1000,
+      scopes: ((data.scope as string | undefined) ?? "")
+        .split(" ")
+        .filter(Boolean),
     };
   }
 
   async refresh(refresh: string) {
-    const { data } = await this.client.post(
-      "https://accounts.spotify.com/api/token",
-      {
-        params: { grant_type: "refresh_token", refresh_token: refresh },
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Authorization: `Basic ${Buffer.from(
-            `${this.clientId}:${this.clientSecret}`,
-          ).toString("base64")}`,
-        },
+    const { data } = await this.client.post(`${ACCOUNTS_URL}/api/token`, {
+      params: { grant_type: "refresh_token", refresh_token: refresh },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${Buffer.from(
+          `${this.clientId}:${this.clientSecret}`,
+        ).toString("base64")}`,
       },
-    );
+    });
 
     return {
       accessToken: data.access_token as string,

@@ -9,7 +9,35 @@ export interface Infos {
   durationMs: number;
   played_at: Date;
   blacklistedBy?: "artist";
+  // How the play happened. Only the extended streaming history has these
+  // values, so each statistic that uses them must handle plays without them.
+  /** Real listening time. `durationMs` is the length of the track. */
+  msPlayed?: number;
+  skipped?: boolean;
+  shuffle?: boolean;
+  offline?: boolean;
+  platform?: PlayPlatform;
+  /** ISO 3166-1 alpha-2 code. */
+  country?: string;
+  reasonStart?: string;
+  reasonEnd?: string;
 }
+
+/** The kind of device, reduced from Spotify's free text. */
+export const PLAY_PLATFORMS = [
+  "ios",
+  "android",
+  "windows",
+  "mac",
+  "linux",
+  "web",
+  "tv",
+  "speaker",
+  "car",
+  "console",
+  "other",
+] as const;
+export type PlayPlatform = (typeof PLAY_PLATFORMS)[number];
 
 export const InfosSchema = new Schema<Infos>(
   {
@@ -29,6 +57,14 @@ export const InfosSchema = new Schema<Infos>(
       required: false,
       default: undefined,
     },
+    msPlayed: Number,
+    skipped: Boolean,
+    shuffle: Boolean,
+    offline: Boolean,
+    platform: { type: String, enum: PLAY_PLATFORMS },
+    country: String,
+    reasonStart: String,
+    reasonEnd: String,
   },
   { toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );

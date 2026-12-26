@@ -10,6 +10,8 @@ export interface User {
   expiresIn: number;
   accessToken: string | null;
   refreshToken: string | null;
+  /** Permissions of the last Spotify sign-in. Empty for old sign-ins. */
+  scopes: string[];
   lastTimestamp: number;
   tracks: Schema.Types.ObjectId[];
   settings: {
@@ -35,6 +37,7 @@ export const UserSchema = new Schema<User>(
     expiresIn: { type: Number, default: 0 },
     accessToken: { type: String, default: null },
     refreshToken: { type: String, default: null },
+    scopes: { type: [String], default: [] },
     lastTimestamp: { type: Number, default: 0 },
     tracks: {
       type: [Schema.Types.ObjectId],

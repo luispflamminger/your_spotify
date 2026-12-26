@@ -1,0 +1,138 @@
+.bars,
+.heat {
+  position: relative;
+  margin: 0;
+}
+
+.plot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--line-strong);
+  touch-action: pan-y;
+}
+
+.bar {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--share) * 100%);
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--accent) 62%, var(--surface));
+  transform-origin: bottom;
+  animation: grow 600ms var(--ease-out) backwards;
+  animation-delay: calc(var(--index) * 260ms);
+  transition: opacity var(--fast);
+}
+
+.highlighted {
+  background: var(--accent);
+}
+
+.empty {
+  min-height: 0;
+}
+
+.dimmed {
+  opacity: 0.45;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.labels {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.labels span {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 3;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.heatgrid {
+  display: grid;
+  gap: 3px;
+}
+
+.cell {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--heat-0);
+}
+
+.cell:hover {
+  outline: 2px solid var(--ink);
+}
+
+.cell[data-level="1"] {
+  background: var(--heat-1);
+}
+.cell[data-level="2"] {
+  background: var(--heat-2);
+}
+.cell[data-level="3"] {
+  background: var(--heat-3);
+}
+.cell[data-level="4"] {
+  background: var(--heat-4);
+}
+
+.rowlabel,
+.columnlabel {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.rowlabel {
+  align-self: center;
+  padding-right: 6px;
+}
+
+.columnlabel {
+  margin-top: 4px;
+  overflow: visible;
+}
+
+.sparkline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

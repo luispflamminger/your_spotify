@@ -2,6 +2,8 @@ import http from "http";
 
 import { app } from "../app";
 import { checkBlacklistConsistency, connect } from "../database";
+import { registerAllJobs } from "../jobs";
+import { startScheduler } from "../jobs/scheduler";
 import { artistPicturesLoop } from "../spotify/artistPictures";
 import { dbLoop } from "../spotify/looper";
 import { get, getWithDefault } from "../tools/env";
@@ -56,8 +58,14 @@ export function startServer() {
           "Spotify was detected in CLIENT_ENDPOINT, Google might mark your entire domain as deceptive. https://github.com/Yooooomi/your_spotify/pull/254",
         );
       }
+      if (getWithDefault("DISABLE_JOBS", false)) {
+        logger.warn("DISABLE_JOBS is set, no background work will run");
+        return;
+      }
       dbLoop().catch(logger.error);
       artistPicturesLoop().catch(logger.error);
+      registerAllJobs();
+      startScheduler();
     })
     .catch(console.error);
 }

@@ -12,7 +12,16 @@ export const useTheme = () => {
   const theme = createTheme({
     palette: {
       mode: isDark ? "dark" : "light",
-      primary: { main: isDark ? "#ffffff" : "#000000" },
+      primary: { main: isDark ? "#ff7448" : "#c93f12" },
+      secondary: { main: isDark ? "#f7f1ec" : "#1f1814" },
+      background: {
+        default: isDark ? "#12100f" : "#f6f2ee",
+        paper: isDark ? "#272321" : "#ffffff",
+      },
+      text: {
+        primary: isDark ? "#f7f1ec" : "#1f1814",
+        secondary: isDark ? "#b5aaa3" : "#65594f",
+      },
     },
     components: {
       MuiTab: {
@@ -23,18 +32,16 @@ export const useTheme = () => {
           disableTouchRipple: true,
         },
       },
-      MuiTabs: {
-        styleOverrides: {
-          root: { backgroundColor: "var(--content-background)" },
-        },
-      },
+      MuiTabs: { styleOverrides: { root: { backgroundColor: "transparent" } } },
       MuiPaper: { styleOverrides: { root: { backgroundImage: "unset" } } },
-      MuiCheckbox: {
-        styleOverrides: { root: { color: "var(--primary) !important" } },
-      },
-      MuiSkeleton: { styleOverrides: { rectangular: { borderRadius: "6px" } } },
+      MuiCheckbox: { styleOverrides: { root: { color: "var(--ink-2)" } } },
+      MuiSkeleton: { styleOverrides: { rectangular: { borderRadius: "8px" } } },
     },
-    shape: { borderRadius: 6 },
+    typography: {
+      fontFamily: '"Geist Variable", system-ui, sans-serif',
+      button: { textTransform: "none", fontWeight: 600 },
+    },
+    shape: { borderRadius: 12 },
   });
   return theme;
 };

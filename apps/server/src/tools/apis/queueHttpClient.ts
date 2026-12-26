@@ -1,3 +1,4 @@
+import { getWithDefault } from "../env";
 import { logger } from "../logger";
 
 export type RequestPriority = "normal" | "high";
@@ -69,6 +70,14 @@ export class NetworkError extends Error {
   }
 }
 
+/** SPOTIFY_READ_ONLY is set, so nothing may change in Spotify. */
+export class ReadOnlyError extends Error {
+  constructor(method: string, url: string) {
+    super(`Read-only mode: rejected ${method.toUpperCase()} ${url}`);
+    this.name = "ReadOnlyError";
+  }
+}
+
 const DEFAULT_RETRY_429_MAX_ATTEMPTS = 5;
 const DEFAULT_RETRY_AFTER_MS = 1000;
 // Wait for a used-up quota when Spotify gives no Retry-After. Spotify asks
@@ -83,11 +92,16 @@ const CATALOG_RESOURCES = new Set(["tracks", "albums", "artists"]);
 /**
  * Returns the quota bucket that a request URL probably belongs to: "catalog"
  * for the lookups of tracks, albums and artists, else the first path
- * segment after the API version, for example "me".
+ * segment after the API version, for example "playlists". The endpoints
+ * below "me" are split further ("me/player", "me/tracks"), so that a used-up
+ * quota for the library never holds back the recording of plays.
  */
-function quotaBucketOf(url: string) {
-  const [, , resource = ""] = new URL(url).pathname.split("/");
-  return CATALOG_RESOURCES.has(resource) ? "catalog" : resource;
+export function quotaBucketOf(url: string) {
+  const [, , resource = "", child] = new URL(url).pathname.split("/");
+  if (CATALOG_RESOURCES.has(resource)) {
+    return "catalog";
+  }
+  return resource === "me" && child ? `me/${child}` : resource;
 }
 
 function isQuotaExceeded(body: string) {
@@ -160,6 +174,14 @@ export class QueuedHttpClient {
   request<T = any>(
     config: HttpClientRequestConfig,
   ): Promise<HttpClientResponse<T>> {
+    // Requests to other hosts, for example for tokens, are always allowed.
+    if (
+      getWithDefault("SPOTIFY_READ_ONLY", false) &&
+      !["get", "head", "options"].includes(config.method) &&
+      !config.url.startsWith("http")
+    ) {
+      return Promise.reject(new ReadOnlyError(config.method, config.url));
+    }
     return new Promise<HttpClientResponse<T>>((resolve, reject) => {
       const queueItem: QueueItem<T> = {
         config: {
@@ -334,7 +356,8 @@ export class QueuedHttpClient {
       return;
     }
 
-    const data = JSON.parse(text);
+    // Write endpoints, for example PUT /me/library, answer without a body.
+    const data = text ? JSON.parse(text) : undefined;
     queueItem.resolve({
       data,
       status: response.status,

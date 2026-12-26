@@ -24,11 +24,44 @@ export interface SpotifyMe {
   display_name: string;
 }
 
-interface SpotifyPlaylist {
+export interface SpotifyPlaylist {
   id: string;
+  uri: string;
   name: string;
-  owner: { id: string };
+  description: string | null;
+  images: { url: string; width: number | null; height: number | null }[] | null;
+  owner: { id: string; display_name?: string };
+  collaborative: boolean;
+  public: boolean | null;
+  snapshot_id: string;
+  items?: { total: number };
 }
+
+export interface SavedTrack {
+  added_at: string;
+  track: SpotifyTrack;
+}
+
+export interface SavedAlbum {
+  added_at: string;
+  album: SpotifyAlbum;
+}
+
+export interface PlaylistItem {
+  added_at: string | null;
+  /** Null for removed tracks. Can be a local file or a podcast episode. */
+  item: SpotifyTrack | null;
+}
+
+interface Page<T> {
+  items: T[];
+  next: string | null;
+  total: number;
+}
+
+// Maximum number of URIs per request of the /me/library endpoints.
+const MAX_LIBRARY_URIS = 40;
+const MAX_PLAYLIST_ITEMS = 100;
 
 export class SpotifyAPI {
   constructor(private readonly userId: string) {}
@@ -87,29 +120,79 @@ export class SpotifyAPI {
     return res.data as SpotifyMe;
   }
 
-  public async playlists() {
-    const items: SpotifyPlaylist[] = [];
-
-    let nextUrl = "/me/playlists?limit=50";
+  /**
+   * Yields the pages of a Spotify list. Spotify returns at most 50 items per
+   * page. Stop reading the generator to save requests, for example when the
+   * rest of the list is known.
+   */
+  private async *pages<T>(path: string, wrapper?: string) {
+    let nextUrl: string | null = path;
     while (nextUrl) {
-      const thisUrl = nextUrl;
-
       const client = await this.checkToken();
-      const res = await client.get(thisUrl);
-      nextUrl = res.data.next;
-      items.push(...res.data.items);
+      const res = await client.get(nextUrl);
+      const page: Page<T> = wrapper ? res.data[wrapper] : res.data;
+      yield page;
+      nextUrl = page.next;
+    }
+  }
+
+  private async allPages<T>(path: string, wrapper?: string) {
+    const items: T[] = [];
+    for await (const page of this.pages<T>(path, wrapper)) {
+      items.push(...page.items);
     }
     return items;
   }
 
-  private async handleAddIdsToPlaylist(id: string, ids: string[]) {
-    const chunks = chunk(ids, 100);
-    for (let i = 0; i < chunks.length; i += 1) {
-      const chk = chunks[i]!;
+  /** Liked songs, newest first. */
+  public savedTracksPages() {
+    return this.pages<SavedTrack>("/me/tracks?limit=50");
+  }
 
+  /** Saved albums, newest first. */
+  public savedAlbumsPages() {
+    return this.pages<SavedAlbum>("/me/albums?limit=50");
+  }
+
+  public followedArtists() {
+    return this.allPages<SpotifyArtist>(
+      "/me/following?type=artist&limit=50",
+      "artists",
+    );
+  }
+
+  public async playlists() {
+    // Spotify can return null for a playlist that it cannot load.
+    const playlists = await this.allPages<SpotifyPlaylist | null>(
+      "/me/playlists?limit=50",
+    );
+    return playlists.filter((playlist) => playlist !== null);
+  }
+
+  public playlistItems(id: string) {
+    return this.allPages<PlaylistItem>(`/playlists/${id}/items?limit=50`);
+  }
+
+  /** Likes tracks, saves albums and follows artists, by their URIs. */
+  public async addToLibrary(uris: string[]) {
+    for (const part of chunk(uris, MAX_LIBRARY_URIS)) {
       const client = await this.checkToken();
-      await client.post(`/playlists/${id}/tracks`, {
-        data: { uris: chk.map((trackId) => `spotify:track:${trackId}`) },
+      await client.put("/me/library", { params: { uris: part.join(",") } });
+    }
+  }
+
+  public async removeFromLibrary(uris: string[]) {
+    for (const part of chunk(uris, MAX_LIBRARY_URIS)) {
+      const client = await this.checkToken();
+      await client.delete("/me/library", { params: { uris: part.join(",") } });
+    }
+  }
+
+  private async handleAddIdsToPlaylist(id: string, ids: string[]) {
+    for (const part of chunk(ids, MAX_PLAYLIST_ITEMS)) {
+      const client = await this.checkToken();
+      await client.post(`/playlists/${id}/items`, {
+        data: { uris: part.map((trackId) => `spotify:track:${trackId}`) },
       });
     }
   }
@@ -119,12 +202,51 @@ export class SpotifyAPI {
     return this.handleAddIdsToPlaylist(id, ids);
   }
 
-  public async createPlaylist(name: string, ids: string[]) {
+  public async createPlaylist(
+    name: string,
+    ids: string[],
+    options: { description?: string; public?: boolean } = {},
+  ) {
     const client = await this.checkToken();
-    const { data } = await client.post(`/me/playlists`, {
-      data: { name, public: true, collaborative: false, description: "" },
+    const { data } = await client.post<SpotifyPlaylist>(`/me/playlists`, {
+      data: {
+        name,
+        public: options.public ?? true,
+        collaborative: false,
+        description: options.description ?? "",
+      },
     });
-    return this.handleAddIdsToPlaylist(data.id, ids);
+    await this.handleAddIdsToPlaylist(data.id, ids);
+    return data;
+  }
+
+  public async removeFromPlaylist(id: string, trackIds: string[]) {
+    for (const part of chunk(trackIds, MAX_PLAYLIST_ITEMS)) {
+      const client = await this.checkToken();
+      await client.delete(`/playlists/${id}/items`, {
+        data: {
+          items: part.map((trackId) => ({ uri: `spotify:track:${trackId}` })),
+        },
+      });
+    }
+  }
+
+  /** Replaces all items of the playlist. */
+  public async replacePlaylistItems(id: string, trackIds: string[]) {
+    const [first = [], ...rest] = chunk(trackIds, MAX_PLAYLIST_ITEMS);
+    const client = await this.checkToken();
+    await client.put(`/playlists/${id}/items`, {
+      data: { uris: first.map((trackId) => `spotify:track:${trackId}`) },
+    });
+    await this.handleAddIdsToPlaylist(id, rest.flat());
+  }
+
+  public async updatePlaylistDetails(
+    id: string,
+    details: { name?: string; description?: string; public?: boolean },
+  ) {
+    const client = await this.checkToken();
+    await client.put(`/playlists/${id}`, { data: details });
   }
 
   /**

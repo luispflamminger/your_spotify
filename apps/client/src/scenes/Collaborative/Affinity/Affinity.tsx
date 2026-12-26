@@ -139,12 +139,7 @@ export default function Affinity() {
             <Text element="h2" className={s.section} size="big">
               Interval
             </Text>
-            <IntervalSelector
-              forceTiny
-              value={dataInterval}
-              onChange={setDataInterval}
-              selectType="standard"
-            />
+            <IntervalSelector value={dataInterval} onChange={setDataInterval} />
           </div>
           <Button
             onClick={compute}
