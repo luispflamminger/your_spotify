@@ -16,6 +16,7 @@ const History = lazy(() => import("./scenes/History"));
 const Library = lazy(() => import("./scenes/Library"));
 const Logout = lazy(() => import("./scenes/Logout"));
 const NotFound = lazy(() => import("./scenes/NotFound"));
+const Playlists = lazy(() => import("./scenes/Playlists"));
 const Sessions = lazy(() => import("./scenes/Sessions"));
 const Settings = lazy(() => import("./scenes/Settings"));
 const Song = lazy(() => import("./scenes/Song"));
@@ -68,6 +69,7 @@ export const privateRoutes: PageRoute[] = [
   { path: "/album/:id", element: <Album /> },
   { path: "/song/:id", element: <Song /> },
   { path: "/library/*", element: <Library /> },
+  { path: "/playlists/*", element: <Playlists /> },
   { path: "/activity", element: <Activity /> },
   { path: "/settings/:tab?", element: <Settings /> },
   { path: "/benchmarks", element: <Benchmarks /> },

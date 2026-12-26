@@ -231,6 +231,23 @@ export class SpotifyAPI {
     }
   }
 
+  /** Undefined when the playlist does not exist. */
+  public async playlist(id: string, config?: SpotifyRequestConfig) {
+    try {
+      const client = await this.checkToken();
+      const { data } = await client.get<SpotifyPlaylist>(
+        `/playlists/${id}`,
+        config,
+      );
+      return data;
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) {
+        return undefined;
+      }
+      throw e;
+    }
+  }
+
   private async handleAddIdsToPlaylist(
     id: string,
     ids: string[],
@@ -258,9 +275,11 @@ export class SpotifyAPI {
     name: string,
     ids: string[],
     options: { description?: string; public?: boolean } = {},
+    config?: SpotifyRequestConfig,
   ) {
     const client = await this.checkToken();
     const { data } = await client.post<SpotifyPlaylist>(`/me/playlists`, {
+      ...config,
       data: {
         name,
         public: options.public ?? true,
@@ -268,7 +287,7 @@ export class SpotifyAPI {
         description: options.description ?? "",
       },
     });
-    await this.handleAddIdsToPlaylist(data.id, ids);
+    await this.handleAddIdsToPlaylist(data.id, ids, config);
     return data;
   }
 
@@ -344,6 +363,16 @@ export class SpotifyAPI {
 
   async getArtists(spotifyIds: string[], config?: SpotifyRequestConfig) {
     return this.getSeveral<SpotifyArtist>("artists", spotifyIds, config);
+  }
+
+  /** Finds a recording by its international code. */
+  public async searchByIsrc(isrc: string, config?: SpotifyRequestConfig) {
+    const client = await this.checkToken();
+    const { data } = await client.get<{ tracks: { items: SpotifyTrack[] } }>(
+      "/search",
+      { ...config, params: { q: `isrc:${isrc}`, type: "track", limit: "1" } },
+    );
+    return data.tracks.items[0];
   }
 
   public async search(track: string, artist: string) {

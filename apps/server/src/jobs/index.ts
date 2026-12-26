@@ -1,6 +1,7 @@
 import { registerGenresJobs } from "../features/genres";
 import { registerLibraryJobs } from "../features/library/jobs";
 import { registerMetadataJobs } from "../features/metadata";
+import { registerPlaylistsJobs } from "../features/playlists";
 import { registerRadarJobs } from "../features/radar";
 
 /**
@@ -11,5 +12,6 @@ export function registerAllJobs() {
   registerGenresJobs();
   registerLibraryJobs();
   registerMetadataJobs();
+  registerPlaylistsJobs();
   registerRadarJobs();
 }

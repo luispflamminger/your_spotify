@@ -4,6 +4,8 @@ import { wait } from "../misc";
 const REQUEST_TIMEOUT_MS = 30_000;
 const FIRST_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 60_000;
+/** After so many failures, all requests fail at once for a while. */
+const GIVE_UP_MS = 5 * 60_000;
 // Public databases ask automated clients to name themselves.
 export const USER_AGENT = "your-spotify-dashboard/1.0";
 
@@ -29,6 +31,7 @@ interface RequestOptions {
 export class OpenDataClient {
   private queue: Promise<unknown> = Promise.resolve();
   private nextRequestAt = 0;
+  private unavailableUntil = 0;
 
   constructor(
     private readonly baseUrl: string,
@@ -47,6 +50,9 @@ export class OpenDataClient {
     { params = {}, json }: RequestOptions,
   ) {
     const url = new URL(this.baseUrl + path);
+    if (Date.now() < this.unavailableUntil) {
+      throw new OpenDataError(`${url.host} is not available`);
+    }
     for (const [name, value] of Object.entries(params)) {
       for (const entry of [value].flat()) {
         url.searchParams.append(name, entry);
@@ -90,11 +96,16 @@ export class OpenDataClient {
         error = new OpenDataError(`${url.host} did not answer: ${e}`);
       }
       if (attempt >= this.options.maxAttempts) {
+        this.unavailableUntil = Date.now() + GIVE_UP_MS;
         throw error;
       }
       logger.debug(`${error.message}, attempt ${attempt}`);
-      const backoffMs = FIRST_RETRY_MS * 1.5 ** (attempt - 1);
-      await wait(Math.min(Math.max(retryAfterMs, backoffMs), MAX_RETRY_MS));
+      // A busy server that says when to come back needs no growing pause.
+      const pauseMs =
+        retryAfterMs > 0
+          ? Math.max(retryAfterMs, FIRST_RETRY_MS)
+          : FIRST_RETRY_MS * 1.5 ** (attempt - 1);
+      await wait(Math.min(pauseMs, MAX_RETRY_MS));
     }
   }
 }

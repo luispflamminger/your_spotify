@@ -1,0 +1,11 @@
+.root {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+
+.root > * {
+  border-radius: 0;
+}

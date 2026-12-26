@@ -30,6 +30,12 @@ import {
 } from "./schemas/radar";
 import { RecapSchema } from "./schemas/recap";
 import { SkipSchema } from "./schemas/skip";
+import {
+  PopularTracksSchema,
+  SmartPlaylistSchema,
+  SortingPlaylistSchema,
+  SortingSuggestionSchema,
+} from "./schemas/smartPlaylists";
 import { TrackSchema } from "./schemas/track";
 import { UserSchema } from "./schemas/user";
 
@@ -72,6 +78,16 @@ export const ArtistSimilarityModel = model(
   "ArtistSimilarity",
   ArtistSimilaritySchema,
 );
+export const SortingPlaylistModel = model(
+  "SortingPlaylist",
+  SortingPlaylistSchema,
+);
+export const SortingSuggestionModel = model(
+  "SortingSuggestion",
+  SortingSuggestionSchema,
+);
+export const SmartPlaylistModel = model("SmartPlaylist", SmartPlaylistSchema);
+export const PopularTracksModel = model("PopularTracks", PopularTracksSchema);
 export const RadarEventModel = model("RadarEvent", RadarEventSchema);
 export const RadarSourceStateModel = model(
   "RadarSourceState",
