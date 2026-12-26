@@ -524,6 +524,7 @@ export class FakeSpotify {
         const matches = (entry: any) => {
           const text = [
             entry.name,
+            entry.album?.name ?? "",
             ...(entry.artists ?? []).map((a: any) => a.name),
           ]
             .join(" ")

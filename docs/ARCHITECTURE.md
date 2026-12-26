@@ -50,6 +50,19 @@ data, these get local IDs that start with `local-`. Code must treat IDs as
 opaque strings. Links to Spotify for a local ID use the search page, and local
 IDs must never be sent to Spotify.
 
+## Radar
+
+- A source of concerts is one `ConcertSource` in
+  `src/features/radar/sources`: a request, a zod schema, and the city that it
+  covers. Add it to the list in `sources/index.ts`, and it gets the daily
+  schedule, the merging with other sources and the error state. When a source
+  gives an error or suddenly no events, its old events stay.
+- Listings of one concert are merged by day, city and artist
+  (`merge.ts`). Matching is by MusicBrainz ID, or by the complete name
+  (`matching.ts`). A short name, or one that several known artists have, needs
+  a clear favourite; otherwise the concert is only a suggestion.
+- Store facts and a link to the source. Do not copy its texts or images.
+
 ## Tests
 
 - `pnpm --filter @your_spotify/server test:db` starts a MongoDB for tests in

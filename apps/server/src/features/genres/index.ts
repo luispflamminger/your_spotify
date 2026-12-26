@@ -1,3 +1,6 @@
+export { registerGenresJobs } from "./jobs";
+export { getGenreMap } from "./map";
+export type { GenreMap } from "./map";
 export {
   getArtistGenres,
   getArtistPlays,

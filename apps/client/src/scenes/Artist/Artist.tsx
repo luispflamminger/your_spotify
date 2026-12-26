@@ -29,6 +29,7 @@ import {
   Section,
   useQuery,
 } from "../../ui";
+import { ArtistTeaser } from "../Radar/HomeTeaser";
 import { SimilarArtists } from "./SimilarArtists";
 
 import s from "./index.module.css";
@@ -110,6 +111,7 @@ export default function Artist() {
         })}>
         {(stats) => (
           <>
+            <ArtistTeaser id={id} />
             <Section title="Your top songs">
               <EntityList ordered>
                 {stats.mostListened.map((item, index) => (

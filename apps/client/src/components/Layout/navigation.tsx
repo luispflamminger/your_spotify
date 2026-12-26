@@ -7,6 +7,7 @@ import {
   LibraryMusicOutlined,
   NotificationsNoneOutlined,
   PeopleOutlined,
+  RadarOutlined,
   SettingsOutlined,
   TimerOutlined,
 } from "@mui/icons-material";
@@ -41,6 +42,13 @@ export const navigation: NavigationGroup[] = [
         label: "Recap",
         icon: <AutoAwesomeMosaicOutlined />,
         tab: true,
+      },
+      {
+        to: "/radar",
+        label: "Radar",
+        icon: <RadarOutlined />,
+        tab: true,
+        ownerOnly: true,
       },
     ],
   },

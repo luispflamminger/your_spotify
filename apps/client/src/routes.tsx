@@ -29,6 +29,21 @@ const RegistrationsDisabled = lazy(
 );
 const OldAffinityLink = lazy(() => import("./scenes/Affinity/OldAffinityLink"));
 
+// The pages of the radar share one file.
+const radar = () => import("./scenes/Radar");
+const RadarArtists = lazy(async () => ({
+  default: (await radar()).RadarArtists,
+}));
+const RadarConcerts = lazy(async () => ({
+  default: (await radar()).RadarConcerts,
+}));
+const RadarReleases = lazy(async () => ({
+  default: (await radar()).RadarReleases,
+}));
+const RadarSettings = lazy(async () => ({
+  default: (await radar()).RadarSettings,
+}));
+
 interface PageRoute {
   path: string;
   element: ReactNode;
@@ -39,6 +54,10 @@ export const privateRoutes: PageRoute[] = [
   { path: "/", element: <Home /> },
   { path: "/recap", element: <Recaps /> },
   { path: "/recap/:period", element: <RecapStory /> },
+  { path: "/radar", element: <RadarConcerts /> },
+  { path: "/radar/releases", element: <RadarReleases /> },
+  { path: "/radar/artists", element: <RadarArtists /> },
+  { path: "/radar/settings", element: <RadarSettings /> },
   { path: "/history", element: <History /> },
   { path: "/sessions", element: <Sessions /> },
   { path: "/all", element: <AllStatistics /> },

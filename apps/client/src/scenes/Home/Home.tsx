@@ -27,6 +27,7 @@ import {
   SkeletonRows,
   useQuery,
 } from "../../ui";
+import { HomeTeaser as RadarTeaser } from "../Radar/HomeTeaser";
 import { RecapBanner } from "../Recap/RecapBanner";
 import { DayClock } from "./DayClock";
 import { ListeningHero } from "./ListeningHero";
@@ -160,6 +161,8 @@ export default function Home() {
               </Card>
             </Reveal>
           </div>
+
+          <RadarTeaser />
 
           <Section
             title="On heavy rotation"
