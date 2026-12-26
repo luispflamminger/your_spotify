@@ -1,0 +1,65 @@
+.figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(3 * var(--u));
+  min-width: 0;
+  min-height: 0;
+}
+
+.emblem {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+
+.disc {
+  fill: var(--type);
+}
+
+.petal {
+  fill: #a83a1c;
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+
+.petal.own {
+  fill: #ffcf4a;
+}
+
+.center {
+  fill: #fff3dc;
+}
+
+.traits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(4 * var(--u));
+  width: 100%;
+  margin: 0;
+}
+
+.traits > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.traits dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: calc(10 * var(--u));
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.traits dt {
+  margin-top: calc(1 * var(--u));
+  font-size: calc(3.5 * var(--t));
+  line-height: 1.25;
+}
+
+.traits dt span {
+  display: block;
+}

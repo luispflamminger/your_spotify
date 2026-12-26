@@ -1,4 +1,5 @@
 import {
+  AutoAwesomeMosaicOutlined,
   BarChartOutlined,
   EmojiEventsOutlined,
   History as HistoryIcon,
@@ -32,7 +33,17 @@ export interface NavigationGroup {
 
 /** The sidebar, the phone menu and the command palette use this list. */
 export const navigation: NavigationGroup[] = [
-  { links: [{ to: "/", label: "Home", icon: <HomeOutlined />, tab: true }] },
+  {
+    links: [
+      { to: "/", label: "Home", icon: <HomeOutlined />, tab: true },
+      {
+        to: "/recap",
+        label: "Recap",
+        icon: <AutoAwesomeMosaicOutlined />,
+        tab: true,
+      },
+    ],
+  },
   {
     label: "Your listening",
     links: [
@@ -41,9 +52,8 @@ export const navigation: NavigationGroup[] = [
         label: "Charts",
         icon: <EmojiEventsOutlined />,
         section: "/top",
-        tab: true,
       },
-      { to: "/history", label: "History", icon: <HistoryIcon />, tab: true },
+      { to: "/history", label: "History", icon: <HistoryIcon /> },
       { to: "/all", label: "Statistics", icon: <BarChartOutlined /> },
       { to: "/sessions", label: "Longest sessions", icon: <TimerOutlined /> },
       {

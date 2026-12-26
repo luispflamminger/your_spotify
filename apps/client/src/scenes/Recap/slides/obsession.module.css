@@ -1,0 +1,68 @@
+.title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(24 * var(--u));
+  align-items: center;
+  gap: calc(4 * var(--u));
+}
+
+/* The lines run over the whole width of the screen. */
+.lines {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  margin: 0 calc(-6 * var(--u));
+  padding: 0;
+  container: lines / size;
+  overflow: hidden;
+  list-style: none;
+}
+
+.lines li {
+  --line: min(100cqh / var(--lines), 20 * var(--u));
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35em;
+  height: var(--line);
+  padding-left: calc(6 * var(--u));
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: calc(var(--line) * 0.92);
+  font-weight: 800;
+  font-stretch: 80%;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+
+.lines li:nth-child(even) {
+  background: var(--type);
+  color: var(--ground);
+}
+
+.lines time {
+  flex: none;
+  min-width: calc(12 * var(--t));
+  font-family: var(--font);
+  font-size: min(0.62em, calc(4.4 * var(--t)));
+  font-weight: 650;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.lines span + span {
+  opacity: 0.32;
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .lines {
+    margin: calc(-1 * var(--top)) calc(-12 * var(--u)) calc(-1 * var(--bottom))
+      0;
+  }
+
+  .lines li {
+    --line: min(100cqh / var(--lines), 22 * var(--u));
+  }
+}

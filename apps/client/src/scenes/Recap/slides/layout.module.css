@@ -1,0 +1,58 @@
+/*
+ * Two parts: the words and the figure. Below each other in portrait, next to
+ * each other in landscape. See .stage in Story.module.css for the units.
+ */
+.split {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: calc(5 * var(--u));
+  padding: calc(var(--top) + 2 * var(--u)) calc(6 * var(--u)) var(--bottom);
+}
+
+.head {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: start;
+  gap: calc(2.4 * var(--u));
+  min-width: 0;
+}
+
+.figure {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.text {
+  margin: 0;
+  max-width: 34em;
+  font-size: calc(4.5 * var(--t));
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.text strong {
+  font-weight: 700;
+}
+
+.small {
+  margin: 0;
+  font-size: calc(3.5 * var(--t));
+  line-height: 1.35;
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .split {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: calc(88 * var(--u)) minmax(0, 1fr);
+    gap: calc(12 * var(--u));
+    padding-inline: calc(12 * var(--u));
+  }
+
+  .head {
+    align-content: center;
+  }
+}

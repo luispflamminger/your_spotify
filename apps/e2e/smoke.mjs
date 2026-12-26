@@ -39,6 +39,8 @@ const OWNER_PAGES = [
   "/artist/local-artist",
   `/song/${ids.songOfLocalArtist}`,
   "/history",
+  "/recap",
+  "/recap/all",
   "/all",
   "/sessions",
   "/collaborative/affinity",
@@ -182,9 +184,8 @@ let browser;
 try {
   await waitForServer();
   browser = await chromium.launch();
-  for (const colorScheme of ["dark", "light"]) {
-    // Two at a time, which a small computer can still do.
-    await Promise.all(
+  await Promise.all(
+    ["dark", "light"].flatMap((colorScheme) =>
       [1440, 390].map((width) =>
         check(
           browser,
@@ -192,8 +193,8 @@ try {
           `${colorScheme} ${width} px`,
         ),
       ),
-    );
-  }
+    ),
+  );
 } catch (error) {
   failures.push(error.message);
 } finally {

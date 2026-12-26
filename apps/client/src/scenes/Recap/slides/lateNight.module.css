@@ -1,0 +1,89 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  padding-top: calc(var(--top) + 1 * var(--u));
+  background: linear-gradient(#0a0c24, #232a63 70%, #4a3a7c);
+}
+
+.sky {
+  display: grid;
+  gap: calc(2.4 * var(--u));
+  padding: 0 calc(6 * var(--u));
+}
+
+.clock {
+  color: #ffd66b;
+  font-family: var(--font-display);
+  font-size: calc(39 * var(--u));
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+}
+
+.house {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: calc(3 * var(--u));
+  min-height: 0;
+  padding: calc(5 * var(--u)) calc(6 * var(--u)) var(--bottom);
+  background: #0b0a14;
+}
+
+.windows {
+  display: grid;
+  flex: 1;
+  grid-template-rows: repeat(9, minmax(0, 1fr));
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: calc(1.7 * var(--u)) calc(2.2 * var(--u));
+  min-height: 0;
+}
+
+.windows span {
+  position: relative;
+  background: #1d1b33;
+}
+
+.windows i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#ffe9a0, #ffc24a);
+  box-shadow: 0 0 calc(2.4 * var(--u)) rgb(255 194 74 / 45%);
+}
+
+/* Not every lamp has the same light. */
+.windows span:nth-child(3n) i {
+  background: #ffab5e;
+}
+
+.windows span:nth-child(7n) i {
+  background: #fff3cc;
+}
+
+.caption {
+  font-size: calc(3.8 * var(--t));
+  line-height: 1.35;
+}
+
+@container stage (min-aspect-ratio: 1/1) {
+  .root {
+    display: grid;
+    grid-template-columns: calc(88 * var(--u)) minmax(0, 1fr);
+    gap: calc(12 * var(--u));
+    padding-inline: calc(12 * var(--u)) 0;
+  }
+
+  .sky {
+    align-content: center;
+    padding: 0 0 var(--bottom);
+  }
+
+  .house {
+    margin: calc(10 * var(--u)) calc(12 * var(--u)) 0 0;
+  }
+}

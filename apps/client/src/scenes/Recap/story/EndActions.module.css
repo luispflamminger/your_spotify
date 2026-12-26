@@ -1,0 +1,40 @@
+.root {
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  left: 14px;
+  display: flex;
+  gap: 8px;
+}
+
+.root button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 220px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1.5px solid var(--type);
+  border-radius: 999px;
+  background: none;
+  color: var(--type);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.root .primary {
+  background: var(--type);
+  color: var(--ground);
+}
+
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  .root {
+    left: calc(12 * min(0.45vw, 0.72vh));
+  }
+}

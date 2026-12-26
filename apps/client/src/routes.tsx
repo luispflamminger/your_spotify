@@ -22,6 +22,8 @@ const Song = lazy(() => import("./scenes/Song"));
 const ApiEndpointSetToFrontend = lazy(
   () => import("./scenes/Error/ApiEndpointSetToFrontend"),
 );
+const Recaps = lazy(() => import("./scenes/Recap/Recaps"));
+const RecapStory = lazy(() => import("./scenes/Recap/RecapStory"));
 const RegistrationsDisabled = lazy(
   () => import("./scenes/Error/RegistrationsDisabled"),
 );
@@ -35,6 +37,8 @@ interface PageRoute {
 /** All pages that need a signed-in user. Add new pages here. */
 export const privateRoutes: PageRoute[] = [
   { path: "/", element: <Home /> },
+  { path: "/recap", element: <Recaps /> },
+  { path: "/recap/:period", element: <RecapStory /> },
   { path: "/history", element: <History /> },
   { path: "/sessions", element: <Sessions /> },
   { path: "/all", element: <AllStatistics /> },

@@ -4,6 +4,7 @@ import { ActivitySchema } from "./schemas/activity";
 import { AlbumSchema } from "./schemas/album";
 import { ArtistSchema } from "./schemas/artist";
 import { FeatureSettingsSchema } from "./schemas/featureSettings";
+import { ArtistGenresSchema, ArtistSimilaritySchema } from "./schemas/genres";
 import { GlobalPreferencesSchema } from "./schemas/globalPreference";
 import { ImporterStateSchema } from "./schemas/import";
 import { InfosSchema } from "./schemas/info";
@@ -17,6 +18,7 @@ import {
 } from "./schemas/library";
 import { MigrationSchema } from "./schemas/migration";
 import { PrivateDataSchema } from "./schemas/privateData";
+import { RecapSchema } from "./schemas/recap";
 import { SkipSchema } from "./schemas/skip";
 import { TrackSchema } from "./schemas/track";
 import { UserSchema } from "./schemas/user";
@@ -53,4 +55,10 @@ export const LibraryBacklogModel = model(
   "LibraryBacklog",
   LibraryBacklogSchema,
 );
+export const RecapModel = model("Recap", RecapSchema);
 export const PrivateDataModel = model("PrivateData", PrivateDataSchema);
+export const ArtistGenresModel = model("ArtistGenres", ArtistGenresSchema);
+export const ArtistSimilarityModel = model(
+  "ArtistSimilarity",
+  ArtistSimilaritySchema,
+);
