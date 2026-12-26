@@ -46,6 +46,7 @@
 }
 
 .tabs {
+  position: relative;
   display: flex;
   gap: var(--space-5);
   overflow-x: auto;
@@ -72,7 +73,7 @@
 .tabs .active::after {
   content: "";
   position: absolute;
-  inset: auto 0 calc(-1 * var(--space-2) - 1px);
+  inset: auto 0 0;
   height: 2px;
   background: var(--accent);
 }

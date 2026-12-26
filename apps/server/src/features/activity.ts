@@ -12,6 +12,7 @@ type NewActivity = Pick<
 type UndoHandler = (
   userId: string,
   undo: Record<string, unknown>,
+  activityId: string,
 ) => Promise<void>;
 
 const undoHandlers = new Map<string, UndoHandler>();
@@ -22,20 +23,41 @@ export function registerUndoHandler(feature: string, handler: UndoHandler) {
 }
 
 /**
- * Adds an entry to the user's activity feed. Does nothing if an entry with
- * the same `dedupeKey` exists.
+ * Adds an entry to the user's activity feed and returns its ID. Returns
+ * undefined and does nothing if an entry with the same `dedupeKey` exists.
  */
-export async function addActivity(userId: string, activity: NewActivity) {
+export async function addActivity(
+  userId: string,
+  activity: NewActivity,
+): Promise<string | undefined> {
   if (!activity.dedupeKey) {
-    await ActivityModel.create({ owner: userId, ...activity });
-    return;
+    const { _id } = await ActivityModel.create({ owner: userId, ...activity });
+    return _id.toString();
   }
-  await ActivityModel.updateOne(
+  const { upsertedId } = await ActivityModel.updateOne(
     { owner: userId, dedupeKey: activity.dedupeKey },
     { $setOnInsert: activity },
     { upsert: true },
   );
+  return upsertedId?.toString();
 }
+
+/** For an action that is recorded before it is complete. */
+export async function updateActivity(
+  id: string,
+  changes: Partial<NewActivity>,
+) {
+  await ActivityModel.updateOne({ _id: id }, { $set: changes });
+}
+
+/** Removes the entry of an action that did not happen. */
+export async function removeActivity(id: string) {
+  await ActivityModel.deleteOne({ _id: id });
+}
+
+/** How to reverse the action, as it is stored now. */
+export const getUndoData = async (id: string) =>
+  (await ActivityModel.findById(id, { undo: 1 }).lean())?.undo;
 
 export async function getActivities(
   userId: string,
@@ -86,7 +108,7 @@ export async function undoActivity(userId: string, id: string) {
     throw new UndoError("This action cannot be undone");
   }
   try {
-    await handler(userId, activity.undo);
+    await handler(userId, activity.undo, id);
   } catch (e) {
     await ActivityModel.updateOne({ _id }, { $unset: { undoneAt: 1 } });
     throw e;

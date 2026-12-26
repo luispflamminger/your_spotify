@@ -1,10 +1,15 @@
-import { Types } from "mongoose";
+import { Model, Types } from "mongoose";
 
 import { NoResult } from "../../tools/errors/Database";
 import {
   AlbumModel,
   ArtistModel,
   InfosModel,
+  LibraryBacklogModel,
+  LibraryDismissalModel,
+  LibraryItemModel,
+  LibraryPlaylistModel,
+  LibraryStateModel,
   SkipModel,
   TrackModel,
   UserModel,
@@ -260,11 +265,38 @@ export const deleteAllInfosFromUserId = async (userId: string) => {
 export const deleteUser = (userId: string) =>
   UserModel.findByIdAndDelete(userId);
 
+/** Tracks that the library of a user needs, also when nobody played them. */
+const getLibraryTrackIds = async () => {
+  const [liked, inPlaylists, savedAlbums] = await Promise.all([
+    LibraryItemModel.distinct("id", { kind: "track" }),
+    LibraryPlaylistModel.distinct("items.id"),
+    LibraryItemModel.distinct("id", { kind: "album" }),
+  ]);
+  const onSavedAlbums = await TrackModel.distinct("id", {
+    album: { $in: savedAlbums },
+  });
+  return [...new Set([...liked, ...inPlaylists, ...onSavedAlbums])];
+};
+
+export const deleteAllLibraryData = (owner: string) =>
+  Promise.all(
+    [
+      LibraryItemModel,
+      LibraryPlaylistModel,
+      LibraryStateModel,
+      LibraryDismissalModel,
+      LibraryBacklogModel,
+    ].map((model: Model<any>) =>
+      model.deleteMany({ owner: new Types.ObjectId(owner) }),
+    ),
+  );
+
 /** Deletes the tracks without plays, and the albums and artists without tracks. */
 export const deleteAllOrphanTracks = async () => {
   const usedTracks = [
     ...(await InfosModel.distinct("id")),
     ...(await SkipModel.distinct("id")),
+    ...(await getLibraryTrackIds()),
   ];
   await TrackModel.deleteMany({ id: { $nin: usedTracks } });
 
@@ -274,6 +306,7 @@ export const deleteAllOrphanTracks = async () => {
   const usedArtists = [
     ...(await TrackModel.distinct("artists")),
     ...(await AlbumModel.distinct("artists")),
+    ...(await LibraryItemModel.distinct("id", { kind: "artist" })),
   ];
   await ArtistModel.deleteMany({ id: { $nin: usedArtists } });
 };

@@ -1,3 +1,4 @@
+import { registerLibraryJobs } from "../features/library/jobs";
 import { registerMetadataJobs } from "../features/metadata";
 
 /**
@@ -5,5 +6,6 @@ import { registerMetadataJobs } from "../features/metadata";
  * `register<Feature>Jobs` function; add one line here per feature.
  */
 export function registerAllJobs() {
+  registerLibraryJobs();
   registerMetadataJobs();
 }

@@ -16,6 +16,8 @@ export interface Album {
   name: string;
   release_date: string;
   release_date_precision: string;
+  /** Only albums that were seen since this field exists have it. */
+  total_tracks?: number;
   type: string;
   uri: string;
   /** Known only by name, with a local ID, see src/spotify/localIds.ts. */
@@ -42,6 +44,7 @@ export const AlbumSchema = new Schema<Album>(
     name: String,
     release_date: String,
     release_date_precision: String,
+    total_tracks: Number,
     type: String,
     uri: String,
     provisional: { type: Boolean, index: { sparse: true } },

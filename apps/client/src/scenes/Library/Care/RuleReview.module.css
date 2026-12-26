@@ -1,0 +1,137 @@
+.root {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6) var(--space-7);
+}
+
+.aside {
+  position: sticky;
+  /* Below the tabs. */
+  top: 76px;
+  display: grid;
+  gap: var(--space-5);
+}
+
+.aside p {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-wrap: pretty;
+}
+
+.aside h2 {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.back:hover {
+  color: var(--ink);
+}
+
+.back svg {
+  width: 18px;
+  height: 18px;
+}
+
+.settings {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.draft {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.main {
+  min-width: 0;
+  /* The bar at the bottom stays in view also for a short list. */
+  min-height: 60vh;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  margin-bottom: var(--space-2);
+}
+
+.head h3 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.head h3 span {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-3));
+  padding: 0;
+  list-style: none;
+}
+
+.list[data-wide] {
+  gap: var(--space-5) var(--space-2);
+}
+
+.more {
+  display: flex;
+  margin: var(--space-5) auto 0;
+}
+
+.hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-6) 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.selection {
+  padding-right: var(--space-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1000px) {
+  .root {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aside {
+    position: static;
+  }
+
+  .list {
+    margin: 0;
+  }
+}

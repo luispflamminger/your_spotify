@@ -1,5 +1,6 @@
 import {
   deleteAllInfosFromUserId,
+  deleteAllLibraryData,
   deleteAllOrphanTracks,
   deleteUser as dbDeleteUser,
 } from "../database";
@@ -11,6 +12,7 @@ export const deleteUser = async (userId: string) => {
   logger.info(`Deleting user ${userId}`);
   await longWriteDbLock.run(async () => {
     await deleteAllInfosFromUserId(userId);
+    await deleteAllLibraryData(userId);
     await dbDeleteUser(userId);
     // The tracks of a running import have no plays yet. The next deletion of
     // a user removes what stays behind now.
