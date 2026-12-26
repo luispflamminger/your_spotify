@@ -103,38 +103,36 @@ export const sortByTimeSplit = (
   return [];
 };
 
-export const getGroupByDateProjection = (userTimezone: string | undefined) => ({
-  year: {
-    $year: {
-      date: "$played_at",
-      timezone: userTimezone ?? getWithDefault("TIMEZONE", "Europe/Paris"),
-    },
-  },
-  month: {
-    $month: {
-      date: "$played_at",
-      timezone: userTimezone ?? getWithDefault("TIMEZONE", "Europe/Paris"),
-    },
-  },
-  day: {
-    $dayOfMonth: {
-      date: "$played_at",
-      timezone: userTimezone ?? getWithDefault("TIMEZONE", "Europe/Paris"),
-    },
-  },
-  week: {
-    $week: {
-      date: "$played_at",
-      timezone: userTimezone ?? getWithDefault("TIMEZONE", "Europe/Paris"),
-    },
-  },
-  hour: {
-    $hour: {
-      date: "$played_at",
-      timezone: userTimezone ?? getWithDefault("TIMEZONE", "Europe/Paris"),
-    },
-  },
-});
+const DATE_PARTS = {
+  year: "$year",
+  month: "$month",
+  day: "$dayOfMonth",
+  week: "$week",
+  hour: "$hour",
+} as const;
+
+/**
+ * The date parts of a play in the timezone of the user. With a time split,
+ * only the parts that `getGroupingByTimeSplit` needs: they take most of the
+ * time of a query over all plays.
+ */
+export const getGroupByDateProjection = (
+  userTimezone: string | undefined,
+  timeSplit?: Timesplit,
+): Record<string, object> => {
+  const date = {
+    date: "$played_at",
+    timezone: userTimezone ?? getWithDefault("TIMEZONE", "Europe/Paris"),
+  };
+  const needed = timeSplit
+    ? Object.keys(getGroupingByTimeSplit(timeSplit) ?? {})
+    : Object.keys(DATE_PARTS);
+  return Object.fromEntries(
+    Object.entries(DATE_PARTS)
+      .filter(([part]) => needed.includes(part))
+      .map(([part, operator]) => [part, { [operator]: date }]),
+  );
+};
 
 export const getTrackSumType = (user: User, idField = "$track.duration_ms") => {
   if (user.settings.metricUsed === "number") {
@@ -146,15 +144,13 @@ export const getTrackSumType = (user: User, idField = "$track.duration_ms") => {
   return 1;
 };
 
-export function getTrackSortType(user: User) {
-  if (user.settings.metricUsed === "number") {
-    return "count";
-  }
-  if (user.settings.metricUsed === "duration") {
-    return "duration_ms";
-  }
-  return "duration_ms";
-}
+/** What a ranking counts: the plays or the time. */
+export type Metric = User["settings"]["metricUsed"];
+
+export const getTrackSortType = (
+  user: User,
+  metric: Metric = user.settings.metricUsed,
+) => (metric === "number" ? "count" : "duration_ms");
 
 export const lightTrackLookupPipeline = (idField = "id") => ({
   let: { id: `$${idField}` },

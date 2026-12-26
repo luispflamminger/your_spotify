@@ -2,7 +2,7 @@ import { Menu, Search } from "@mui/icons-material";
 import clsx from "clsx";
 import { ReactNode, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
 
 import {
   selectPublicToken,
@@ -22,6 +22,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
+  const navigationType = useNavigationType();
   const user = useSelector(selectUser);
   const publicToken = useSelector(selectPublicToken);
   const tabs = useNavigation()
@@ -32,8 +33,11 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setMenuOpen(false);
-    window.scrollTo(0, 0);
-  }, [pathname]);
+    // The browser itself restores the position when the user goes back.
+    if (navigationType !== "POP") {
+      window.scrollTo(0, 0);
+    }
+  }, [pathname, navigationType]);
 
   // The sign-in page and the first load have no navigation.
   if (!user) {
@@ -69,10 +73,8 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Link
             key={link.to}
             to={link.to}
-            aria-current={isActiveLink(link.to, pathname) ? "page" : undefined}
-            className={clsx({
-              [s.activetab!]: isActiveLink(link.to, pathname),
-            })}>
+            aria-current={isActiveLink(link, pathname) ? "page" : undefined}
+            className={clsx({ [s.activetab!]: isActiveLink(link, pathname) })}>
             {link.icon}
             {link.label}
           </Link>

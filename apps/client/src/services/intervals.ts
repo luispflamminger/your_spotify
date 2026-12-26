@@ -1,13 +1,16 @@
-import { startOfDay, startOfMonth, startOfWeek, startOfYear } from "date-fns";
-import { useSelector } from "react-redux";
-import { useSearchParams } from "react-router-dom";
+import {
+  startOfDay,
+  startOfMonth,
+  startOfWeek,
+  startOfYear,
+  subDays,
+} from "date-fns";
 
 import { getAppropriateTimesplitFromRange } from "./date";
-import { selectAccounts } from "./redux/modules/admin/selector";
-import { selectUser } from "./redux/modules/user/selector";
-import { getMinOfArray } from "./tools";
 import { Timesplit } from "./types";
-import { getFirstListenedAt } from "./user";
+
+/** Before the fields of the time range in the address of a shared page. */
+export const GLOBAL_INTERVAL_PREFIX = "g";
 
 const now = new Date();
 const startOfToday = startOfDay(now);
@@ -87,9 +90,9 @@ export const userBasedIntervals: UserBasedIntervalDetails[] = [
     type: "userbased",
     name: "All",
     interval: (user) => {
-      const start = getFirstListenedAt(
-        user ? new Date(user.firstListenedAt) : new Date(2010),
-      );
+      const start = user
+        ? subDays(new Date(user.firstListenedAt), 1)
+        : new Date(2010, 0);
       return {
         timesplit: getAppropriateTimesplitFromRange(start, now),
         start,
@@ -194,38 +197,4 @@ export function queryToIntervalDetail(
     // Do nothing
   }
   return toReturn ?? defaultInterval;
-}
-
-export function useQueryToRawIntervalDetail(prefix: string) {
-  const [query] = useSearchParams();
-  const user = useSelector(selectUser);
-  return getRawIntervalDetail(
-    queryToIntervalDetail(query, prefix),
-    user ?? undefined,
-  );
-}
-
-export function useOldestListenedAtFromUsers(
-  userIds: string[],
-  prefix: string,
-): RawIntervalDetail {
-  const user = useSelector(selectUser);
-  const users = useSelector(selectAccounts);
-  const [query] = useSearchParams();
-
-  const detail = queryToIntervalDetail(query, prefix);
-
-  const filtered = users.filter((us) =>
-    [user?._id, ...userIds].includes(us.id),
-  );
-  const mins = getMinOfArray(filtered, (item) =>
-    new Date(item.firstListenedAt).getTime(),
-  );
-  const account = filtered[mins?.minIndex ?? 0];
-  const accountInterval = getRawIntervalDetail(detail, account);
-
-  if (!account && detail.type === "userbased") {
-    return getRawIntervalDetail(defaultInterval, undefined);
-  }
-  return accountInterval;
 }

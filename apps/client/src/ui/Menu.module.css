@@ -1,0 +1,51 @@
+.menu {
+  inset: auto;
+  margin: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
+}
+
+.menu:popover-open {
+  animation: enter var(--fast) var(--ease-out);
+}
+
+.menu > * {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu > *:hover,
+.menu > *:focus-visible {
+  outline: 0;
+  background: var(--surface-active);
+}
+
+.menu svg {
+  width: 20px;
+  height: 20px;
+  color: var(--ink-2);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}

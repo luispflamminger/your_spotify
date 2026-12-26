@@ -1,9 +1,0 @@
-.item {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-}
-
-.item:not(:last-child) {
-  margin-bottom: 8px;
-}

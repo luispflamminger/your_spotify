@@ -5,7 +5,6 @@ import { pluginReact } from "@rsbuild/plugin-react";
 export default defineConfig({
   html: { template: "./public/index.html" },
   output: { distPath: "./build" },
-  performance: { chunkSplit: { strategy: "all-in-one" } },
   plugins: [
     pluginReact({ fastRefresh: true }),
     pluginBabel({
