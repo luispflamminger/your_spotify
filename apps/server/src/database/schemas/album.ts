@@ -1,6 +1,6 @@
 import { Schema } from "mongoose";
 
-import { Artist } from "./artist";
+import { SpotifyArtist } from "./artist";
 import { Track } from "./track";
 import { SpotifyImage } from "./types";
 
@@ -18,11 +18,15 @@ export interface Album {
   release_date_precision: string;
   type: string;
   uri: string;
+  /** Known only by name, with a local ID, see src/spotify/localIds.ts. */
+  provisional?: boolean;
+  /** When the metadata job last looked for a cover. */
+  imagesCheckedAt?: Date;
 }
 
 export type SpotifyAlbum = Omit<Album, "artists"> & {
-  artists: Artist[];
-  tracks: Track[];
+  artists: SpotifyArtist[];
+  tracks?: Track[];
 };
 
 export const AlbumSchema = new Schema<Album>(
@@ -40,6 +44,8 @@ export const AlbumSchema = new Schema<Album>(
     release_date_precision: String,
     type: String,
     uri: String,
+    provisional: { type: Boolean, index: { sparse: true } },
+    imagesCheckedAt: Date,
   },
   { toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );

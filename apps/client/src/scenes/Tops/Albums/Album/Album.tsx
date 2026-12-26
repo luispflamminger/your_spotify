@@ -1,13 +1,13 @@
 import { Fragment } from "react";
 
 import { ColumnDescription, GridRowWrapper } from "../../../../components/Grid";
-import IdealImage from "../../../../components/IdealImage";
 import InlineAlbum from "../../../../components/InlineAlbum";
 import InlineArtist from "../../../../components/InlineArtist";
 import Text from "../../../../components/Text";
 import { useMobile } from "../../../../services/hooks/hooks";
 import { msToDuration } from "../../../../services/stats";
 import { Artist, Album as AlbumType } from "../../../../services/types";
+import { Artwork } from "../../../../ui";
 import { useAlbumGrid } from "./AlbumGrid";
 
 import s from "./index.module.css";
@@ -45,16 +45,7 @@ export default function Album({
     },
     {
       ...albumGrid.cover,
-      node: (
-        <IdealImage
-          className={s.cover}
-          images={album.images}
-          alt="Album cover"
-          size={48}
-          width={48}
-          height={48}
-        />
-      ),
+      node: <Artwork images={album.images} name={album.name} size={48} />,
     },
     {
       ...albumGrid.title,

@@ -21,6 +21,7 @@ import {
   getTracks,
   storeTrackAlbumArtist,
 } from "../spotify/dbTools";
+import { isLocalId } from "../spotify/localIds";
 import { getWithDefault } from "./env";
 import { longWriteDbLock } from "./lock";
 import { logger } from "./logger";
@@ -81,7 +82,10 @@ export class Database {
         logger.error("Could not fix missing tracks, retrying at next start", e);
       }
     }
-    const allTracks = await getTracksWithoutAlbum();
+    // Spotify does not know local IDs. The metadata job replaces them.
+    const allTracks = (await getTracksWithoutAlbum()).filter(
+      (track) => !isLocalId(track.album),
+    );
     if (allTracks.length > 0) {
       const albumIds = uniq(allTracks.map((t) => t.album));
       logger.info(
@@ -97,7 +101,9 @@ export class Database {
         logger.error("Could not fix missing albums, retrying at next start", e);
       }
     }
-    const allAlbums = await getAlbumsWithoutArtist();
+    const allAlbums = (await getAlbumsWithoutArtist()).filter(
+      (album) => !isLocalId(album.artists[album.index] ?? ""),
+    );
     if (allAlbums.length > 0) {
       const artistIds = uniq(compact(allAlbums.map((t) => t.artists[t.index])));
       logger.info(

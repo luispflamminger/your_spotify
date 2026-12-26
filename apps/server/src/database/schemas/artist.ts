@@ -11,8 +11,14 @@ export interface Artist {
   name: string;
   type: string;
   uri: string;
+  /** Known only by name, with a local ID, see src/spotify/localIds.ts. */
+  provisional?: boolean;
+  /** When the metadata job last looked for a picture. */
+  imagesCheckedAt?: Date;
 }
-export type SpotifyArtist = Artist;
+
+/** Spotify no longer gives genres. */
+export type SpotifyArtist = Omit<Artist, "genres"> & { genres?: string[] };
 
 export const ArtistSchema = new Schema<Artist>(
   {
@@ -24,6 +30,8 @@ export const ArtistSchema = new Schema<Artist>(
     name: String,
     type: String,
     uri: String,
+    provisional: { type: Boolean, index: { sparse: true } },
+    imagesCheckedAt: Date,
   },
   { toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );

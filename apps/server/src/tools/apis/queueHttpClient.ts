@@ -144,6 +144,12 @@ export class QueuedHttpClientFactory {
     return until > Date.now() ? new Date(until) : undefined;
   }
 
+  /** Returns when the quota block of a bucket ends, see quotaBucketOf. */
+  getQuotaBlockedUntil(bucket: string) {
+    const until = this.queueState.quotaBlockedUntil.get(bucket) ?? 0;
+    return until > Date.now() ? new Date(until) : undefined;
+  }
+
   /**
    * Creates a client that sends `headers` with each request. If they can
    * expire, `refreshHeaders` gives new ones to requests that had to wait for

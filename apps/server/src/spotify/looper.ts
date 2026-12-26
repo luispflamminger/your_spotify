@@ -1,14 +1,14 @@
 import { MongoServerSelectionError } from "mongodb";
 
-import { getCloseTrackId, getUser, getUserCount } from "../database";
-import { Infos } from "../database/schemas/info";
+import { getUser, getUserCount } from "../database";
 import { RecentlyPlayedTrack } from "../database/schemas/track";
 import { User } from "../database/schemas/user";
 import { HttpError } from "../tools/apis/queueHttpClient";
 import { SpotifyAPI } from "../tools/apis/spotifyApi";
 import { logger } from "../tools/logger";
 import { retryPromise, wait } from "../tools/misc";
-import { getTracksAlbumsArtists, storeIterationOfLoop } from "./dbTools";
+import { addArtistPictures } from "./artwork";
+import { storeIterationOfLoop } from "./dbTools";
 
 const RETRY = 10;
 
@@ -53,51 +53,13 @@ const loop = async (user: User) => {
     return;
   }
 
-  const spotifyTracks = items.map((e) => e.track);
-  const { tracks, albums, artists } = await getTracksAlbumsArtists(
-    user._id.toString(),
-    spotifyTracks,
-  );
-  const infos: Omit<Infos, "owner">[] = [];
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i]!;
-    const date = new Date(item.played_at);
-    const duplicate = await getCloseTrackId(
-      user._id.toString(),
-      item.track.id,
-      date,
-      30,
-    );
-    if (duplicate.length === 0) {
-      const isBlacklisted = user.settings.blacklistedArtists.find(
-        (a) => a === item.track.artists[0]?.id,
-      );
-      const [primaryArtist] = item.track.artists;
-      if (!primaryArtist) {
-        continue;
-      }
-      infos.push({
-        played_at: new Date(item.played_at),
-        durationMs: item.track.duration_ms,
-        albumId: item.track.album.id,
-        primaryArtistId: primaryArtist.id,
-        artistIds: item.track.artists.map((e) => e.id),
-        id: item.track.id,
-        ...(isBlacklisted ? { blacklistedBy: "artist" } : {}),
-      });
-    }
-  }
-  await storeIterationOfLoop(
+  const { plays, newArtistIds } = await storeIterationOfLoop(
     user._id.toString(),
     lastTimestamp,
-    tracks,
-    albums,
-    artists,
-    infos,
+    items,
   );
-  logger.info(
-    `[${user.username}]: ${tracks.length} tracks, ${albums.length} albums, ${artists.length} artists`,
-  );
+  logger.info(`[${user.username}]: ${plays} plays`);
+  await addArtistPictures(newArtistIds);
 };
 
 // Recently played has a Spotify quota too: polling every two minutes used it

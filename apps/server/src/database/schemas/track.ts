@@ -14,10 +14,19 @@ export interface Track {
   id: string;
   is_local: boolean;
   name: string;
-  preview_url: string;
+  /** Spotify no longer gives it. */
+  preview_url?: string;
   track_number: number;
   type: string;
   uri: string;
+  /**
+   * The track comes from the streaming history and waits for the data of
+   * Spotify: `duration_ms` is estimated, `artists` has only the artist of the
+   * album, and the fields that the history does not have are missing.
+   */
+  provisional?: boolean;
+  /** When the metadata job asked Spotify for this track. */
+  lookedUpAt?: Date;
 }
 
 export type SpotifyTrack = Omit<Track, "artists" | "album"> & {
@@ -46,6 +55,8 @@ export const TrackSchema = new Schema<Track>(
     track_number: Number,
     type: String,
     uri: String,
+    provisional: { type: Boolean, index: { sparse: true } },
+    lookedUpAt: Date,
   },
   { toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
