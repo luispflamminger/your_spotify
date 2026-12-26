@@ -3,18 +3,16 @@ import { Types } from "mongoose";
 import { getWithDefault } from "../../tools/env";
 import { InfosModel } from "../Models";
 import { User } from "../schemas/user";
+import { getSameIds } from "./duplicates";
 import { ItemType } from "./stats";
 import { basicMatch, getTrackSortType, Metric } from "./statsTools";
 
 const getTimezone = (user: User) =>
   user.settings.timezone ?? getWithDefault("TIMEZONE", "Europe/Paris");
 
-/** `$primaryArtistId` -> `primaryArtistId` */
-const fieldName = (itemType: ItemType) => itemType.field.slice(1);
-
 // Plays of blacklisted artists count here: the user asked for this one item.
-const matchItem = (itemType: ItemType, user: User, itemId: string) => ({
-  $match: { owner: user._id, [fieldName(itemType)]: itemId },
+const matchItem = (itemType: ItemType, user: User, ids: string[]) => ({
+  $match: { owner: user._id, [itemType.field]: { $in: ids } },
 });
 
 const sums = { count: { $sum: 1 }, duration_ms: { $sum: "$durationMs" } };
@@ -52,12 +50,12 @@ const lookupTrack = [
 const getPlaysOf = (
   itemType: ItemType,
   user: User,
-  itemId: string,
+  ids: string[],
   order: "first" | "last",
   count: number,
 ) =>
   InfosModel.aggregate([
-    matchItem(itemType, user, itemId),
+    matchItem(itemType, user, ids),
     { $sort: { played_at: order === "first" ? 1 : -1 } },
     { $limit: count },
     ...lookupTrack,
@@ -86,16 +84,17 @@ export async function getListeningOf(
   recentCount = 10,
 ) {
   const date = { date: "$played_at", timezone: getTimezone(user) };
+  const { ids } = await getSameIds(itemType, itemId);
   const [[habits], [first], recent] = await Promise.all([
     InfosModel.aggregate<{
       total: Habits["total"][];
       months: Habits["months"];
       hours: Habits["hours"];
     }>([
-      matchItem(itemType, user, itemId),
+      matchItem(itemType, user, ids),
       {
         $project: {
-          id: 1,
+          song: ItemType.track.key,
           durationMs: 1,
           year: { $year: date },
           month: { $month: date },
@@ -106,7 +105,7 @@ export async function getListeningOf(
       {
         $facet: {
           total: [
-            { $group: { _id: null, ...sums, ids: { $addToSet: "$id" } } },
+            { $group: { _id: null, ...sums, ids: { $addToSet: "$song" } } },
             {
               $project: {
                 _id: 0,
@@ -129,8 +128,8 @@ export async function getListeningOf(
         },
       },
     ]),
-    getPlaysOf(itemType, user, itemId, "first", 1),
-    getPlaysOf(itemType, user, itemId, "last", recentCount),
+    getPlaysOf(itemType, user, ids, "first", 1),
+    getPlaysOf(itemType, user, ids, "last", recentCount),
   ]);
 
   const total = habits?.total[0];
@@ -141,17 +140,18 @@ export async function getListeningOf(
 }
 
 /** Songs or albums of one artist or album, most played first. */
-export const getMostListenedOf = (
+export const getMostListenedOf = async (
   itemType: ItemType,
   user: User,
   itemId: string,
   what: "track" | "album",
   count: number,
 ) => {
-  const { field, collection } = ItemType[what];
+  const { key, collection } = ItemType[what];
+  const { ids } = await getSameIds(itemType, itemId);
   return InfosModel.aggregate([
-    matchItem(itemType, user, itemId),
-    { $group: { _id: field, ...sums } },
+    matchItem(itemType, user, ids),
+    { $group: { _id: key, ...sums } },
     { $sort: { count: -1, _id: 1 } },
     { $limit: count },
     {
@@ -190,12 +190,13 @@ export async function getRankOf(
   user: User,
   itemId: string,
 ) {
+  const { main } = await getSameIds(itemType, itemId);
   const [ranking] = await InfosModel.aggregate<{
     ids: string[];
     counts: number[];
   }>([
     { $match: { owner: user._id } },
-    { $group: { _id: itemType.field, count: { $sum: 1 } } },
+    { $group: { _id: itemType.key, count: { $sum: 1 } } },
     { $sort: { count: -1, _id: 1 } },
     {
       $group: {
@@ -205,7 +206,7 @@ export async function getRankOf(
       },
     },
   ]);
-  const index = ranking?.ids.indexOf(itemId) ?? -1;
+  const index = ranking?.ids.indexOf(main) ?? -1;
   if (!ranking || index < 0) {
     return null;
   }
@@ -240,7 +241,8 @@ export async function getRankOf(
     rank: index + 1,
     total: size,
     neighbours: ids.map((id, position) => ({
-      id,
+      // The page marks itself by the ID of its address.
+      id: id === main ? itemId : id,
       name: byId.get(id)?.name ?? "Unknown",
       images: byId.get(id)?.images ?? [],
       rank: from + position + 1,
@@ -260,16 +262,17 @@ export async function getRanks(
 ) {
   const [ranking] = await InfosModel.aggregate<{ ids: string[] }>([
     ...basicMatch(user._id, start, end),
-    { $group: { _id: itemType.field, ...sums } },
+    { $group: { _id: itemType.key, ...sums } },
     { $sort: { [getTrackSortType(user, metric)]: -1, _id: 1 } },
     { $group: { _id: null, ids: { $push: "$_id" } } },
   ]);
   const places = new Map(ranking?.ids.map((id, index) => [id, index + 1]));
+  const mains = await Promise.all(ids.map((id) => getSameIds(itemType, id)));
   return {
     total: places.size,
     ranks: Object.fromEntries(
-      ids.flatMap((id) => {
-        const place = places.get(id);
+      ids.flatMap((id, index) => {
+        const place = places.get(mains[index]!.main);
         return place ? [[id, place]] : [];
       }),
     ),

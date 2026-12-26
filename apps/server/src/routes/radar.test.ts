@@ -5,11 +5,10 @@ import { sign } from "jsonwebtoken";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 
 import { createLibraryUser } from "../../test/library";
-import { concert, createSource, watch } from "../../test/radar";
+import { concert, liveInBerlin, readConcerts, watch } from "../../test/radar";
 import { app } from "../app";
 import { PrivateDataModel, RadarMarkModel } from "../database/Models";
 import { createPrivateData } from "../database/queries/privateData";
-import { readConcertSources } from "../features/radar/concertSync";
 import { addDays, toDay } from "../features/radar/time";
 import { deleteUser } from "../tools/user";
 
@@ -35,9 +34,10 @@ beforeEach(async () => {
   await createPrivateData();
   const { jwtPrivateKey } = (await PrivateDataModel.findOne().lean())!;
   ({ userId } = await createLibraryUser());
+  await liveInBerlin(userId);
   cookie = `token=${sign({ userId }, jwtPrivateKey)}`;
   artistId = await watch(userId, "Neon Foxes");
-  await readConcertSources([createSource(() => [concert("Neon Foxes", soon)])]);
+  await readConcerts([concert("Neon Foxes", soon)]);
 });
 
 async function call(method: string, path: string, body?: object) {

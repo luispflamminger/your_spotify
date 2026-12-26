@@ -206,6 +206,15 @@ export async function mergeAlbums(realIdByLocalId: Map<string, string>) {
       })),
       { ordered: false },
     );
+    await InfosModel.bulkWrite(
+      pairs.map(([local, real]) => ({
+        updateMany: {
+          filter: { releaseId: local },
+          update: { $set: { releaseId: real } },
+        },
+      })),
+      { ordered: false },
+    );
     await AlbumModel.deleteMany({ id: { $in: pairs.map(([local]) => local) } });
   }
 }
@@ -232,6 +241,8 @@ export async function resolveTracks(provisional: Track[], tracks: Track[]) {
               artistIds: track.artists,
               durationMs: track.duration_ms,
             },
+            // Belongs to the old album. The duplicates job sets it again.
+            $unset: { releaseId: 1 },
           },
         },
       })),
@@ -284,6 +295,10 @@ export async function deleteUnusedLocals(
     album: { $in: localAlbums },
   });
   await AlbumModel.deleteMany({ id: { $in: localAlbums, $nin: usedAlbums } });
+  await InfosModel.updateMany(
+    { releaseId: { $in: localAlbums, $nin: usedAlbums } },
+    { $unset: { releaseId: 1 } },
+  );
 
   const used = await Promise.all([
     TrackModel.distinct("artists", { artists: { $in: localArtists } }),

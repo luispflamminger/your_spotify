@@ -16,7 +16,7 @@ import {
   getConcertCalendarUrl,
 } from "../../services/apis/radar";
 import { Artwork, Button, Chip, LinkButton } from "../../ui";
-import { getFacts, getNotice } from "./concertText";
+import { getFacts, getNotice, getTicketText } from "./concertText";
 import { formatDay, getDayOfMonth, getWeekday } from "./dates";
 
 import s from "./concerts.module.css";
@@ -54,12 +54,12 @@ function LineUp({ concert }: { concert: Concert }) {
 
 interface ConcertRowProps {
   concert: Concert;
+  country?: string;
   onMark: (mark: EventMark | null) => void;
 }
 
-export function ConcertRow({ concert, onMark }: ConcertRowProps) {
+export function ConcertRow({ concert, country, onMark }: ConcertRowProps) {
   const notice = getNotice(concert);
-  const [source] = concert.sources;
   const [reason] = concert.reasons;
   const picture = (
     <Artwork
@@ -89,22 +89,28 @@ export function ConcertRow({ concert, onMark }: ConcertRowProps) {
       </div>
       <div className={s.texts}>
         <h4>
-          {source ? (
-            <a href={source.url} target="_blank" rel="noreferrer">
-              {concert.title}
-              <OpenInNew />
-            </a>
-          ) : (
-            concert.title
-          )}
+          <a href={concert.url} target="_blank" rel="noreferrer nofollow">
+            {concert.title}
+            <OpenInNew />
+          </a>
         </h4>
-        <p className={s.facts}>{getFacts(concert).join(" · ")}</p>
+        <p className={s.facts}>{getFacts(concert, country).join(" · ")}</p>
         {notice && (
           <p className={clsx(s.notice, { [s.bad!]: notice.bad })}>
             {notice.text}
           </p>
         )}
         <LineUp concert={concert} />
+        {concert.tickets && concert.status === "scheduled" && (
+          <p>
+            <a
+              href={concert.tickets.url}
+              target="_blank"
+              rel="noreferrer nofollow">
+              {getTicketText(concert.tickets.seller)}
+            </a>
+          </p>
+        )}
         {concert.reasons.slice(0, MAX_REASONS).map((entry) => (
           <p key={entry.artist} className={s.reason}>
             {concert.artists.length > 1 && (

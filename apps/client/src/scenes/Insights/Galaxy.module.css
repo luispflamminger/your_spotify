@@ -188,6 +188,8 @@
 
 .detailparts {
   display: grid;
+  /* A long name must not make the column wider. */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: stretch;
   gap: var(--space-5);
 }
@@ -213,4 +215,9 @@
   .detail {
     grid-row: auto;
   }
+}
+
+/* It is empty when all artists were looked up. */
+.progress:not(:empty) {
+  margin-bottom: var(--space-5);
 }

@@ -1,4 +1,5 @@
 import { ArtistGenresModel, InfosModel } from "../../database/Models";
+import { ItemType } from "../../database/queries/stats";
 import { basicMatch } from "../../database/queries/statsTools";
 import { User } from "../../database/schemas/user";
 import { GenreRange } from "../genres";
@@ -54,7 +55,7 @@ export async function getGenreStory(
       ...match,
       {
         $group: {
-          _id: "$id",
+          _id: ItemType.track.key,
           artistId: { $first: "$primaryArtistId" },
           plays: { $sum: 1 },
           ms: { $sum: "$durationMs" },

@@ -13,18 +13,11 @@ export const placeSchema = z.object({
 });
 export type Place = z.infer<typeof placeSchema>;
 
-export const BERLIN: Place = {
-  city: "Berlin",
-  country: "DE",
-  latitude: 52.52,
-  longitude: 13.405,
-  timeZone: "Europe/Berlin",
-};
-
 export const radarSettings = defineFeatureSettings(
   "radar",
   z.object({
-    place: placeSchema.default(BERLIN),
+    /** Not set: the user did not choose one yet, so there are no concerts. */
+    place: placeSchema.optional(),
     radiusKm: z.number().int().min(5).max(300).default(50),
     /** People travel further for a festival. 0 turns this off. */
     festivalRadiusKm: z.number().int().min(0).max(2000).default(600),
@@ -42,8 +35,8 @@ export const radarSettings = defineFeatureSettings(
 export type RadarSettings = Awaited<ReturnType<typeof radarSettings.get>>;
 
 interface Position {
-  latitude?: number;
-  longitude?: number;
+  latitude: number;
+  longitude: number;
 }
 
 /** Up to this distance, two places are in the same city. */
@@ -52,16 +45,7 @@ export const SAME_CITY_KM = 25;
 const EARTH_RADIUS_KM = 6371;
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
-/** Undefined when one of the positions is not known. */
 export function distanceKm(a: Position, b: Position) {
-  if (
-    a.latitude === undefined ||
-    a.longitude === undefined ||
-    b.latitude === undefined ||
-    b.longitude === undefined
-  ) {
-    return undefined;
-  }
   const dLat = toRadians(b.latitude - a.latitude);
   const dLon = toRadians(b.longitude - a.longitude);
   const h =

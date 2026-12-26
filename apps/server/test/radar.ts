@@ -1,12 +1,11 @@
 import { Types } from "mongoose";
+import { vi } from "vitest";
 
 import { RadarArtistModel } from "../src/database/Models";
+import { syncConcerts } from "../src/features/radar/concertSync";
+import { FoundEvent, jamBaseApi, Removal } from "../src/features/radar/jambase";
 import { nameKey } from "../src/features/radar/names";
-import { BERLIN } from "../src/features/radar/settings";
-import {
-  ConcertSource,
-  SourceEvent,
-} from "../src/features/radar/sources/types";
+import { radarSettings } from "../src/features/radar/settings";
 
 /** Stores an artist as if the job had worked out the score. */
 export async function watch(
@@ -33,37 +32,61 @@ export async function watch(
   return artistId;
 }
 
+const BERLIN = {
+  city: "Berlin",
+  country: "DE",
+  latitude: 52.52,
+  longitude: 13.405,
+  timeZone: "Europe/Berlin",
+};
+
+export const liveInBerlin = (userId: string) =>
+  radarSettings.update(userId, { place: BERLIN });
+
+export const act = (name: string, role: "main" | "support" = "main") => ({
+  jamBaseId: `jambase:${nameKey(name)}`,
+  name,
+  key: nameKey(name),
+  role,
+});
+
 export const concert = (
   title: string,
   day: string,
-  changes: Partial<SourceEvent> = {},
-): SourceEvent => ({
-  key: `https://example.org/${nameKey(title)}/${day}`,
-  url: `https://example.org/${nameKey(title)}/${day}`,
+  changes: Partial<FoundEvent> = {},
+): FoundEvent => ({
+  key: `jambase:${nameKey(title)}:${day}`,
+  url: `https://www.jambase.com/show/${nameKey(title)}-${day}`,
   title,
   day,
+  lastDay: day,
   time: "20:00",
   timeZone: BERLIN.timeZone,
+  festival: false,
   venue: "Kulturhalle",
   city: "Berlin",
   latitude: BERLIN.latitude,
   longitude: BERLIN.longitude,
+  artists: [act(title)],
   status: "scheduled",
   ...changes,
 });
 
-/** A source for concerts in Berlin. */
-export const createSource = (
-  answer: () => SourceEvent[],
-  changes: Partial<ConcertSource> = {},
-): ConcertSource => ({
-  id: "trinity",
-  provider: "trinity",
-  name: "Trinity",
-  homepage: "https://example.org",
-  covers: "Some concerts",
-  region: BERLIN,
-  complete: true,
-  fetch: async () => answer(),
-  ...changes,
-});
+/** Reads concerts as if JamBase had these events. Knows no Spotify IDs. */
+export async function readConcerts(
+  events: FoundEvent[],
+  now = new Date(),
+  { removals = [] }: { removals?: Removal[] } = {},
+) {
+  vi.spyOn(jamBaseApi, "getArtistIds").mockResolvedValue(new Map());
+  const getEvents = vi
+    .spyOn(jamBaseApi, "getEvents")
+    .mockImplementation(async ({ kind }) => ({
+      events: events.filter(({ festival }) => kind === "concerts" || festival),
+      removals,
+      pages: 1,
+    }));
+  getEvents.mockClear();
+  await syncConcerts(now);
+  return getEvents.mock.calls.map(([query]) => query);
+}

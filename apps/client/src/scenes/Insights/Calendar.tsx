@@ -1,8 +1,9 @@
 import { useState } from "react";
 
+import { getFirstWeekday } from "../../services/locale";
 import { Button, formatListening } from "../../ui";
 import { DataList, useWidth } from "./chartTools";
-import { addDays, DAY_MS, formatLongDay, MONTHS } from "./dates";
+import { addDays, DAY_MS, formatLongDay, nameOfMonth } from "./dates";
 import { DayDialog } from "./DayDialog";
 import { HeatKey } from "./Rhythm";
 
@@ -99,14 +100,14 @@ export function Calendar({
         </div>
       </div>
       <div className={s.months}>
-        {MONTHS.map((month, index) => {
+        {Array.from({ length: 12 }, (_, index) => {
           const from = Date.UTC(year, index, 1) / DAY_MS;
           const count = Date.UTC(year, index + 1, 1) / DAY_MS - from;
           return (
-            <div key={month}>
-              <h4>{month}</h4>
+            <div key={index}>
+              <h4>{nameOfMonth(index)}</h4>
               <div className={s.month}>
-                {Array.from({ length: count }, (_, offset) => {
+                {Array.from({ length: count }, (__, offset) => {
                   const day = from + offset;
                   const minutes = minutesOf(day);
                   const key = addDays("1970-01-01", day);
@@ -117,7 +118,9 @@ export function Calendar({
                       type="button"
                       style={{
                         gridColumnStart:
-                          offset === 0 ? ((from + 3) % 7) + 1 : undefined,
+                          offset === 0
+                            ? ((from + 3 + 7 - getFirstWeekday()) % 7) + 1
+                            : undefined,
                         background: `var(--heat-${dayLevel(minutes ?? 0)})`,
                       }}
                       disabled={!minutes}

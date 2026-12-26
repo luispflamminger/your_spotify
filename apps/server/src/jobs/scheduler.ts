@@ -78,6 +78,22 @@ export function requestJob(name: string) {
   runJob(name).catch(logger.error);
 }
 
+/** When the job works, for pages that wait for its result. */
+export async function getJobTiming(name: string) {
+  const state = await JobStateModel.findOne({ name }).lean();
+  const startedAt = state?.lastStartedAt;
+  return {
+    running: running.has(name),
+    startedAt,
+    nextRunAt: new Date(
+      Math.max(
+        Date.now(),
+        (startedAt?.getTime() ?? 0) + (jobs.get(name)?.everyMs ?? 0),
+      ),
+    ),
+  };
+}
+
 export async function getJobs() {
   const states = await JobStateModel.find().lean();
   const stateByName = new Map(states.map((state) => [state.name, state]));

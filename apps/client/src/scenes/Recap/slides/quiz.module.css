@@ -93,6 +93,40 @@
   }
 }
 
+/* The movements of a symphony differ at the end of their long titles. */
+.long .option strong {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@container stage (max-aspect-ratio: 1/1) {
+  .long {
+    grid-template-columns: calc(84 * var(--u));
+    gap: calc(4 * var(--u));
+  }
+
+  .long .option {
+    grid-template-columns: calc(22 * var(--u)) minmax(0, 1fr);
+    align-content: center;
+    column-gap: calc(4 * var(--u));
+  }
+
+  .long .option > span:first-child {
+    grid-row: 1 / 3;
+  }
+
+  .long .option strong {
+    align-self: end;
+    margin-top: 0;
+  }
+
+  .long .right {
+    transform: none;
+  }
+}
+
 @container stage (min-aspect-ratio: 1/1) {
   .options {
     grid-template-columns: repeat(2, calc(36 * var(--u)));

@@ -1,5 +1,3 @@
-import { pad } from "../../tools/date";
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -63,19 +61,6 @@ export const addDays = (day: string, days: number) =>
 
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
-
-/** Minutes between two times of one day. */
-export function minutesBetween(a: string, b: string) {
-  const minutes = (time: string) =>
-    Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-  return Math.abs(minutes(a) - minutes(b));
-}
-
-/** "8:05" and "20:00:00" as "08:05" and "20:00". */
-export function toTime(text: string | null | undefined) {
-  const match = text?.match(/^(\d{1,2}):(\d{2})/);
-  return match ? `${pad(Number(match[1]))}:${match[2]}` : undefined;
-}
 
 const dayFormat = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",

@@ -19,7 +19,13 @@ import {
 } from "../tools/importers/importer";
 import { ImporterStateType } from "../tools/importers/types";
 import { logger } from "../tools/logger";
-import { logged, notAlreadyImporting, validate } from "../tools/middleware";
+import {
+  connected,
+  logged,
+  notAlreadyImporting,
+  validate,
+} from "../tools/middleware";
+import { requireConnection } from "../tools/oauth/connection";
 import { LoggedRequest } from "../tools/types";
 
 export const router = Router();
@@ -61,6 +67,8 @@ const uploadImportFiles: RequestHandler = (req, res, next) => {
 router.post(
   "/import/privacy",
   logged,
+  // It searches each song at Spotify. The other import needs only its files.
+  connected,
   notAlreadyImporting,
   uploadImportFiles,
   async (req, res) => {
@@ -148,6 +156,10 @@ router.post("/import/retry", logged, notAlreadyImporting, async (req, res) => {
   if (importState.status !== "failure") {
     res.status(400).end();
     return;
+  }
+
+  if (importState.type === "privacy") {
+    await requireConnection(user._id);
   }
 
   runImporter(

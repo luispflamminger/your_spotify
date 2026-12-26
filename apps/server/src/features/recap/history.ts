@@ -7,7 +7,14 @@ import {
 import { PlayPlatform } from "../../database/schemas/info";
 import { SpotifyImage } from "../../database/schemas/types";
 import { User } from "../../database/schemas/user";
+import {
+  isUnknownName,
+  UNKNOWN_ALBUM,
+  UNKNOWN_ARTIST,
+  UNKNOWN_SONG,
+} from "../../spotify/unknownNames";
 import { getWithDefault } from "../../tools/env";
+import { findHomeCountry } from "../../tools/homeCountry";
 import { DAY_MS, Zone } from "./time";
 
 const HOUR_MS = 3_600_000;
@@ -58,6 +65,8 @@ export interface History {
   tracks: Map<string, TrackInfo>;
   albums: Map<string, AlbumInfo>;
   artists: Map<string, NamedInfo>;
+  /** See findHomeCountry. */
+  home?: string;
 }
 
 // Words that name another version of the same recording. Live versions,
@@ -107,7 +116,9 @@ async function readHistory(user: User): Promise<History> {
           projection: {
             _id: 0,
             id: 1,
+            songId: 1,
             albumId: 1,
+            releaseId: 1,
             primaryArtistId: 1,
             durationMs: 1,
             msPlayed: 1,
@@ -146,14 +157,17 @@ async function readHistory(user: User): Promise<History> {
   ]);
 
   const tracks = new Map<string, TrackInfo>(
-    trackList.map(({ id, name, album }) => [id, { id, name, album }]),
+    trackList.map(({ id, name, album }) => [
+      id,
+      { id, name: name || UNKNOWN_SONG, album },
+    ]),
   );
   const albums = new Map<string, AlbumInfo>(
     albumList.map((album) => [
       album.id,
       {
         id: album.id,
-        name: album.name,
+        name: album.name || UNKNOWN_ALBUM,
         images: album.images ?? [],
         artist: album.artists?.[0],
         ...parseRelease(album.release_date, album.release_date_precision),
@@ -163,21 +177,24 @@ async function readHistory(user: User): Promise<History> {
   const artists = new Map<string, NamedInfo>(
     artistList.map(({ id, name, images }) => [
       id,
-      { id, name, images: images ?? [] },
+      { id, name: name || UNKNOWN_ARTIST, images: images ?? [] },
     ]),
   );
 
   const songs = new Map<string, string>();
   const plays: Play[] = [];
   for (const info of infos) {
-    const track = tracks.get(info.id);
+    const id: string = info.songId ?? info.id;
+    const track = tracks.get(id);
     if (!track || !artists.has(info.primaryArtistId)) {
       continue;
     }
-    let song = songs.get(info.id);
+    let song = songs.get(id);
     if (!song) {
-      song = songKey(track.name, info.primaryArtistId);
-      songs.set(info.id, song);
+      song = isUnknownName(track.name)
+        ? track.id
+        : songKey(track.name, info.primaryArtistId);
+      songs.set(id, song);
     }
     const at = info.played_at.getTime();
     const local = zone.toLocal(at);
@@ -186,10 +203,10 @@ async function readHistory(user: User): Promise<History> {
       at,
       ms: info.msPlayed ?? info.durationMs,
       exact: info.msPlayed !== undefined,
-      track: info.id,
+      track: id,
       song,
       artist: info.primaryArtistId,
-      album: info.albumId,
+      album: info.releaseId ?? info.albumId,
       day,
       hour: Math.floor((local - day * DAY_MS) / HOUR_MS),
       country: info.country,
@@ -198,7 +215,7 @@ async function readHistory(user: User): Promise<History> {
     });
   }
   plays.sort((a, b) => a.at - b.at);
-  return { zone, plays, tracks, albums, artists };
+  return { zone, plays, tracks, albums, artists, home: findHomeCountry(plays) };
 }
 
 const KEEP_MS = 60_000;

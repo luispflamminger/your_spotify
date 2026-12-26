@@ -18,6 +18,7 @@ import {
   ErrorState,
   formatCount,
   formatListening,
+  formatPlural,
   formatRelative,
   LinkButton,
   Page,
@@ -40,8 +41,9 @@ const ALBUM_COUNT = 6;
 const RECENT_COUNT = 8;
 
 function greeting(hour: number) {
+  // The day of a night worker is not over then.
   if (hour < 5) {
-    return "Still up";
+    return "Hello";
   }
   return hour < 12
     ? "Good morning"
@@ -99,7 +101,11 @@ export default function Home() {
         </EmptyState>
       ) : (
         <>
-          <ListeningHero interval={interval} unit={unit} />
+          <ListeningHero
+            interval={interval}
+            unit={unit}
+            firstListenedAt={user.firstListenedAt}
+          />
           <div className={s.tops}>
             <Reveal>
               <Card
@@ -152,7 +158,7 @@ export default function Home() {
                         images={item.artist.images}
                         round
                         to={`/artist/${item.artist.id}`}
-                        detail={`${formatCount(item.differents)} different songs`}
+                        detail={formatPlural(item.differents, "different song")}
                         bar={amount(item) / amount(artists.data![0]!)}
                         trailing={amountText(item)}
                       />

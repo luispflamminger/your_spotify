@@ -1,25 +1,25 @@
-import { EventOutlined } from "@mui/icons-material";
 import { useState } from "react";
 
 import {
   Concert,
+  ConcertSource,
   ConcertsPage,
   EventMark,
   radarApi,
 } from "../../services/apis/radar";
 import {
   Chip,
-  EmptyState,
   ErrorState,
   formatPlural,
-  LinkButton,
+  formatRelative,
   Section,
   SkeletonRows,
   useQuery,
 } from "../../ui";
 import { formatCountdown } from "./dates";
+import { JamBaseCredit } from "./JamBaseCredit";
+import { NoConcerts } from "./NoConcerts";
 import { RadarPage } from "./RadarPage";
-import { Sources } from "./Sources";
 import { Timeline } from "./Timeline";
 import { useMessage } from "./useMessage";
 
@@ -49,12 +49,32 @@ const withMark = (
 ) => concerts.map((entry) => (entry.id === id ? { ...entry, mark } : entry));
 
 function describe({ concerts, place }: ConcertsPage) {
+  if (!place) {
+    return undefined;
+  }
   const shown = concerts.filter(FILTERS.all.has);
   const next = shown.find(({ status }) => status === "scheduled");
   if (!next) {
     return `Concerts of your artists near ${place.city}.`;
   }
   return `${formatPlural(shown.length, "concert")} of your artists near ${place.city}. Next: ${next.reasons[0]?.artist ?? next.title}, ${formatCountdown(next.day)}.`;
+}
+
+/** Only when something is wrong. */
+function SourceState({ source }: { source: ConcertSource }) {
+  const { failingSince, limitReached, checkedAt } = source;
+  if (!failingSince && !limitReached) {
+    return null;
+  }
+  const problem = limitReached
+    ? "The free searches of this month are used up."
+    : "JamBase does not answer at the moment.";
+  return (
+    <p className={s.state}>
+      {problem}
+      {checkedAt && ` These concerts are from ${formatRelative(checkedAt)}.`}
+    </p>
+  );
 }
 
 export function Concerts() {
@@ -93,6 +113,7 @@ export function Concerts() {
     );
   }
 
+  const country = data.place?.country;
   const everything = [...data.concerts, ...data.suggestions];
   const filters = (Object.keys(FILTERS) as Filter[]).filter(
     (name) => name === "all" || everything.some(FILTERS[name].has),
@@ -119,29 +140,24 @@ export function Concerts() {
             ))}
           </div>
         )}
-        {own.length > 0 && <Timeline concerts={own} onMark={mark} />}
+        {own.length > 0 && (
+          <Timeline concerts={own} country={country} onMark={mark} />
+        )}
         {own.length === 0 && filter === "all" && (
-          <EmptyState
-            icon={<EventOutlined />}
-            title={`No concerts found near ${data.place.city}`}
-            action={
-              <LinkButton to="/radar/settings">
-                Change place or distance
-              </LinkButton>
-            }>
-            Radar looks for the artists that you play most, once a day. The
-            sources below do not list all concerts.
-          </EmptyState>
+          <NoConcerts page={data} refetch={refetch} />
         )}
       </div>
       {suggestions.length > 0 && (
         <Section
           title="Might interest you"
-          description="Not by your artists, but close to them. Each concert says why it is here.">
-          <Timeline concerts={suggestions} onMark={mark} />
+          description="Artists that you play now and then, or that are close to your favourites.">
+          <Timeline concerts={suggestions} country={country} onMark={mark} />
         </Section>
       )}
-      <Sources sources={data.sources} city={data.place.city} />
+      <div>
+        <SourceState source={data.source} />
+        {everything.length > 0 && <JamBaseCredit />}
+      </div>
     </RadarPage>
   );
 }

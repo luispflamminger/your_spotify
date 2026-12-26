@@ -8,6 +8,7 @@ import {
   setImporterStateStatus,
 } from "../../database/queries/importer";
 import { User } from "../../database/schemas/user";
+import { DUPLICATES_JOB } from "../../features/duplicates";
 import { METADATA_JOB } from "../../features/metadata";
 import { requestJob } from "../../jobs/scheduler";
 import { logger } from "../logger";
@@ -96,8 +97,10 @@ export async function runImporter<T extends ImporterStateType>(
   }
   if (success) {
     // Use the imported plays now, not at the next interval.
+    requestJob(DUPLICATES_JOB);
     requestJob(METADATA_JOB);
     requestJob("radar.artists");
+    requestJob("genres.collect");
   }
 }
 
@@ -121,14 +124,6 @@ async function startAndRunImport<T extends ImporterStateType>(
   const importerClass = importers[name];
   if (!importerClass) {
     logger.error(`${name} importer was not found`);
-    Metrics.importsTotal
-      .labels({ status: "failure", user: userId, type: name })
-      .inc();
-    onInitDone(false);
-    return false;
-  }
-  if (!user.accessToken || !user.refreshToken) {
-    logger.error(`User ${user.username} has no accessToken or no refreshToken`);
     Metrics.importsTotal
       .labels({ status: "failure", user: userId, type: name })
       .inc();

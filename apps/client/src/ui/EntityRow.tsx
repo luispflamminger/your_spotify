@@ -3,6 +3,7 @@ import clsx from "clsx";
 import { ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { directionOf } from "../services/bidi";
 import { SpotifyImage } from "../services/types";
 import { Artwork } from "./Artwork";
 
@@ -98,11 +99,16 @@ export function EntityRow({
       </span>
       <div className={s.texts}>
         {to && !selection ? (
-          <Link className={clsx(s.name, s.link)} to={to}>
+          <Link
+            className={clsx(s.name, s.link)}
+            to={to}
+            dir={directionOf(name)}>
             {name}
           </Link>
         ) : (
-          <span className={s.name}>{name}</span>
+          <span className={s.name} dir={directionOf(name)}>
+            {name}
+          </span>
         )}
         {detail && <div className={s.detail}>{detail}</div>}
       </div>

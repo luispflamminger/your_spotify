@@ -1,6 +1,6 @@
-import { UserModel } from "../../database/Models";
 import { registerJob, requestJob } from "../../jobs/scheduler";
 import { logger } from "../../tools/logger";
+import { getConnectedUsers } from "../../tools/oauth/connection";
 import { runAutomaticRules } from "./care";
 import { getLibraryStatus, getMissingScopes } from "./status";
 import { syncLibrary } from "./sync";
@@ -16,19 +16,18 @@ export async function refreshLibrary(
   const { ready: wasReady } = await getLibraryStatus(userId);
   const result = await syncLibrary(userId, options);
   if (!wasReady && (await getLibraryStatus(userId)).ready) {
-    // These jobs run only once a day, but could not use the library until now.
+    // These jobs could not use the library until now. The first two run only
+    // once a day.
     requestJob("playlists-update");
     requestJob("radar.artists");
+    requestJob("genres.collect");
   }
   const changes = await runAutomaticRules(userId);
   return { ...result, changes };
 }
 
 async function refreshAllLibraries() {
-  const users = await UserModel.find(
-    { refreshToken: { $nin: [null, ""] } },
-    { _id: 1, username: 1 },
-  ).lean();
+  const users = await getConnectedUsers();
   const results: string[] = [];
   for (const { _id, username } of users) {
     const userId = _id.toString();

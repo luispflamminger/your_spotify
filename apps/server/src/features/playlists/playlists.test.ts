@@ -123,7 +123,15 @@ async function likeNow(track: any) {
 // ---- Autosort ----
 
 test("learns the playlists and tells how well", async () => {
-  await updateSorting(userId);
+  expect(await getSortingOverview(userId)).toMatchObject({
+    updating: false,
+    learnable: 2,
+    playlists: [],
+  });
+  const update = updateSorting(userId);
+  // The daily job uses the same function, so the pages see it, too.
+  expect(await getSortingOverview(userId)).toMatchObject({ updating: true });
+  await update;
   const { playlists } = await getSortingOverview(userId);
   // The playlist of somebody else is not there.
   expect(playlists.map((playlist) => playlist.name).toSorted()).toEqual([

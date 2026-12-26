@@ -12,6 +12,7 @@ import {
   RadarArtist,
   RadarSimilarArtist,
 } from "../../database/schemas/radar";
+import { HAS_NAME } from "../../spotify/unknownNames";
 import { YourSpotifyError } from "../../tools/errors/error";
 import { getGenreProfile, getSimilarArtists } from "../genres";
 import { getFollowedArtists, getLikedTracks, getSavedAlbums } from "../library";
@@ -188,7 +189,7 @@ export async function updateArtists(userId: string, now = new Date()) {
     ArtistModel.find(
       {
         id: { $in: [...signals.keys()] },
-        name: { $nin: [null, "", "Various Artists"] },
+        name: { $nin: [...HAS_NAME.$nin, "Various Artists"] },
       },
       { _id: 0, id: 1, name: 1 },
     ).lean<{ id: string; name: string }[]>(),
@@ -255,8 +256,18 @@ export async function updateArtists(userId: string, now = new Date()) {
 const FAVOURITES = 80;
 const MAX_SIMILAR = 600;
 const MIN_SIMILARITY = 0.3;
-const MIN_GENRE_SHARE = 0.04;
+const MAIN_GENRE_SHARE = 0.04;
 const TASTE_YEARS = 2;
+
+/**
+ * The genres that somebody likes most. Who listens to a bit of everything has
+ * no genre with a large share, so there half of the largest one is enough.
+ */
+export function pickMainGenres<T extends { share: number }>(genres: T[]) {
+  const largest = Math.max(0, ...genres.map(({ share }) => share));
+  const limit = Math.min(MAIN_GENRE_SHARE, largest / 2);
+  return genres.filter(({ share }) => share > 0 && share >= limit);
+}
 
 /** Prepares what "Might interest you" needs, because it is slow to work out. */
 async function updateTaste(userId: string, now: Date) {
@@ -291,7 +302,6 @@ async function updateTaste(userId: string, now: Date) {
       const entry = similar.get(key) ?? {
         name: artist.name,
         key,
-        mbid: artist.mbid,
         similarTo: [],
         score: 0,
       };
@@ -310,9 +320,9 @@ async function updateTaste(userId: string, now: Date) {
         similar: [...similar.values()]
           .sort((a, b) => b.score - a.score)
           .slice(0, MAX_SIMILAR),
-        genres: profile.genres
-          .filter(({ share }) => share >= MIN_GENRE_SHARE)
-          .map(({ genre, label, share }) => ({ genre, label, share })),
+        genres: pickMainGenres(profile.genres).map(
+          ({ genre, label, share }) => ({ genre, label, share }),
+        ),
       },
     },
     { upsert: true },

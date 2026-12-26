@@ -4,6 +4,7 @@ import {
   LibraryItemModel,
   LibraryPlaylistModel,
   LibraryStateModel,
+  TrackModel,
   UserModel,
 } from "../../database/Models";
 import {
@@ -11,11 +12,11 @@ import {
   LibraryList,
   LibraryListState,
 } from "../../database/schemas/library";
-import { SpotifyTrack } from "../../database/schemas/track";
 import {
   isCatalogTrack,
   upsertArtistsFromSpotify,
 } from "../../spotify/catalog";
+import { HAS_NAME, isUnknownName } from "../../spotify/unknownNames";
 import { HttpError } from "../../tools/apis/queueHttpClient";
 import {
   SavedAlbum,
@@ -25,10 +26,11 @@ import {
 } from "../../tools/apis/spotifyApi";
 import { logger } from "../../tools/logger";
 import { chunk } from "../../tools/misc";
+import { compact } from "../../tools/utils";
 import { storeCatalog } from "./catalog";
 import { announceNewLikedTracks } from "./events";
 import { isPermissionError } from "./permissions";
-import { getLibraryState, whileSyncing } from "./status";
+import { getLibraryState, reportReading, whileSyncing } from "./status";
 
 const MINUTE_MS = 60 * 1000;
 /** Only a read of the complete list finds removed items. */
@@ -146,6 +148,12 @@ async function markRemovedItems(
   return removed.length;
 }
 
+const LIST_OF = {
+  track: "tracks",
+  album: "albums",
+  artist: "artists",
+} as const;
+
 /**
  * Reads a list that Spotify sorts from new to old. Without a full sync it
  * stops at the first page with a known item.
@@ -153,13 +161,14 @@ async function markRemovedItems(
 async function syncSortedList<T>(
   sync: ListSync,
   kind: LibraryKind,
-  pages: AsyncIterable<{ items: T[] }>,
+  pages: AsyncIterable<{ items: T[]; total: number }>,
   toItem: (entry: T) => SyncedItem | undefined,
   storeEntries: (entries: T[]) => Promise<void>,
 ) {
   const foundIds = new Set<string>();
   const unstored: T[] = [];
   let added = 0;
+  let done = 0;
   const store = async (entries: T[]) => {
     const valid = entries.filter((entry) => toItem(entry) !== undefined);
     await storeEntries(valid);
@@ -170,12 +179,14 @@ async function syncSortedList<T>(
     );
   };
 
-  for await (const { items: entries } of pages) {
+  for await (const { items: entries, total } of pages) {
     const ids = entries.flatMap((entry) => toItem(entry)?.id ?? []);
     ids.forEach((id) => foundIds.add(id));
     if (sync.full) {
       // Store each page, so that a failure does not lose the first ones.
       await store(entries);
+      done += entries.length;
+      reportReading(sync.userId, { list: LIST_OF[kind], done, total });
       continue;
     }
     // Store the pages only after the last one. Else a failure in between
@@ -196,18 +207,13 @@ async function syncSortedList<T>(
   return { added, removed };
 }
 
-/** Spotify gives null for a song that is no longer available. */
-const isStorable = (
-  track: SpotifyTrack | null | undefined,
-): track is SpotifyTrack => Boolean(track && isCatalogTrack(track));
-
 const syncTracks = (sync: ListSync) =>
   syncSortedList<SavedTrack>(
     sync,
     "track",
     sync.api.savedTracksPages(REQUEST_CONFIG),
     ({ track, added_at }) =>
-      isStorable(track)
+      isCatalogTrack(track)
         ? { id: track.id, addedAt: new Date(added_at) }
         : undefined,
     (entries) => storeCatalog({ tracks: entries.map((entry) => entry.track) }),
@@ -219,7 +225,9 @@ const syncAlbums = (sync: ListSync) =>
     "album",
     sync.api.savedAlbumsPages(REQUEST_CONFIG),
     ({ album, added_at }) =>
-      album?.id ? { id: album.id, addedAt: new Date(added_at) } : undefined,
+      album?.id && !isUnknownName(album.name)
+        ? { id: album.id, addedAt: new Date(added_at) }
+        : undefined,
     (entries) =>
       storeCatalog({
         albums: entries.map((entry) => entry.album),
@@ -233,7 +241,9 @@ const syncAlbums = (sync: ListSync) =>
   );
 
 async function syncArtists(sync: ListSync) {
-  const artists = await sync.api.followedArtists(REQUEST_CONFIG);
+  const artists = compact(
+    await sync.api.followedArtists(REQUEST_CONFIG),
+  ).filter(({ id, name }) => id && !isUnknownName(name));
   await upsertArtistsFromSpotify(artists);
   const items = artists.map(({ id }) => ({ id }));
   const added = await storeItems(sync, "artist", items);
@@ -256,12 +266,12 @@ async function storePlaylists(
         filter: { owner, id: playlist.id },
         update: {
           $set: {
-            name: playlist.name,
+            name: playlist.name?.trim() || "Playlist without a name",
             description: playlist.description ?? "",
             image: playlist.images?.[0]?.url ?? "",
-            creatorId: playlist.owner.id,
-            creatorName: playlist.owner.display_name ?? "",
-            own: playlist.owner.id === spotifyId,
+            creatorId: playlist.owner?.id ?? "",
+            creatorName: playlist.owner?.display_name ?? "",
+            own: Boolean(spotifyId) && playlist.owner?.id === spotifyId,
             collaborative: playlist.collaborative,
             public: playlist.public ?? false,
             snapshotId: playlist.snapshot_id,
@@ -304,7 +314,7 @@ async function markRemovedPlaylists(
 }
 
 /** Reads the tracks of the user's playlists that changed since the last read. */
-async function syncPlaylistItems({ owner, api }: ListSync) {
+async function syncPlaylistItems({ userId, owner, api }: ListSync) {
   const changed = await LibraryPlaylistModel.find(
     {
       owner,
@@ -316,7 +326,8 @@ async function syncPlaylistItems({ owner, api }: ListSync) {
     },
     { id: 1, snapshotId: 1 },
   ).lean();
-  for (const { id, snapshotId } of changed) {
+  for (const [done, { id, snapshotId }] of changed.entries()) {
+    reportReading(userId, { list: "playlists", done, total: changed.length });
     let entries;
     try {
       entries = await api.playlistItems(id, REQUEST_CONFIG);
@@ -328,8 +339,18 @@ async function syncPlaylistItems({ owner, api }: ListSync) {
       }
       throw e;
     }
+    // A song that is no longer available has no name, but it is still in the
+    // playlist. Keep it if the catalogue has its name from before.
+    const known = new Set(
+      await TrackModel.distinct("id", {
+        id: { $in: entries.flatMap(({ item }) => item?.id ?? []) },
+        name: HAS_NAME,
+      }),
+    );
     const items = entries.flatMap(({ item, added_at }) =>
-      isStorable(item) ? [{ item, added_at }] : [],
+      (item && known.has(item.id)) || isCatalogTrack(item)
+        ? [{ item, added_at }]
+        : [],
     );
     for (const part of chunk(items, 200)) {
       await storeCatalog({ tracks: part.map((entry) => entry.item) });
@@ -435,6 +456,7 @@ async function runSync(userId: string, complete: boolean) {
     failed: [],
   };
   for (const list of Object.keys(LIST_SYNCS) as LibraryList[]) {
+    reportReading(userId, { list, done: 0 });
     try {
       const { added, removed } = await syncList(
         userId,

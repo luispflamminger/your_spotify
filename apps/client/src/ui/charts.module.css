@@ -149,10 +149,11 @@
   font-size: var(--text-xs);
 }
 
-.labels span {
+.labels > span {
+  display: flex;
   flex: 1;
+  justify-content: center;
   min-width: 0;
-  text-align: center;
   white-space: nowrap;
 }
 

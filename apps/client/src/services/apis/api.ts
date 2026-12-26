@@ -1,12 +1,13 @@
 import Axios from "axios";
 
+import { isolateAll } from "../bidi";
 import { AdminAccount } from "../redux/modules/admin/reducer";
 import {
   ImporterState,
   ImporterStateType,
 } from "../redux/modules/import/types";
 import { Playlist, PlaylistContext } from "../redux/modules/playlist/types";
-import { User } from "../redux/modules/user/types";
+import { SpotifyConnection, User } from "../redux/modules/user/types";
 import {
   Album,
   Artist,
@@ -45,6 +46,15 @@ type Params = Record<string, any>;
 
 export const get = <T>(url: string, params: Params = {}) =>
   axios.get<T>(url, { params: { ...params, token: api.publicToken } });
+
+/** Like `get`, for texts that put names of songs and artists in a sentence. */
+export const getForText = async <T extends object>(
+  url: string,
+  params?: Params,
+) => {
+  const response = await get<T>(url, params);
+  return { ...response, data: isolateAll(response.data) };
+};
 
 export const post = <T>(url: string, params: Params = {}) =>
   axios.post<T>(url, params, { params: { token: api.publicToken } });
@@ -176,7 +186,11 @@ export const api = {
   version: () => get<{ update: boolean; version: string }>("/version"),
   logout: () => axios.post("/logout"),
 
-  me: () => get<{ status: true; user: User } | { status: false }>("/me"),
+  me: () =>
+    get<
+      | { status: true; user: User; connection?: SpotifyConnection }
+      | { status: false }
+    >("/me"),
   sme: () => get<SpotifyMe>("/oauth/spotify/me"),
   globalPreferences: () => get<GlobalPreferences>("/global/preferences"),
   rename: (newName: string) => put("/rename", { newName }),

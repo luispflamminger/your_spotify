@@ -47,11 +47,19 @@ export interface ArtistGenres {
   beginYear?: number;
   tags: Partial<Record<"musicbrainz" | "wikidata" | "deezer", SourceTag[]>>;
   genres: StoredGenre[];
+  /** The scene of the artist, see features/genres/scenes.ts. */
+  region?: string;
   checkedAt: Date;
   /** When to ask the sources again. */
   nextCheckAt: Date;
   /** Checks in a row that did not find the artist. */
   misses: number;
+  /** The other sources had too little, and Deezer was not asked yet. */
+  needsDeezer?: boolean;
+  /** ListenBrainz refused to answer, so ask it when it does again. */
+  needsListenBrainz?: boolean;
+  /** Version of the sources that were asked, see enrichment.ts. */
+  version?: number;
 }
 
 const tagSchema = new Schema<SourceTag>(
@@ -84,9 +92,13 @@ export const ArtistGenresSchema = new Schema<ArtistGenres>({
       { _id: false },
     ),
   ],
+  region: String,
   checkedAt: { type: Date, required: true },
   nextCheckAt: { type: Date, required: true },
   misses: { type: Number, default: 0 },
+  needsDeezer: Boolean,
+  needsListenBrainz: Boolean,
+  version: Number,
 });
 
 ArtistGenresSchema.index({ mbid: 1 }, { sparse: true });

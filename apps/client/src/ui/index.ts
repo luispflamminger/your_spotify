@@ -20,4 +20,5 @@ export { Page, Section } from "./Page";
 export { Reveal } from "./Reveal";
 export { EmptyState, ErrorState, Skeleton, SkeletonRows } from "./states";
 export { usePages } from "./usePages";
+export { usePolling } from "./usePolling";
 export { useQuery } from "./useQuery";

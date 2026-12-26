@@ -20,6 +20,7 @@ import {
   UserModel,
 } from "../../database/Models";
 import { Infos } from "../../database/schemas/info";
+import { getJobs, registerJob, resetJobs } from "../../jobs/scheduler";
 import { upsertCatalogFromSpotifyTracks } from "../../spotify/catalog";
 import { isLocalId, localAlbumId, localArtistId } from "../../spotify/localIds";
 import { deleteUser } from "../user";
@@ -42,6 +43,27 @@ const plays = () => InfosModel.find().sort({ played_at: 1 }).lean();
 
 const minute = (n: number) =>
   new Date(Date.UTC(2024, 0, 1, 0, n)).toISOString();
+
+test("an import starts the search for genres", async () => {
+  const { userId } = await createTestUser();
+  const run = vi.fn(async () => {});
+  registerJob({
+    name: "genres.collect",
+    description: "Test job",
+    everyMs: 60_000,
+    run,
+  });
+  try {
+    const paths = await writeExport([exportEntry("One", "Artist", minute(0))]);
+    expect(await importFiles(userId, paths)).toBe(true);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    await vi.waitFor(async () =>
+      expect((await getJobs())[0]).toMatchObject({ status: "idle" }),
+    );
+  } finally {
+    resetJobs();
+  }
+});
 
 test("stores plays without a Spotify request", async () => {
   const { userId } = await createTestUser();

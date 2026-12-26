@@ -39,7 +39,7 @@ const getCollaborativeBest = (
     { $match: basicMatchUsers(userIds, start, end) },
     {
       $group: {
-        _id: itemType.field,
+        _id: itemType.key,
         ...forEachUser((id) => [
           id,
           {

@@ -8,14 +8,25 @@ import s from "./settings.module.css";
 const TYPING_DELAY_MS = 350;
 const MIN_LENGTH = 2;
 
+/** Most time zones have the name of a large city: "America/New_York". */
+const guessCity = () =>
+  Intl.DateTimeFormat()
+    .resolvedOptions()
+    .timeZone.split("/")
+    .slice(1)
+    .at(-1)
+    ?.replaceAll("_", " ") ?? "";
+
 interface PlaceDialogProps {
+  /** What was chosen before. */
+  city?: string;
   onClose: () => void;
   onChoose: (place: Place) => void;
 }
 
-export function PlaceDialog({ onClose, onChoose }: PlaceDialogProps) {
-  const [text, setText] = useState("");
-  const [search, setSearch] = useState("");
+export function PlaceDialog({ city, onClose, onChoose }: PlaceDialogProps) {
+  const [text, setText] = useState(city ?? guessCity);
+  const [search, setSearch] = useState(text);
   useEffect(() => {
     const timer = setTimeout(() => setSearch(text.trim()), TYPING_DELAY_MS);
     return () => clearTimeout(timer);

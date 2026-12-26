@@ -21,9 +21,6 @@ export function addGenre(vector: GenreVector, genre: string, weight: number) {
   }
 }
 
-export const genreWeight = (vector: GenreVector, genre: string) =>
-  vector[indexOf.get(genre) ?? -1] ?? 0;
-
 export function addScaled(
   target: GenreVector,
   source: GenreVector,
@@ -40,6 +37,21 @@ export function dot(a: GenreVector, b: GenreVector) {
     sum += a[i]! * b[i]!;
   }
   return sum;
+}
+
+/**
+ * Like `dot`, for one vector and many others: a song has only a few of the
+ * several hundred genres, so the rest is skipped.
+ */
+export function dotWith(a: GenreVector) {
+  const used = [...a.keys()].filter((i) => a[i] !== 0);
+  return (b: GenreVector) => {
+    let sum = 0;
+    for (const i of used) {
+      sum += a[i]! * b[i]!;
+    }
+    return sum;
+  };
 }
 
 /** Gives the vector the length 1. */

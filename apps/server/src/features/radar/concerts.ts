@@ -3,26 +3,25 @@ import { Types } from "mongoose";
 import {
   ArtistModel,
   RadarArtistModel,
-  RadarEventModel,
+  RadarConcertModel,
   RadarIdentityModel,
   RadarMarkModel,
   RadarProfileModel,
-  RadarSourceStateModel,
+  RadarSearchModel,
 } from "../../database/Models";
 import {
   ArtistRole,
-  ConcertProvider,
   EventChange,
   EventMark,
   RadarArtist,
-  RadarEvent,
+  RadarConcert,
   RadarIdentity,
 } from "../../database/schemas/radar";
 import { SpotifyImage } from "../../database/schemas/types";
 import { YourSpotifyError } from "../../tools/errors/error";
-import { uniqBy } from "../../tools/misc";
 import { getArtistGenres } from "../genres";
-import { isRelevant, sourceKey } from "./concertSync";
+import { getSearches } from "./concertSync";
+import { getRequestsLeft, isJamBaseEnabled } from "./jambase";
 import { createMatcher, Match, Reason } from "./matching";
 import { nameKey } from "./names";
 import {
@@ -32,7 +31,6 @@ import {
   RadarSettings,
   SAME_CITY_KM,
 } from "./settings";
-import { concertSources } from "./sources";
 import { toLocal } from "./time";
 
 export interface ConcertArtist {
@@ -54,10 +52,11 @@ export interface Concert {
   city?: string;
   /** Only when it is not in the user's city. */
   distanceKm?: number;
-  status: RadarEvent["status"];
-  tickets?: RadarEvent["tickets"];
-  price?: RadarEvent["price"];
-  /** The sources do not show the event any more. */
+  status: RadarConcert["status"];
+  /** The page of the event at JamBase. */
+  url: string;
+  tickets?: RadarConcert["tickets"];
+  /** JamBase does not have the event any more. */
   unlisted: boolean;
   changes: EventChange[];
   firstSeenAt: Date;
@@ -66,7 +65,6 @@ export interface Concert {
   /** Pictures of the artist who is the reason for the event. */
   images: SpotifyImage[];
   reasons: Reason[];
-  sources: { provider: ConcertProvider; name: string; url: string }[];
   mark?: EventMark;
 }
 
@@ -110,33 +108,27 @@ export async function getArtistImages(
   return images;
 }
 
-/** Undefined when the event is too far away. 0 when it is in the city. */
+/** Undefined when the event is too far away. */
 export function getDistance(
-  event: Pick<RadarEvent, "city" | "latitude" | "longitude" | "festival">,
+  event: Pick<RadarConcert, "latitude" | "longitude" | "festival">,
   {
     place,
     radiusKm,
     festivalRadiusKm,
   }: Pick<RadarSettings, "place" | "radiusKm" | "festivalRadiusKm">,
 ) {
-  const distance = distanceKm(event, place);
-  if (distance === undefined) {
-    return event.city && nameKey(event.city) === nameKey(place.city)
-      ? 0
-      : undefined;
+  if (!place) {
+    return undefined;
   }
+  const distance = distanceKm(event, place);
   const limit = event.festival
     ? Math.max(radiusKm, festivalRadiusKm)
     : radiusKm;
   return distance <= limit ? distance : undefined;
 }
 
-export const getToday = (place: Place, now = new Date()) =>
-  toLocal(now, place.timeZone).day;
-
-const providerNames = new Map(
-  concertSources.map(({ provider, name }) => [provider, name]),
-);
+export const getToday = (place: Place | undefined, now = new Date()) =>
+  toLocal(now, place?.timeZone ?? "UTC").day;
 
 async function createUserMatcher(userId: string) {
   const [{ artists, identities }, profile] = await Promise.all([
@@ -155,7 +147,7 @@ async function createUserMatcher(userId: string) {
 }
 
 export interface MatchedEvent {
-  event: RadarEvent;
+  event: RadarConcert;
   match?: Match;
   mark?: EventMark;
   distanceKm: number;
@@ -172,9 +164,9 @@ export async function findEvents(
 ) {
   const owner = toObjectId(userId);
   const [events, marks, { artists, identities, match }] = await Promise.all([
-    RadarEventModel.find({ lastDay: { $gte: from } })
+    RadarConcertModel.find({ lastDay: { $gte: from } })
       .sort({ day: 1, time: 1, _id: 1 })
-      .lean<RadarEvent[]>(),
+      .lean<RadarConcert[]>(),
     RadarMarkModel.find({ owner, mark: { $ne: "seen" } }).lean(),
     createUserMatcher(userId),
   ]);
@@ -197,7 +189,8 @@ export async function findEvents(
         event,
         match: result,
         mark,
-        distanceKm: distance ?? distanceKm(event, settings.place) ?? 0,
+        distanceKm:
+          distance ?? (settings.place ? distanceKm(event, settings.place) : 0),
       },
     ];
   });
@@ -226,7 +219,7 @@ async function toConcerts(
     const linked = reasons.filter(({ kind }) => kind !== "namesake");
     const artistIdOf = (name: string) =>
       linked.find(({ artist }) => nameKey(artist) === nameKey(name))?.artistId;
-    // Promoters write many names in capital letters.
+    // The user knows the spelling of Spotify.
     const spell = (name: string) =>
       linked.find(({ artist }) => nameKey(artist) === nameKey(name))?.artist ??
       name;
@@ -246,8 +239,8 @@ async function toConcerts(
       city: event.city,
       distanceKm: distance > SAME_CITY_KM ? Math.round(distance) : undefined,
       status: event.status,
+      url: event.url,
       tickets: event.tickets,
-      price: event.price,
       unlisted: Boolean(event.goneAt),
       changes: event.changes,
       firstSeenAt: event.firstSeenAt,
@@ -259,52 +252,31 @@ async function toConcerts(
           .map(({ artistId }) => (artistId && images.get(artistId)) || [])
           .find((entry) => entry.length > 0) ?? [],
       reasons,
-      sources: uniqBy(
-        event.listings
-          .filter(({ goneAt }) => !goneAt || event.goneAt)
-          .map(({ provider, url }) => ({
-            provider,
-            name: providerNames.get(provider) ?? provider,
-            url,
-          })),
-        ({ provider }) => provider,
-      ),
       mark,
     };
   });
 }
 
-/** Where the concerts come from, and whether each source works. */
-export async function getCoverage(settings: RadarSettings) {
-  const states = new Map(
-    (await RadarSourceStateModel.find().lean()).map((state) => [
-      state.key,
-      state,
-    ]),
-  );
-  return concertSources
-    .filter((source) => isRelevant(source, settings))
-    .map((source) => {
-      const state = states.get(sourceKey(source, settings.place));
-      return {
-        id: source.id,
-        name: source.name,
-        homepage: source.homepage,
-        covers: source.covers,
-        /** Covers only one city completely. */
-        local: Boolean(source.region),
-        events: state?.events ?? 0,
-        checkedAt: state?.succeededAt,
-        failingSince: state?.failingSince,
-      };
-    });
+/** Whether JamBase works, to explain missing concerts. */
+async function describeSource(settings: RadarSettings) {
+  const [concerts] = getSearches(settings);
+  const [state, requestsLeft] = await Promise.all([
+    RadarSearchModel.findOne({ key: concerts?.key ?? "" }).lean(),
+    getRequestsLeft(),
+  ]);
+  return {
+    enabled: isJamBaseEnabled(),
+    checkedAt: state?.succeededAt,
+    failingSince: state?.failingSince,
+    limitReached: requestsLeft <= 0,
+  };
 }
 
 export async function getConcertsPage(userId: string, now = new Date()) {
   const settings = await radarSettings.get(userId);
-  const [{ found, identities }, sources] = await Promise.all([
+  const [{ found, identities }, source] = await Promise.all([
     findEvents(userId, settings, { from: getToday(settings.place, now) }),
-    getCoverage(settings),
+    describeSource(settings),
   ]);
   const own = found.filter(isOwn);
   const suggested = found
@@ -316,7 +288,7 @@ export async function getConcertsPage(userId: string, now = new Date()) {
   return {
     place: settings.place,
     radiusKm: settings.radiusKm,
-    sources,
+    source,
     concerts: concerts.slice(0, own.length),
     suggestions: concerts.slice(own.length),
   };
@@ -375,7 +347,7 @@ class UnknownEventError extends YourSpotifyError {
 }
 
 export async function getEvent(id: string) {
-  const event = await RadarEventModel.findById(id).lean<RadarEvent>();
+  const event = await RadarConcertModel.findById(id).lean<RadarConcert>();
   if (!event) {
     throw new UnknownEventError("This event is not known");
   }

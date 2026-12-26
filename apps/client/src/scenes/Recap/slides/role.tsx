@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { motion } from "motion/react";
 
 import { inPeriod } from "../format";
-import { formatTrait, ROLE_TEXTS } from "../roles";
+import { describeUsual, formatTrait, ROLE_TEXTS } from "../roles";
 import { EASE, Rise, useStill, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
 
@@ -31,7 +31,7 @@ export const role: SlideDefinition<"role"> = {
     }. The starting values are our own rough guess of what is normal, not data of other people.`,
     rows: traits.map((trait): [string, string] => [
       ROLE_TEXTS[trait.role].trait,
-      `${formatTrait(trait)}, usually ${formatTrait({ role: trait.role, value: trait.usual })}`,
+      `${formatTrait(trait)}, ${describeUsual(trait, ownReference)}`,
     ]),
   }),
   View: function RoleSlide({ slide, recap }) {
@@ -93,10 +93,7 @@ export const role: SlideDefinition<"role"> = {
                 <dd>{formatTrait(trait)}</dd>
                 <dt>
                   {ROLE_TEXTS[trait.role].trait}
-                  <span>
-                    usually{" "}
-                    {formatTrait({ role: trait.role, value: trait.usual })}
-                  </span>
+                  <span>{describeUsual(trait, slide.ownReference)}</span>
                 </dt>
               </Rise>
             ))}

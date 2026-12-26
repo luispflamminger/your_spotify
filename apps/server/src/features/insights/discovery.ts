@@ -17,14 +17,16 @@ const COMEBACK = {
   before: 20,
   after: 10,
 };
-const LOVED_PLAYS = 15;
-const ONE_HIT = { plays: 15, share: 0.9 };
+/** So many plays make a loved song, fewer for somebody with few plays. */
+const lovedPlays = (plays: Play[]) =>
+  Math.min(15, Math.max(5, Math.round(plays.length / 500)));
+const ONE_HIT_SHARE = 0.9;
 const OBSESSION_PLAYS = 5;
 
 /** Statistics from the streaming history need it for most of the plays. */
 const MIN_COVERAGE = 0.5;
 const MIN_YEAR_COVERAGE = 0.3;
-const MIN_YEAR_PLAYS = 300;
+const MIN_YEAR_PLAYS = 100;
 const MIN_YEAR_MONTHS = 6;
 const MIN_SKIPS = 50;
 const ALWAYS_SKIPPED = { starts: 8, rate: 0.6 };
@@ -301,12 +303,12 @@ function songLists({ plays, songs, today }: History) {
     }
   }
   const artistPlays = tallyBy(plays, (play) => play.artist);
+  const loved = lovedPlays(plays);
 
   return {
     forgotten: songs
       .filter(
-        (song) =>
-          song.plays >= LOVED_PLAYS && lastDay.get(song)! < today - YEAR_DAYS,
+        (song) => song.plays >= loved && lastDay.get(song)! < today - YEAR_DAYS,
       )
       .sort((a, b) => b.plays - a.plays)
       .slice(0, PLAYLIST_LENGTH)
@@ -322,8 +324,7 @@ function songLists({ plays, songs, today }: History) {
         share: song.plays / (artistPlays.get(song.artist) ?? Infinity),
       }))
       .filter(
-        ({ plays: count, share }) =>
-          count >= ONE_HIT.plays && share >= ONE_HIT.share,
+        ({ plays: count, share }) => count >= loved && share >= ONE_HIT_SHARE,
       )
       .sort((a, b) => b.plays - a.plays)
       .slice(0, LIST_LENGTH),

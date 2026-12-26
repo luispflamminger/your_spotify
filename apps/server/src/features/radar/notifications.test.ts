@@ -1,14 +1,17 @@
 import { beforeEach, expect, test } from "vitest";
 
 import { createTestUser } from "../../../test/helpers";
-import { concert, createSource, watch } from "../../../test/radar";
+import {
+  concert,
+  liveInBerlin,
+  readConcerts,
+  watch,
+} from "../../../test/radar";
 import { RadarMarkModel } from "../../database/Models";
 import { getActivities } from "../activity";
 import { getConcertsPage, markEvent } from "./concerts";
-import { readConcertSources } from "./concertSync";
 import { notifyUser } from "./notifications";
 import { radarSettings } from "./settings";
-import { SourceEvent } from "./sources/types";
 
 const START = new Date("2027-01-10T12:00:00Z");
 const on = (day: string) => new Date(`${day}T12:00:00Z`);
@@ -16,12 +19,10 @@ const on = (day: string) => new Date(`${day}T12:00:00Z`);
 let userId: string;
 beforeEach(async () => {
   ({ userId } = await createTestUser());
+  await liveInBerlin(userId);
   await watch(userId, "Neon Foxes");
   await watch(userId, "Paper Moon");
 });
-
-const read = (events: SourceEvent[], now: Date) =>
-  readConcertSources([createSource(() => events)], now);
 
 /** Marks the concert as if the user had done it on START. */
 async function mark(day: string, as: "going" | "interested") {
@@ -40,13 +41,16 @@ test("tells once about each new concert", async () => {
     concert("Neon Foxes", "2027-03-12"),
     concert("Paper Moon", "2027-03-14"),
   ];
-  await read(first, START);
+  await readConcerts(first, START);
   await notifyUser(userId, START);
   await notifyUser(userId, START);
   // One message for everything that was there from the start.
   expect(await getTitles()).toEqual(["Found 2 concerts of your artists"]);
 
-  await read([...first, concert("Paper Moon", "2027-05-01")], on("2027-01-12"));
+  await readConcerts(
+    [...first, concert("Paper Moon", "2027-05-01")],
+    on("2027-01-12"),
+  );
   await notifyUser(userId, on("2027-01-12"));
   await notifyUser(userId, on("2027-01-13"));
   expect(await getTitles()).toEqual([
@@ -57,7 +61,7 @@ test("tells once about each new concert", async () => {
 
 test("reminds two weeks and one day before", async () => {
   await radarSettings.update(userId, { announceConcerts: false });
-  await read(
+  await readConcerts(
     [concert("Neon Foxes", "2027-03-12"), concert("Paper Moon", "2027-03-12")],
     START,
   );
@@ -82,7 +86,7 @@ test("respects the settings for reminders", async () => {
     remindInterested: false,
     remindTwoWeeksBefore: false,
   });
-  await read(
+  await readConcerts(
     [concert("Neon Foxes", "2027-03-12"), concert("Paper Moon", "2027-03-13")],
     START,
   );
@@ -96,9 +100,9 @@ test("respects the settings for reminders", async () => {
 
 test("tells when a marked concert is cancelled, and stops reminders", async () => {
   await radarSettings.update(userId, { announceConcerts: false });
-  await read([concert("Neon Foxes", "2027-03-12")], START);
+  await readConcerts([concert("Neon Foxes", "2027-03-12")], START);
   await mark("2027-03-12", "going");
-  await read(
+  await readConcerts(
     [concert("Neon Foxes", "2027-03-12", { status: "cancelled" })],
     on("2027-03-01"),
   );

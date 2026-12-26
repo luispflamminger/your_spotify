@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { RadarProfileModel } from "../../database/Models";
-import { RadarEvent } from "../../database/schemas/radar";
+import { RadarConcert } from "../../database/schemas/radar";
 import { get } from "../../tools/env";
 import { logger } from "../../tools/logger";
 import {
@@ -52,7 +52,7 @@ const compactDay = (day: string) => day.replaceAll("-", "");
 const compactInstant = (date: Date) =>
   `${date.toISOString().slice(0, 19).replace(/[-:]/g, "")}Z`;
 
-function getTimes({ day, lastDay, time, timeZone }: RadarEvent) {
+function getTimes({ day, lastDay, time, timeZone }: RadarConcert) {
   if (!time || lastDay > day) {
     // All day. The end is the first day after the event.
     return [
@@ -73,16 +73,14 @@ function getTimes({ day, lastDay, time, timeZone }: RadarEvent) {
 }
 
 function toEntry({ event, mark }: Pick<MatchedEvent, "event" | "mark">) {
-  const url = event.listings.find(({ goneAt }) => !goneAt)?.url;
-  const link = url ?? event.listings[0]?.url;
   const details = [
     ...(event.artists.length > 1
       ? [event.artists.map(({ name }) => name).join(", ")]
       : []),
-    ...(event.tickets === "sold-out" ? ["Sold out"] : []),
     ...(event.status === "postponed" ? ["Postponed, no new date yet"] : []),
-    ...(event.goneAt ? ["The promoter does not list it any more"] : []),
-    ...(link ? [link] : []),
+    ...(event.goneAt ? ["JamBase does not list it any more"] : []),
+    ...(event.tickets ? [`Tickets: ${event.tickets.url}`] : []),
+    `Concert data by JamBase: ${event.url}`,
   ];
   return [
     "BEGIN:VEVENT",
@@ -100,7 +98,7 @@ function toEntry({ event, mark }: Pick<MatchedEvent, "event" | "mark">) {
         ]
       : []),
     `DESCRIPTION:${escapeText(details.join("\n"))}`,
-    ...(link ? [`URL:${link}`] : []),
+    `URL:${event.url}`,
     `STATUS:${
       event.status === "cancelled"
         ? "CANCELLED"

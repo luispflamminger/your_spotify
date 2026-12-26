@@ -9,6 +9,10 @@ export interface Infos {
   durationMs: number;
   played_at: Date;
   blacklistedBy?: "artist";
+  // Set only if the song or album has other IDs and this one is not the main
+  // one, see features/duplicates. Statistics count the main ID.
+  songId?: string;
+  releaseId?: string;
   // How the play happened. Only the extended streaming history has these
   // values, so each statistic that uses them must handle plays without them.
   /** Real listening time. `durationMs` is the length of the track. */
@@ -57,6 +61,8 @@ export const InfosSchema = new Schema<Infos>(
       required: false,
       default: undefined,
     },
+    songId: String,
+    releaseId: String,
     msPlayed: Number,
     skipped: Boolean,
     shuffle: Boolean,
@@ -73,6 +79,10 @@ export const InfosSchema = new Schema<Infos>(
 InfosSchema.index({ owner: 1, played_at: 1 });
 // Finds the plays of a track around a time, to detect duplicates.
 InfosSchema.index({ owner: 1, id: 1, played_at: 1 });
+
+// Finds all IDs of a song or album. Most plays have no main ID.
+InfosSchema.index({ songId: 1 }, { sparse: true });
+InfosSchema.index({ releaseId: 1 }, { sparse: true });
 
 InfosSchema.virtual("track", {
   ref: "Track",

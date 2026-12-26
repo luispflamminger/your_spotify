@@ -8,6 +8,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The letters of an Arabic word are joined, closer ones would overlap. */
+.joined {
+  letter-spacing: 0;
+}
+
 /* The mask hides a word below its line. It is larger than the line, so that
    it does not cut off accents and descenders. */
 .mask {
@@ -18,7 +23,7 @@
   vertical-align: bottom;
 }
 
-.mask:last-child {
+.words > .mask:last-child {
   margin-right: 0;
 }
 

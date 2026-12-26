@@ -1,9 +1,14 @@
 import { expect, test } from "vitest";
 
 import { createTestUser } from "../../../test/helpers";
-import { concert, createSource, watch } from "../../../test/radar";
-import { RadarEventModel } from "../../database/Models";
-import { RadarEvent } from "../../database/schemas/radar";
+import {
+  concert,
+  liveInBerlin,
+  readConcerts,
+  watch,
+} from "../../../test/radar";
+import { RadarConcertModel } from "../../database/Models";
+import { RadarConcert } from "../../database/schemas/radar";
 import {
   foldLine,
   getCalendarFeed,
@@ -12,7 +17,6 @@ import {
   toCalendar,
 } from "./calendar";
 import { getConcertsPage, markEvent } from "./concerts";
-import { readConcertSources } from "./concertSync";
 import { radarSettings } from "./settings";
 
 const NOW = new Date("2027-01-10T12:00:00Z");
@@ -29,14 +33,13 @@ test("folds long lines without cutting characters", () => {
 
 test("the feed has the marked concerts", async () => {
   const { userId } = await createTestUser();
+  await liveInBerlin(userId);
   await watch(userId, "Neon Foxes");
-  await readConcertSources(
+  await readConcerts(
     [
-      createSource(() => [
-        concert("Neon Foxes", "2027-07-12", { venue: "Halle; Saal 1, Hof" }),
-        concert("Neon Foxes", "2027-01-20", { tickets: "sold-out" }),
-        concert("Neon Foxes", "2027-01-21"),
-      ]),
+      concert("Neon Foxes", "2027-07-12", { venue: "Halle; Saal 1, Hof" }),
+      concert("Neon Foxes", "2027-01-20", { status: "postponed" }),
+      concert("Neon Foxes", "2027-01-21"),
     ],
     NOW,
   );
@@ -84,19 +87,17 @@ test("a new address replaces the old one", async () => {
 });
 
 test("one event with wrong data does not break the calendar", async () => {
-  // Sources are read only for the places of users.
-  await createTestUser();
-  await readConcertSources(
+  // JamBase is asked only for the places of users.
+  await liveInBerlin((await createTestUser()).userId);
+  await readConcerts(
     [
-      createSource(() => [
-        concert("Good", "2027-07-12"),
-        concert("Unknown Zone", "2027-07-13", { timeZone: "Mars/Base" }),
-        concert("Wrong Time", "2027-07-14", { time: "99:99" }),
-      ]),
+      concert("Good", "2027-07-12"),
+      concert("Unknown Zone", "2027-07-13", { timeZone: "Mars/Base" }),
+      concert("Wrong Time", "2027-07-14", { time: "99:99" }),
     ],
     NOW,
   );
-  const events = await RadarEventModel.find().lean<RadarEvent[]>();
+  const events = await RadarConcertModel.find().lean<RadarConcert[]>();
   const text = toCalendar(events.map((event) => ({ event, mark: "going" })));
   expect(text.match(/SUMMARY:.*(?=\r)/g)).toEqual([
     "SUMMARY:Good",

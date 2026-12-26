@@ -1,265 +1,398 @@
 import {
-  ArtistModel,
-  ArtistSimilarityModel,
   RadarArtistModel,
-  RadarEventModel,
+  RadarConcertModel,
   RadarIdentityModel,
-  RadarSourceStateModel,
+  RadarMarkModel,
+  RadarSearchModel,
   UserModel,
 } from "../../database/Models";
-import { RadarSourceState } from "../../database/schemas/radar";
+import {
+  EventChange,
+  RadarConcert,
+  RadarSearch,
+} from "../../database/schemas/radar";
 import { logger } from "../../tools/logger";
-import { uniq, uniqBy } from "../../tools/misc";
-import { EventDraft, mergeListings, rebuildEvent } from "./merge";
-import { nameKey } from "./names";
+import { chunk, uniqBy } from "../../tools/misc";
+import {
+  EventQuery,
+  FoundEvent,
+  IDS_PER_REQUEST,
+  jamBaseApi,
+  Removal,
+  RequestLimitError,
+} from "./jambase";
 import { distanceKm, Place, radarSettings, RadarSettings } from "./settings";
-import { ConcertSource, SourceEvent, SourceFormatError } from "./sources";
 import { addDays, toDay } from "./time";
 
 const HOUR_MS = 60 * 60 * 1000;
-/** Each source is asked at most once a day, also after a failure. */
-const FETCH_INTERVAL_MS = 24 * HOUR_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+type Kind = EventQuery["kind"];
+
 /**
- * A source that suddenly has much less than before has most likely changed
- * its page. Old events are better than none then.
+ * Concerts: the changes of each day, and everything from time to time, for
+ * events that come into the 6 months that JamBase shows. Festivals are few,
+ * so one request has all of them.
  */
-const MIN_REMAINING_SHARE = 0.2;
-const MIN_EVENTS_TO_COMPARE = 10;
+const SCHEDULE: Record<Kind, { everyMs: number; allEveryMs: number }> = {
+  concerts: { everyMs: 23 * HOUR_MS, allEveryMs: 14 * DAY_MS },
+  festivals: { everyMs: 7 * DAY_MS, allEveryMs: 0 },
+};
+/** A search that failed starts again after this time. */
+const RETRY_MS = 23 * HOUR_MS;
+/** Users with a similar distance share the requests. */
+const RADIUS_STEPS: Record<Kind, number[]> = {
+  concerts: [25, 50, 100, 200, 300],
+  festivals: [300, 600, 1000, 2000],
+};
+/** 4,000 events. The concerts of the next days come first. */
+const MAX_PAGES = 40;
+/** The server and JamBase can have different clocks. */
+const OVERLAP_MS = 6 * HOUR_MS;
 const MAX_ERROR_LENGTH = 300;
+const MAX_CHANGES = 20;
 
-/** Users with a different place in the same city share the requests. */
-export const sourceKey = (source: ConcertSource, place?: Place) =>
-  source.perPlace && place
-    ? `${source.id}:${place.latitude.toFixed(1)},${place.longitude.toFixed(1)}`
-    : source.id;
-
-/** Whether a source can have events near a place. */
-export function isRelevant(
-  source: ConcertSource,
-  { place, radiusKm }: Pick<RadarSettings, "place" | "radiusKm">,
-) {
-  return (
-    (source.isEnabled?.() ?? true) &&
-    (!source.region || distanceKm(source.region, place)! <= radiusKm)
-  );
+export interface Search {
+  key: string;
+  kind: Kind;
+  latitude: number;
+  longitude: number;
+  radiusKm: number;
 }
 
-/** Names that exist, to read line-ups. Not only the user's own artists. */
-export async function getKnownNames() {
-  const [artists, similar] = await Promise.all([
-    ArtistModel.distinct("name"),
-    ArtistSimilarityModel.distinct("edges.name"),
-  ]);
-  return new Set([...artists, ...similar].filter(Boolean).map(nameKey));
+function createSearch(kind: Kind, place: Place, distance: number): Search {
+  // Two digits are about 1 km.
+  const latitude = Number(place.latitude.toFixed(2));
+  const longitude = Number(place.longitude.toFixed(2));
+  const steps = RADIUS_STEPS[kind];
+  const radiusKm = steps.find((step) => step >= distance) ?? steps.at(-1)!;
+  return {
+    key: `${kind}:${latitude},${longitude}:${radiusKm}`,
+    kind,
+    latitude,
+    longitude,
+    radiusKm,
+  };
 }
 
-const getStoredEvents = (today: string) =>
-  RadarEventModel.find({ lastDay: { $gte: today } }).lean<EventDraft[]>();
-
-/**
- * The events that the answer can change: all upcoming ones, and those that it
- * names again. A postponed concert can get its new date after the old one.
- */
-async function getEventsToMerge(
-  { provider }: ConcertSource,
-  answer: SourceEvent[],
-  today: string,
-) {
-  const keys = answer.map(({ key }) => key);
-  return RadarEventModel.find({
-    $or: [
-      { lastDay: { $gte: today } },
-      { listings: { $elemMatch: { provider, key: { $in: keys } } } },
-    ],
-  }).lean<EventDraft[]>();
-}
-
-async function saveEvents(events: EventDraft[]) {
-  if (events.length === 0) {
-    return;
+/** What has to be asked for one user. Nothing without a place. */
+export function getSearches({
+  place,
+  radiusKm,
+  festivalRadiusKm,
+}: Pick<RadarSettings, "place" | "radiusKm" | "festivalRadiusKm">) {
+  if (!place) {
+    return [];
   }
-  await RadarEventModel.bulkWrite(
-    events.map(({ _id, ...event }) =>
-      _id
-        ? { replaceOne: { filter: { _id }, replacement: event } }
-        : { insertOne: { document: event as any } },
-    ),
+  return [
+    createSearch("concerts", place, radiusKm),
+    // The concerts include the festivals of the same area.
+    ...(festivalRadiusKm > radiusKm
+      ? [createSearch("festivals", place, festivalRadiusKm)]
+      : []),
+  ];
+}
+
+function findChanges(before: RadarConcert, after: FoundEvent, at: Date) {
+  const changes: EventChange[] = [];
+  const add = (field: EventChange["field"], from?: string, to?: string) => {
+    if (from && to && from !== to) {
+      changes.push({ at, field, from, to });
+    }
+  };
+  add("date", before.day, after.day);
+  add("status", before.status, after.status);
+  if (before.day === after.day) {
+    add("time", before.time, after.time);
+  }
+  add("venue", before.venue, after.venue);
+  return changes;
+}
+
+async function storeEvents(events: FoundEvent[], now: Date) {
+  const stored = new Map(
+    (
+      await RadarConcertModel.find({
+        key: { $in: events.map(({ key }) => key) },
+      }).lean<RadarConcert[]>()
+    ).map((event) => [event.key, event]),
+  );
+  await RadarConcertModel.bulkWrite(
+    events.map(({ previousDay, ...event }) => {
+      const old = stored.get(event.key);
+      const moved: EventChange[] =
+        previousDay && previousDay !== event.day
+          ? [{ at: now, field: "date", from: previousDay, to: event.day }]
+          : [];
+      const changes = old ? findChanges(old, event, now) : moved;
+      return {
+        replaceOne: {
+          filter: { key: event.key },
+          replacement: {
+            ...event,
+            changes: [...(old?.changes ?? []), ...changes].slice(-MAX_CHANGES),
+            firstSeenAt: old?.firstSeenAt ?? now,
+            seenAt: now,
+            updatedAt: old && changes.length === 0 ? old.updatedAt : now,
+          },
+          upsert: true,
+        },
+      };
+    }),
     { ordered: false },
   );
 }
 
-function checkAnswer(
-  source: ConcertSource,
-  answer: SourceEvent[],
-  stored: EventDraft[],
-) {
-  if (answer.length === 0 && !source.mayBeEmpty) {
-    throw new SourceFormatError("No events found on the page");
-  }
-  if (!source.complete) {
+/**
+ * Deletes events that JamBase does not have any more. Those that somebody
+ * wants to go to stay, with a note.
+ */
+async function removeEvents(events: Pick<RadarConcert, "_id">[], now: Date) {
+  const ids = events.map(({ _id }) => _id);
+  const marked = await RadarMarkModel.distinct("target", {
+    target: { $in: ids },
+    mark: { $in: ["going", "interested"] },
+  });
+  await RadarConcertModel.updateMany(
+    { _id: { $in: marked }, goneAt: null },
+    { $set: { goneAt: now, updatedAt: now } },
+  );
+  await RadarConcertModel.deleteMany({ _id: { $in: ids, $nin: marked } });
+}
+
+/** JamBase had the event twice, and `key` was the wrong one. */
+async function mergeEvent(key: string, mergedInto: string) {
+  const [old, next] = await Promise.all([
+    RadarConcertModel.findOne({ key }).lean(),
+    RadarConcertModel.findOne({ key: mergedInto }).lean(),
+  ]);
+  if (!old) {
     return;
   }
-  const before = stored
-    .flatMap((event) => event.listings)
-    .filter(
-      (listing) => listing.provider === source.provider && !listing.goneAt,
-    ).length;
-  if (
-    before >= MIN_EVENTS_TO_COMPARE &&
-    answer.length < before * MIN_REMAINING_SHARE
-  ) {
-    throw new SourceFormatError(
-      `Only ${answer.length} events, there were ${before} before`,
+  if (!next) {
+    await RadarConcertModel.updateOne(
+      { _id: old._id },
+      { $set: { key: mergedInto } },
+    );
+    return;
+  }
+  for (const mark of await RadarMarkModel.find({ target: old._id }).lean()) {
+    await RadarMarkModel.updateOne(
+      { owner: mark.owner, target: next._id },
+      { $setOnInsert: { mark: mark.mark, createdAt: mark.createdAt } },
+      { upsert: true },
+    );
+  }
+  await RadarMarkModel.deleteMany({ target: old._id });
+  await RadarConcertModel.deleteOne({ _id: old._id });
+}
+
+async function applyRemovals(removals: Removal[], now: Date) {
+  for (const { identifier, mergedInto } of removals) {
+    if (mergedInto) {
+      await mergeEvent(identifier, mergedInto);
+    }
+  }
+  const keys = removals
+    .filter(({ mergedInto }) => !mergedInto)
+    .map(({ identifier }) => identifier);
+  if (keys.length > 0) {
+    await removeEvents(
+      await RadarConcertModel.find({ key: { $in: keys } }, { _id: 1 }).lean(),
+      now,
     );
   }
 }
 
-/** Reads one source and stores its events. Never throws. */
-export async function readSource(
-  source: ConcertSource,
-  {
-    place,
-    mbids,
-    isKnown,
+/** After all pages: events of the area that were not on any of them. */
+async function removeMissing(search: Search, lastDay: string, now: Date) {
+  const today = toDay(new Date(now.getTime() - DAY_MS));
+  const candidates = await RadarConcertModel.find({
+    seenAt: { $lt: now },
+    // Of the last day, maybe not all events were read.
+    day: { $gt: today, $lt: lastDay },
+    ...(search.kind === "festivals" ? { festival: true } : {}),
+  }).lean<RadarConcert[]>();
+  await removeEvents(
+    // At the edge, the two calculations of the distance can differ.
+    candidates.filter(
+      (event) => distanceKm(event, search)! < search.radiusKm * 0.98,
+    ),
     now,
-  }: {
-    place?: Place;
-    mbids: string[];
-    isKnown: (key: string) => boolean;
-    now: Date;
-  },
+  );
+}
+
+/** Reads all pages of one search. Returns the number of events. */
+async function readAll(search: Search, now: Date, changedSince?: Date) {
+  let count = 0;
+  let lastDay = "";
+  for (let page = 1; ; page += 1) {
+    const { events, removals, pages } = await jamBaseApi.getEvents({
+      ...search,
+      changedSince,
+      page,
+    });
+    await storeEvents(events, now);
+    await applyRemovals(removals, now);
+    count += events.length;
+    lastDay = events.reduce(
+      (last, event) => (event.day > last ? event.day : last),
+      lastDay,
+    );
+    if (page >= pages) {
+      break;
+    }
+    if (page >= MAX_PAGES) {
+      logger.info(`Radar: read only ${page} of ${pages} pages`);
+      break;
+    }
+  }
+  // Without a single event, a mistake of JamBase is more likely than a city
+  // that lost all its concerts.
+  if (!changedSince && count > 0) {
+    await removeMissing(search, lastDay, now);
+  }
+  return count;
+}
+
+async function runSearch(
+  search: Search,
+  state: RadarSearch | undefined,
+  now: Date,
 ) {
-  const key = sourceKey(source, place);
+  const { key, kind } = search;
   // Stored first, so that a crash does not lead to many requests.
-  await RadarSourceStateModel.updateOne(
+  await RadarSearchModel.updateOne(
     { key },
     { $set: { attemptedAt: now } },
     { upsert: true },
   );
-  // A concert of tonight is still upcoming in all time zones.
-  const today = toDay(new Date(now.getTime() - 12 * HOUR_MS));
+  const needsAll =
+    !state?.completedAt ||
+    !state.succeededAt ||
+    now.getTime() - state.completedAt.getTime() >= SCHEDULE[kind].allEveryMs;
   try {
-    const answer = uniqBy(
-      (await source.fetch({ place, mbids, today })).filter(
-        ({ day, endDay }) => (endDay ?? day) >= today,
-      ),
-      (event) => event.key,
+    const events = await readAll(
+      search,
+      now,
+      needsAll
+        ? undefined
+        : new Date(state!.succeededAt!.getTime() - OVERLAP_MS),
     );
-    const stored = await getEventsToMerge(source, answer, today);
-    checkAnswer(
-      source,
-      answer,
-      stored.filter(({ lastDay }) => lastDay >= today),
-    );
-    await saveEvents(
-      mergeListings(stored, source, answer, { isKnown, today, now }),
-    );
-    await RadarSourceStateModel.updateOne(
+    await RadarSearchModel.updateOne(
       { key },
       {
-        $set: { succeededAt: now, events: answer.length },
+        $set: { succeededAt: now, ...(needsAll ? { completedAt: now } : {}) },
         $unset: { failingSince: 1, error: 1 },
       },
     );
-    return { source: source.name, events: answer.length };
+    return { key, events };
   } catch (e) {
-    logger.warn(`Radar: could not read ${source.name}`, e);
+    if (e instanceof RequestLimitError) {
+      throw e;
+    }
+    logger.warn(`Radar: could not read ${key}`, e);
     const error = String(e?.message ?? e).slice(0, MAX_ERROR_LENGTH);
-    await RadarSourceStateModel.updateOne({ key }, { $set: { error } });
-    await RadarSourceStateModel.updateOne(
+    await RadarSearchModel.updateOne({ key }, { $set: { error } });
+    await RadarSearchModel.updateOne(
       { key, failingSince: null },
       { $set: { failingSince: now } },
     );
-    return { source: source.name, error };
+    return { key, error };
   }
 }
 
-/** The IDs of all watched artists, those with the highest score first. */
-async function getWatchedMbids() {
-  const artists = await RadarArtistModel.find(
-    { choice: { $ne: "muted" } },
-    { artistId: 1 },
-  )
-    .sort({ score: -1 })
-    .lean();
-  const identities = await RadarIdentityModel.find(
-    {
-      artistId: { $in: artists.map(({ artistId }) => artistId) },
-      mbid: { $exists: true },
-    },
-    { artistId: 1, mbid: 1 },
-  ).lean();
-  const mbids = new Map(
-    identities.map(({ artistId, mbid }) => [artistId, mbid!]),
-  );
-  return uniq(artists.flatMap(({ artistId }) => mbids.get(artistId) ?? []));
+function isDue({ kind }: Search, state: RadarSearch | undefined, now: Date) {
+  if (!state) {
+    return true;
+  }
+  const waitMs =
+    state.succeededAt && !state.failingSince
+      ? SCHEDULE[kind].everyMs
+      : RETRY_MS;
+  return now.getTime() - state.attemptedAt.getTime() >= waitMs;
 }
 
-const isDue = (state: RadarSourceState | undefined, now: Date) =>
-  !state || now.getTime() - state.attemptedAt.getTime() >= FETCH_INTERVAL_MS;
+/**
+ * Asks JamBase which artists the names in the line-ups are. Only for artists
+ * of the users with such a name, because that needs few requests.
+ */
+export async function identifyPerformers(now = new Date()) {
+  const keys = await RadarConcertModel.distinct("artists.key", {
+    lastDay: { $gte: toDay(now) },
+  });
+  const artists = uniqBy(
+    await RadarArtistModel.find(
+      { key: { $in: keys } },
+      { artistId: 1, name: 1 },
+    ).lean(),
+    ({ artistId }) => artistId,
+  ).filter(({ artistId }) => !artistId.startsWith("local-"));
+  const known = new Set(
+    await RadarIdentityModel.distinct("artistId", {
+      artistId: { $in: artists.map(({ artistId }) => artistId) },
+      $or: [
+        { jamBaseId: { $type: "string" } },
+        { jamBaseCheckedAt: { $gt: new Date(now.getTime() - 30 * DAY_MS) } },
+      ],
+    }),
+  );
+  const open = artists.filter(({ artistId }) => !known.has(artistId));
+  for (const part of chunk(open, IDS_PER_REQUEST)) {
+    const found = await jamBaseApi.getArtistIds(
+      part.map(({ artistId }) => artistId),
+    );
+    await RadarIdentityModel.bulkWrite(
+      part.map(({ artistId, name }) => ({
+        updateOne: {
+          filter: { artistId },
+          update: {
+            $set: {
+              name,
+              jamBaseId: found.get(artistId) ?? null,
+              jamBaseCheckedAt: now,
+            },
+          },
+          upsert: true,
+        },
+      })),
+    );
+  }
+  return open.length;
+}
 
-/** Reads all sources that some user needs and that are due. */
-export async function readConcertSources(
-  sources: ConcertSource[],
-  now = new Date(),
-) {
+/** Does all searches that some user needs and that are due. */
+export async function syncConcerts(now = new Date()) {
   const users = await UserModel.find({}, { _id: 1 }).lean();
   const settings = await Promise.all(
     users.map(({ _id }) => radarSettings.get(_id.toString())),
   );
   const states = new Map(
-    (await RadarSourceStateModel.find().lean()).map((state) => [
-      state.key,
-      state,
-    ]),
+    (await RadarSearchModel.find().lean()).map((state) => [state.key, state]),
   );
-  const requests = uniqBy(
-    sources.flatMap((source) =>
-      settings
-        .filter((entry) => isRelevant(source, entry))
-        .map(({ place }) => ({
-          source,
-          place: source.perPlace ? place : undefined,
-        })),
-    ),
-    ({ source, place }) => sourceKey(source, place),
-  ).filter(({ source, place }) =>
-    isDue(states.get(sourceKey(source, place)), now),
+  const due = uniqBy(settings.flatMap(getSearches), ({ key }) => key).filter(
+    (search) => isDue(search, states.get(search.key), now),
   );
-  if (requests.length === 0) {
-    return [];
+  const results: { key: string; events?: number; error?: string }[] = [];
+  if (due.length === 0) {
+    return results;
   }
-
-  const [names, mbids] = await Promise.all([
-    getKnownNames(),
-    getWatchedMbids(),
-  ]);
-  const isKnown = (key: string) => names.has(key);
-  const results = [];
-  for (const { source, place } of requests) {
-    results.push(await readSource(source, { place, mbids, isKnown, now }));
+  try {
+    for (const search of due) {
+      results.push(await runSearch(search, states.get(search.key), now));
+    }
+    await identifyPerformers(now);
+  } catch (e) {
+    // The concerts that are there can still be shown and announced.
+    logger.warn("Radar: could not finish. The rest follows on another day", e);
   }
-  await refreshLineUps(isKnown, now);
   return results;
-}
-
-/** Reads the titles again: new artists in the database are new names. */
-async function refreshLineUps(isKnown: (key: string) => boolean, now: Date) {
-  const events = await getStoredEvents(toDay(now));
-  const keysOf = (event: EventDraft) =>
-    event.artists.map(({ key }) => key).join();
-  await saveEvents(
-    events.flatMap((event) => {
-      const next = rebuildEvent(event, isKnown, now);
-      return keysOf(next) === keysOf(event) ? [] : [next];
-    }),
-  );
 }
 
 const KEEP_PAST_DAYS = 400;
 
 /** Past events stay for a while, because they are in the user's calendar. */
 export const removeOldEvents = (now = new Date()) =>
-  RadarEventModel.deleteMany({
+  RadarConcertModel.deleteMany({
     lastDay: { $lt: addDays(toDay(now), -KEEP_PAST_DAYS) },
   });

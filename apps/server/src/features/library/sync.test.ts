@@ -4,6 +4,7 @@ import { createTestUser } from "../../../test/helpers";
 import { createLibraryUser, daysAgo } from "../../../test/library";
 import { spotify } from "../../../test/setup";
 import { AlbumModel, LibraryStateModel } from "../../database/Models";
+import { SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { deleteUser } from "../../tools/user";
 import { onNewLikedTracks } from "./events";
 import {
@@ -13,7 +14,7 @@ import {
   getPlaylistsWithItems,
   getSavedAlbums,
 } from "./queries";
-import { getLibraryStatus } from "./status";
+import { getLibraryStatus, LibraryStatus } from "./status";
 import { syncLibrary } from "./sync";
 
 let userId: string;
@@ -94,6 +95,46 @@ test("copies the complete library", async () => {
     needsReconnect: false,
     ready: true,
     failed: [],
+  });
+});
+
+test("says how far the first sync is", async () => {
+  likeSongs(0, 120);
+  spotify.playlist("Mine", []);
+  const seen: LibraryStatus[] = [];
+  const { savedTracksPages, playlistItems } = SpotifyAPI.prototype;
+  vi.spyOn(SpotifyAPI.prototype, "savedTracksPages").mockImplementation(
+    async function* pages(this: SpotifyAPI, config) {
+      for await (const page of savedTracksPages.call(this, config)) {
+        yield page;
+        seen.push(await getLibraryStatus(userId));
+      }
+    },
+  );
+  vi.spyOn(SpotifyAPI.prototype, "playlistItems").mockImplementation(
+    async function items(this: SpotifyAPI, ...args) {
+      seen.push(await getLibraryStatus(userId));
+      return playlistItems.apply(this, args);
+    },
+  );
+  await syncLibrary(userId);
+  vi.restoreAllMocks();
+
+  const all = { list: "tracks", total: 120 };
+  expect(seen).toMatchObject([
+    { complete: [], reading: { ...all, done: 50 } },
+    { complete: [], reading: { ...all, done: 100 } },
+    { complete: [], reading: { ...all, done: 120, secondsLeft: 0 } },
+    {
+      complete: ["tracks", "albums", "artists"],
+      reading: { list: "playlists", done: 0, total: 1 },
+    },
+  ]);
+  expect(await getLibraryStatus(userId)).toMatchObject({
+    ready: true,
+    syncing: false,
+    complete: ["tracks", "albums", "artists", "playlists"],
+    reading: undefined,
   });
 });
 

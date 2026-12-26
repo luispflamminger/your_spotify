@@ -9,6 +9,8 @@ const ARTISTS_PER_QUARTER = 5;
 const ARTISTS_PER_ERA = 5;
 const SONGS_PER_ERA = 50;
 const FAVOURITES = 12;
+/** An artist who was played once or twice is no favourite. */
+const FAVOURITE_PLAYS = 3;
 /** Before this, the first play is only the first one that was recorded. */
 const WARM_UP_DAYS = 90;
 const STEADY_MS_PER_DAY = 30 * MINUTE_MS;
@@ -231,14 +233,21 @@ function firstPlaysOfFavourites(
     firstMonth,
   }: { today: number; start: number; firstMonth: number },
 ) {
+  const recent = plays.filter((play) => play.day > today - 365);
+  const counts = tallyBy(
+    recent,
+    (play) => play.artist,
+    () => 1,
+  );
   const favourites = tallyBy(
-    plays.filter((play) => play.day > today - 365),
+    recent,
     (play) => play.artist,
     (play) => play.ms,
   )
     .ranked()
-    .slice(0, FAVOURITES)
-    .map(([id]) => id);
+    .map(([id]) => id)
+    .filter((id) => counts.get(id)! >= FAVOURITE_PLAYS)
+    .slice(0, FAVOURITES);
   return favourites
     .map((artistId) => {
       const first = plays.find((play) => play.artist === artistId)!;

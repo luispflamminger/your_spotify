@@ -10,6 +10,7 @@ import {
   UserModel,
 } from "../../database/Models";
 import { StoredGenre } from "../../database/schemas/genres";
+import { HAS_NAME } from "../../spotify/unknownNames";
 import { getWithDefault } from "../../tools/env";
 import { logger } from "../../tools/logger";
 import { ancestorsOf } from "../genres/vocabulary";
@@ -44,12 +45,15 @@ export interface Song {
   lastPlayedAt?: Date;
   /** Genres with their wider genres, length 1. `UNKNOWN` without a genre. */
   genres: GenreVector;
+  /** Region of the primary artist, for example "nordic". */
+  region?: string;
 }
 
 export interface Artist {
   id: string;
   name: string;
   genres: StoredGenre[];
+  region?: string;
   /** See `Song.genres`. */
   vector: GenreVector;
   /** Similar artists and artists that the user plays together with it. */
@@ -63,6 +67,8 @@ export interface Plays {
   /** Index into `songIds`. */
   songs: Uint32Array;
   songIds: string[];
+  /** Song IDs that are not the main one of their song, with that one. */
+  mainIds: Map<string, string>;
 }
 
 /** Everything that playlists are made from. */
@@ -86,7 +92,11 @@ const FEATURED_FACTOR = 0.4;
 const TOGETHER_FACTOR = 1.5;
 
 async function loadPlays(userId: string): Promise<Plays> {
-  const rows = await InfosModel.aggregate<{ _id: string; times: Date[] }>([
+  const rows = await InfosModel.aggregate<{
+    _id: string;
+    main: string | null;
+    times: Date[];
+  }>([
     {
       $match: {
         owner: new Types.ObjectId(userId),
@@ -94,7 +104,13 @@ async function loadPlays(userId: string): Promise<Plays> {
       },
     },
     // One document per song is much faster to read than one per play.
-    { $group: { _id: "$id", times: { $push: "$played_at" } } },
+    {
+      $group: {
+        _id: "$id",
+        main: { $max: "$songId" },
+        times: { $push: "$played_at" },
+      },
+    },
   ]);
   const songIds = rows.map((row) => row._id);
   const plays = rows
@@ -104,6 +120,9 @@ async function loadPlays(userId: string): Promise<Plays> {
     times: Float64Array.from(plays, (play) => play.time),
     songs: Uint32Array.from(plays, (play) => play.song),
     songIds,
+    mainIds: new Map(
+      rows.flatMap(({ _id, main }) => (main ? [[_id, main]] : [])),
+    ),
   };
 }
 
@@ -140,14 +159,14 @@ async function loadArtists(ids: string[]) {
     ArtistModel.find({ id: { $in: ids } }, { _id: 0, id: 1, name: 1 }).lean(),
     ArtistGenresModel.find(
       { artistId: { $in: ids } },
-      { _id: 0, artistId: 1, genres: 1 },
+      { _id: 0, artistId: 1, genres: 1, region: 1 },
     ).lean(),
     ArtistSimilarityModel.find(
       { artistId: { $in: ids } },
       { _id: 0, artistId: 1, similar: 1, together: 1 },
     ).lean(),
   ]);
-  const genresById = new Map(genres.map((g) => [g.artistId, g.genres]));
+  const genresById = new Map(genres.map((g) => [g.artistId, g]));
   const similarById = new Map(similarities.map((s) => [s.artistId, s]));
   const weigh = rarity(genres);
   return new Map(
@@ -162,10 +181,17 @@ async function loadArtists(ids: string[]) {
         const personal = Math.min(1, score * TOGETHER_FACTOR);
         neighbours.set(artistId, 1 - (1 - known) * (1 - personal));
       }
-      const own = genresById.get(id) ?? [];
+      const { genres: own = [], region } = genresById.get(id) ?? {};
       return [
         id,
-        { id, name, genres: own, vector: genreVector(own, weigh), neighbours },
+        {
+          id,
+          name,
+          genres: own,
+          region,
+          vector: genreVector(own, weigh),
+          neighbours,
+        },
       ];
     }),
   );
@@ -205,7 +231,8 @@ async function loadContext(userId: string): Promise<MusicContext> {
     ]),
   ];
   const tracks = await TrackModel.find(
-    { id: { $in: songIds } },
+    // A song without a name cannot be played any more.
+    { id: { $in: songIds }, name: HAS_NAME },
     { _id: 0, id: 1, name: 1, duration_ms: 1, artists: 1, album: 1 },
   ).lean();
   const [albums, artists] = await Promise.all([
@@ -220,9 +247,12 @@ async function loadContext(userId: string): Promise<MusicContext> {
     albums.map((a) => [a.id, yearOf(a.release_date)]),
   );
   const likedAt = new Map(liked.map((track) => [track.id, track.addedAt]));
+  // A liked song counts the plays of all releases, also of those that the user
+  // did not like.
+  const mainOf = (id: string) => plays.mainIds.get(id) ?? id;
   const count = new Map<string, { plays: number; last: number }>();
   for (const [index, song] of plays.songs.entries()) {
-    const id = plays.songIds[song]!;
+    const id = mainOf(plays.songIds[song]!);
     count.set(id, {
       plays: (count.get(id)?.plays ?? 0) + 1,
       last: plays.times[index]!,
@@ -230,12 +260,13 @@ async function loadContext(userId: string): Promise<MusicContext> {
   }
   const songs = new Map(
     tracks.map((track): [string, Song] => {
-      const played = count.get(track.id);
+      const played = count.get(mainOf(track.id));
       return [
         track.id,
         {
           id: track.id,
           key: songKey({
+            id: track.id,
             name: track.name,
             artists: track.artists
               .slice(0, 1)
@@ -250,6 +281,7 @@ async function loadContext(userId: string): Promise<MusicContext> {
           plays: played?.plays ?? 0,
           lastPlayedAt: played && new Date(played.last),
           genres: songGenres(track.artists, artists),
+          region: artists.get(track.artists[0]!)?.region,
         },
       ];
     }),
@@ -318,6 +350,11 @@ export function getContext(
 }
 
 /** After a change that the next request must see. */
+export function forgetAllContexts() {
+  [...cache.keys()].forEach(forgetContext);
+}
+
+/** The same for one user. */
 export function forgetContext(userId: string) {
   clearTimeout(cache.get(userId)?.forget);
   cache.delete(userId);

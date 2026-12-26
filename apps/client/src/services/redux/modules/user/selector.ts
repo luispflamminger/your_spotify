@@ -14,6 +14,10 @@ export const selectUser = createSelector(
   selectUserState,
   (state) => state.user,
 );
+export const selectConnection = createSelector(
+  selectUser,
+  (user) => user?.connection,
+);
 export const selectIntervalDetail = createSelector(selectUserState, (state) =>
   fromReduxIntervalDetail(state.intervalDetail),
 );

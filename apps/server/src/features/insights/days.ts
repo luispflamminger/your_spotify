@@ -1,6 +1,7 @@
 import { PipelineStage } from "mongoose";
 
 import { InfosModel } from "../../database/Models";
+import { ItemType } from "../../database/queries/stats";
 import { Infos } from "../../database/schemas/info";
 import { User } from "../../database/schemas/user";
 import { Entities, getEntities } from "./entities";
@@ -14,7 +15,10 @@ export interface DayPlays extends Entities {
   plays: { songId: string; minute: number; ms: number }[];
 }
 
-type StoredPlay = Pick<Infos, "id" | "played_at" | "durationMs" | "msPlayed">;
+type StoredPlay = Pick<
+  Infos,
+  "id" | "songId" | "played_at" | "durationMs" | "msPlayed"
+>;
 
 const msOf = (play: StoredPlay) => play.msPlayed ?? play.durationMs;
 
@@ -32,7 +36,7 @@ export async function getDay(user: User, date: string): Promise<DayPlays> {
   const day = parseDayKey(date);
   const plays = await InfosModel.find(
     playsBetween(user, zone.startOfDay(day), zone.startOfDay(day + 1)),
-    { _id: 0, id: 1, played_at: 1, durationMs: 1, msPlayed: 1 },
+    { _id: 0, id: 1, songId: 1, played_at: 1, durationMs: 1, msPlayed: 1 },
   )
     .sort({ played_at: 1 })
     .lean<StoredPlay[]>();
@@ -40,13 +44,15 @@ export async function getDay(user: User, date: string): Promise<DayPlays> {
     date,
     ms: plays.reduce((sum, play) => sum + msOf(play), 0),
     plays: plays.map((play) => ({
-      songId: play.id,
+      songId: play.songId ?? play.id,
       ms: msOf(play),
       minute: Math.floor(
         (zone.toLocal(play.played_at.getTime()) - day * DAY_MS) / MINUTE_MS,
       ),
     })),
-    ...(await getEntities({ songIds: plays.map((play) => play.id) })),
+    ...(await getEntities({
+      songIds: plays.map((play) => play.songId ?? play.id),
+    })),
   };
 }
 
@@ -104,7 +110,7 @@ export async function getOnThisDay(
         },
         {
           $group: {
-            _id: "$id",
+            _id: ItemType.track.key,
             plays: { $sum: 1 },
             ms: { $sum: { $ifNull: ["$msPlayed", "$durationMs"] } },
           },

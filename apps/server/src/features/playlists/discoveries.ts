@@ -4,6 +4,7 @@ import {
   TrackModel,
 } from "../../database/Models";
 import { PopularTrack } from "../../database/schemas/smartPlaylists";
+import { isUnknownName } from "../../spotify/unknownNames";
 import { getDeezerPopularTracks } from "../../tools/apis/deezerApi";
 import { SpotifyAPI } from "../../tools/apis/spotifyApi";
 import { logger } from "../../tools/logger";
@@ -182,7 +183,7 @@ export async function findDiscoveries(
     for (const id of ids) {
       const info = infos.get(id);
       const main = info?.artists[0];
-      if (!info || !main || context.songs.has(id)) {
+      if (!info || !main || isUnknownName(info.name) || context.songs.has(id)) {
         continue;
       }
       seedNeighbours.set(main.id, artist.score);

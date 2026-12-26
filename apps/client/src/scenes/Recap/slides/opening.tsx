@@ -27,7 +27,14 @@ export const opening: SlideDefinition<"opening"> = {
     rows: [
       ["First play", formatDate(slide.at, timezone, "full")],
       ["Time", formatTime(slide.at, timezone)],
-      ["First heard ever", formatDate(slide.firstHeardAt, timezone, "full")],
+      ...(slide.firstHeardAt
+        ? ([
+            [
+              "First heard ever",
+              formatDate(slide.firstHeardAt, timezone, "full"),
+            ],
+          ] as [string, string][])
+        : []),
       [`Plays ${inPeriod(period)}`, formatCount(slide.plays)],
     ],
   }),
@@ -36,7 +43,6 @@ export const opening: SlideDefinition<"opening"> = {
     const still = useStill();
     const spin = useProgress(9, 0, true);
     const rotate = useTransform(spin, [0, 1], [-140, 20]);
-    const known = slide.firstHeardAt !== slide.at;
     return (
       <div className={s.root}>
         <motion.div
@@ -95,11 +101,11 @@ export const opening: SlideDefinition<"opening"> = {
             {track.artist.name}
           </Rise>
           <Rise at={3} className={l.small}>
-            {known
+            {slide.firstHeardAt && slide.firstHeardAt !== slide.at
               ? `You first heard it on ${formatDate(slide.firstHeardAt, recap.timezone, "full")}.`
               : slide.plays > 1
                 ? `The first of ${formatCount(slide.plays)} plays.`
-                : "You never played it again."}
+                : `It played only once ${inPeriod(recap.period)}.`}
           </Rise>
         </div>
       </div>

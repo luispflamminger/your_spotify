@@ -37,10 +37,7 @@ export interface Reports {
 }
 
 /** Increase it when a report changes, so that all are computed again. */
-const VERSION = 1;
-
-/** The genres job finds new genres all the time. Wait until it is a few. */
-const GENRES_STEP = 100;
+const VERSION = 3;
 
 const SONGS_SHOWN = 10;
 const SONGS_PER_PLACE_SHOWN = 5;
@@ -140,7 +137,9 @@ async function getFingerprint(user: User) {
     tracks,
     albums,
     artists,
-    Math.floor(genres / GENRES_STEP),
+    // The genres job finds new ones all the time. The more there are, the less
+    // a few of them change: this changes at 1, 4, 9, 16 and so on.
+    Math.floor(Math.sqrt(genres)),
     zone.name,
     Math.floor(zone.toLocal(Date.now()) / DAY_MS),
     ...user.settings.blacklistedArtists,
@@ -180,7 +179,8 @@ async function build(user: User, fingerprint: string) {
           data: BUILDERS[name](history, genres),
         },
       },
-      { upsert: true },
+      // Missing values stay missing, and do not become null.
+      { upsert: true, ignoreUndefined: true },
     );
   }
   logger.info(
@@ -216,7 +216,8 @@ export async function getReport<Name extends InsightReportName>(
       logger.error(`[Insights] ${user.username}: could not compute`, e),
     );
   }
-  if (!stored) {
+  // The app cannot show a report that an older version computed.
+  if (!stored?.fingerprint.startsWith(`${VERSION}|`)) {
     return { updating, artists: {}, songs: {} };
   }
   const report = stored.data as Reports[Name];

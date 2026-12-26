@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 
-import { formatCount, formatPlural } from "../../../ui";
+import { formatPlural } from "../../../ui";
 import { fitText } from "../story/fitText";
 import { Cover, EASE, Rise, units, useStill, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
@@ -12,12 +12,12 @@ export const albums: SlideDefinition<"albums"> = {
   seconds: 10,
   world: "butter",
   title: ({ albums: [first] }) =>
-    `The album you lived in: ${first!.name} by ${first!.artist}`,
+    `The album you lived in: ${first!.name}${first!.artist ? ` by ${first!.artist}` : ""}`,
   explain: ({ albums: list }) => ({
     text: "Albums that you played as albums. The score is the number of plays, reduced when most of them belong to a single song. One hit does not make an album.",
     rows: list.map((album): [string, string] => [
       album.name,
-      `${formatCount(album.plays)} plays, ${album.songs} songs`,
+      `${formatPlural(album.plays, "play")}, ${album.songs} songs`,
     ]),
   }),
   View: function Albums({ slide }) {
@@ -34,9 +34,14 @@ export const albums: SlideDefinition<"albums"> = {
             fit={{ width: 88, height: 27, max: 14, min: 6 }}
           />
           <Rise at={0.7} className={l.text}>
-            <strong>{first!.artist}</strong>.{" "}
-            {formatPlural(first!.plays, "play")} over {first!.songs} songs, and
-            most often {first!.favourite}.
+            {first!.artist && (
+              <>
+                <strong>{first!.artist}</strong>.{" "}
+              </>
+            )}
+            {formatPlural(first!.plays, "play")} over{" "}
+            {formatPlural(first!.songs, "song")}, and most often{" "}
+            {first!.favourite}.
           </Rise>
         </div>
         <div className={s.figure}>

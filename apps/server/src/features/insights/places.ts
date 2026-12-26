@@ -4,9 +4,11 @@ import { dayKey } from "./time";
 
 /** Below this, the map would show more gaps than travels. */
 const MIN_COVERAGE = 0.3;
-const MIN_PLAYS = 200;
+const MIN_PLAYS = 50;
 /** Home is where most days of the year before and after were. */
 const HOME_WINDOW_DAYS = 365;
+/** Who moves on all the time has no home, and so no trips from home. */
+const MIN_HOME_SHARE = 0.5;
 /** Days without music in the middle of a trip. */
 const MAX_GAP_DAYS = 7;
 const MIN_TRIP_PLAYS = 5;
@@ -45,7 +47,7 @@ export interface PlacesReport {
   } & Soundtrack)[];
   /** Newest first. */
   trips: Trip[];
-  /** The country of most days. */
+  /** The country of most days. Missing for people who always travel. */
   home?: string;
 }
 
@@ -70,6 +72,7 @@ export function placesReport({ plays }: History): PlacesReport {
     byCountry.set(play.country!, ofCountry);
   }
   const days = countryPerDay(located);
+  const [home, homeDays] = tallyBy(days, (day) => day.country).ranked()[0]!;
   return {
     coverage,
     enough: true,
@@ -104,7 +107,8 @@ export function placesReport({ plays }: History): PlacesReport {
       })
       .filter((trip) => trip.plays >= MIN_TRIP_PLAYS)
       .reverse(),
-    home: tallyBy(days, (day) => day.country).ranked()[0]![0],
+    // Somebody who moved has lived in two countries.
+    home: homeDays >= (days.length * MIN_HOME_SHARE) / 2 ? home : undefined,
   };
 }
 
@@ -179,8 +183,8 @@ export function findTrips(days: DayCountry[]) {
       nearby.add(days[first]!.country, -1);
       first += 1;
     }
-    const home = nearby.ranked()[0]![0];
-    if (country === home) {
+    const [home, daysAtHome] = nearby.ranked()[0]!;
+    if (country === home || daysAtHome < nearby.total * MIN_HOME_SHARE) {
       homeDays += 1;
       continue;
     }

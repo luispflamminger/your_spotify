@@ -5,6 +5,7 @@ import { useIsGuest } from "../../services/hooks/hooks";
 import { Artwork, LinkButton, Section, useQuery } from "../../ui";
 import { getPlace } from "./concertText";
 import { formatCountdown, formatDayOfYear } from "./dates";
+import { JamBaseCredit } from "./JamBaseCredit";
 import { artistNames, TYPE_NAMES } from "./ReleaseCover";
 
 import s from "./teaser.module.css";
@@ -68,6 +69,7 @@ function Teaser({ title, data }: TeaserProps) {
           </ul>
         )}
       </div>
+      {data.concerts.length > 0 && <JamBaseCredit />}
     </Section>
   );
 }

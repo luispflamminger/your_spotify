@@ -1,6 +1,8 @@
 import clsx from "clsx";
 import { CSSProperties, PointerEvent, ReactNode, useState } from "react";
 
+import { formatShare } from "./format";
+
 import s from "./charts.module.css";
 
 export interface BarDatum {
@@ -43,12 +45,27 @@ function useActiveColumn(count: number) {
   };
 }
 
+/** From this number on, a column is thinner than its label. */
+const THIN_COLUMNS = 13;
+
 function Labels({ labels }: { labels: (string | undefined)[] }) {
+  const areThin = labels.length >= THIN_COLUMNS;
   return labels.some(Boolean) ? (
     <div className={s.labels} aria-hidden>
-      {labels.map((label, index) => (
-        <span key={index}>{label}</span>
-      ))}
+      {labels.map((label, index) => {
+        const left = ((index + 0.5) / labels.length) * 100;
+        return (
+          <span key={index}>
+            {/* The first one starts and the last one ends with the chart. */}
+            <span
+              style={
+                areThin ? { transform: `translateX(${50 - left}%)` } : undefined
+              }>
+              {label}
+            </span>
+          </span>
+        );
+      })}
     </div>
   ) : null;
 }
@@ -125,7 +142,7 @@ export function StackedBars({
   const sumOf = (column: StackColumn) =>
     column.shares.reduce((sum, share) => sum + share, 0);
   const max = Math.max(...data.map(sumOf), Number.MIN_VALUE);
-  const percent = (share: number) => `${Math.round(share * 100)}%`;
+  const percent = formatShare;
   const describe = (column: StackColumn) =>
     series
       .map((name, index) => ({ name, index, share: column.shares[index] ?? 0 }))

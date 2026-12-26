@@ -1,6 +1,7 @@
 import { PlaceOutlined } from "@mui/icons-material";
 import { useState } from "react";
 
+import { formatDistance } from "../../services/locale";
 import {
   Button,
   ErrorState,
@@ -34,17 +35,22 @@ export function RadarSettings() {
   }
 
   const { settings, calendarUrl } = data;
+  const country = data.settings.place?.country;
   return (
     <RadarPage>
       <div className={s.settings}>
         <Section
-          title={`Near ${settings.place.city}`}
-          description="Radar looks for concerts around this city."
+          title={settings.place ? `Near ${settings.place.city}` : "Your city"}
+          description={
+            settings.place
+              ? "Radar looks for concerts around this city."
+              : "Choose a city, and Radar looks for concerts around it."
+          }
           actions={
             <Button
               icon={<PlaceOutlined />}
               onClick={() => setChoosesPlace(true)}>
-              Change city
+              {settings.place ? "Change city" : "Choose city"}
             </Button>
           }>
           <div className={s.stack}>
@@ -54,7 +60,7 @@ export function RadarSettings() {
               max={300}
               step={5}
               value={settings.radiusKm}
-              display={`${settings.radiusKm} km`}
+              display={formatDistance(settings.radiusKm, country)}
               onChange={(radiusKm) => change({ radiusKm })}
             />
             <Range
@@ -66,7 +72,7 @@ export function RadarSettings() {
               display={
                 settings.festivalRadiusKm === 0
                   ? "Same as concerts"
-                  : `${settings.festivalRadiusKm} km`
+                  : formatDistance(settings.festivalRadiusKm, country)
               }
               onChange={(festivalRadiusKm) => change({ festivalRadiusKm })}
             />
@@ -121,6 +127,7 @@ export function RadarSettings() {
       </div>
       {choosesPlace && (
         <PlaceDialog
+          city={settings.place?.city}
           onClose={() => setChoosesPlace(false)}
           onChoose={(place) => {
             change({ place });

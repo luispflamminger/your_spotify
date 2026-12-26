@@ -1,3 +1,4 @@
+import { insertNewById } from "../database/insertNew";
 import {
   AlbumModel,
   ArtistModel,
@@ -7,6 +8,56 @@ import {
 import { longWriteDbLock } from "../tools/lock";
 import { logger } from "../tools/logger";
 import { syncBlacklist } from "./catalogMerge";
+import { unknownAlbum, unknownArtist } from "./provisional";
+import { UNKNOWN_ALBUM, UNKNOWN_ARTIST, UNKNOWN_SONG } from "./unknownNames";
+
+/**
+ * Completes tracks, albums and artists that an older version of the server
+ * stored without a name, an album or an artist, as Spotify gave them.
+ */
+export async function repairIncompleteCatalog() {
+  await longWriteDbLock.run(async () => {
+    const noName = { name: { $in: [null, ""] } };
+    // An entry without an ID is no album or artist either.
+    const noAlbum = { album: { $in: [null, ""] } };
+    const noArtist = {
+      $or: [{ artists: { $size: 0 } }, { "artists.0": { $in: [null, ""] } }],
+    };
+    const incompleteTrack = { $or: [noName, noAlbum, noArtist] };
+    const [track, album, artist] = await Promise.all([
+      TrackModel.exists(incompleteTrack),
+      AlbumModel.exists(noName),
+      ArtistModel.exists(noName),
+    ]);
+    if (!track && !album && !artist) {
+      return;
+    }
+    if (track) {
+      await insertNewById(ArtistModel, [unknownArtist]);
+      await insertNewById(AlbumModel, [unknownAlbum]);
+      // The metadata job asks Spotify for provisional tracks once.
+      await TrackModel.updateMany(incompleteTrack, {
+        $set: { provisional: true },
+      });
+    }
+    const results = [
+      await TrackModel.updateMany(noName, { $set: { name: UNKNOWN_SONG } }),
+      await TrackModel.updateMany(noAlbum, {
+        $set: { album: unknownAlbum.id },
+      }),
+      await TrackModel.updateMany(noArtist, {
+        $set: { artists: [unknownArtist.id] },
+      }),
+      await AlbumModel.updateMany(noName, { $set: { name: UNKNOWN_ALBUM } }),
+      await ArtistModel.updateMany(noName, { $set: { name: UNKNOWN_ARTIST } }),
+    ];
+    const count = results.reduce(
+      (sum, result) => sum + result.modifiedCount,
+      0,
+    );
+    logger.info(`Completed ${count} entries of the catalogue without a name`);
+  });
+}
 
 /**
  * Repairs plays and tracks whose album or artist is not stored. This happens
@@ -93,6 +144,7 @@ export async function repairMissingReferences() {
               primaryArtistId: track.artists[0]!,
               artistIds: track.artists,
             },
+            $unset: { releaseId: 1 },
           },
         },
       })),

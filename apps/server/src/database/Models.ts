@@ -20,14 +20,14 @@ import {
 import { MigrationSchema } from "./schemas/migration";
 import { PrivateDataSchema } from "./schemas/privateData";
 import {
+  JamBaseUsageSchema,
   RadarArtistSchema,
-  RadarEventSchema,
+  RadarConcertSchema,
   RadarIdentitySchema,
   RadarMarkSchema,
   RadarProfileSchema,
   RadarReleaseSchema,
-  RadarSourceStateSchema,
-  RadarVenueSchema,
+  RadarSearchSchema,
 } from "./schemas/radar";
 import { RecapSchema } from "./schemas/recap";
 import { SkipSchema } from "./schemas/skip";
@@ -90,12 +90,9 @@ export const SortingSuggestionModel = model(
 );
 export const SmartPlaylistModel = model("SmartPlaylist", SmartPlaylistSchema);
 export const PopularTracksModel = model("PopularTracks", PopularTracksSchema);
-export const RadarEventModel = model("RadarEvent", RadarEventSchema);
-export const RadarSourceStateModel = model(
-  "RadarSourceState",
-  RadarSourceStateSchema,
-);
-export const RadarVenueModel = model("RadarVenue", RadarVenueSchema);
+export const RadarConcertModel = model("RadarConcert", RadarConcertSchema);
+export const RadarSearchModel = model("RadarSearch", RadarSearchSchema);
+export const JamBaseUsageModel = model("JamBaseUsage", JamBaseUsageSchema);
 export const RadarIdentityModel = model("RadarIdentity", RadarIdentitySchema);
 export const RadarArtistModel = model("RadarArtist", RadarArtistSchema);
 export const RadarReleaseModel = model("RadarRelease", RadarReleaseSchema);

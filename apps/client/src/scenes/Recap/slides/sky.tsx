@@ -1,20 +1,21 @@
 import { motion } from "motion/react";
 
 import { Daypart } from "../../../services/apis/recap";
-import { formatCount, formatShare } from "../../../ui";
-import { inPeriod } from "../format";
+import { formatDecimal, formatPlural, formatShare } from "../../../ui";
+import { formatHour, inPeriod } from "../format";
 import { fitText } from "../story/fitText";
 import { Cover, EASE, Rise, units, useStill } from "../story/kit";
 import { SlideDefinition } from "./definition";
 
 import s from "./sky.module.css";
 
-const PARTS: Record<Daypart, { label: string; hours: string }> = {
-  morning: { label: "Mornings", hours: "5:00 to 11:00" },
-  day: { label: "Days", hours: "11:00 to 17:00" },
-  evening: { label: "Evenings", hours: "17:00 to 23:00" },
-  night: { label: "Nights", hours: "23:00 to 5:00" },
+const PARTS: Record<Daypart, { label: string; from: number }> = {
+  morning: { label: "Mornings", from: 5 },
+  day: { label: "Days", from: 11 },
+  evening: { label: "Evenings", from: 17 },
+  night: { label: "Nights", from: 23 },
 };
+const PART_HOURS = 6;
 
 /** Position of a star in percent. */
 const STARS = [
@@ -42,12 +43,12 @@ export const sky: SlideDefinition<"sky"> = {
     rows: parts.flatMap(
       ({ part, share, artist, plays, lift }): [string, string][] => [
         [
-          `${PARTS[part].label}, ${PARTS[part].hours}`,
+          `${PARTS[part].label}, ${formatHour(PARTS[part].from)} to ${formatHour(PARTS[part].from + PART_HOURS)}`,
           `${formatShare(share)} of all plays`,
         ],
         [
           artist.name,
-          `${formatCount(plays)} plays, ${lift.toFixed(1)}× the expected number`,
+          `${formatPlural(plays, "play")}, ${formatDecimal(lift)}× the expected number`,
         ],
       ],
     ),

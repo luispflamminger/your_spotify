@@ -1,13 +1,14 @@
 import { getApiEndpoint } from "../tools";
 import { SpotifyImage } from "../types";
 import { get, post, put } from "./api";
+import { Progress } from "./progress";
 
 export type EventMark = "interested" | "going" | "hidden";
 export type ArtistChoice = "pinned" | "muted";
 
 export interface ConcertChange {
   at: string;
-  field: "date" | "time" | "venue" | "status" | "tickets";
+  field: "date" | "time" | "venue" | "status";
   from?: string;
   to?: string;
 }
@@ -25,9 +26,10 @@ export interface Concert {
   /** Only when it is not in the user's city. */
   distanceKm?: number;
   status: "scheduled" | "cancelled" | "postponed";
-  tickets?: "available" | "limited" | "sold-out";
-  price?: { amount: number; currency: string };
-  /** The sources do not show the event any more. */
+  /** The page of the event at JamBase. */
+  url: string;
+  tickets?: { seller: string; url: string };
+  /** JamBase does not have the event any more. */
   unlisted: boolean;
   changes: ConcertChange[];
   firstSeenAt: string;
@@ -35,25 +37,22 @@ export interface Concert {
   artists: { name: string; role: string; artistId?: string }[];
   images: SpotifyImage[];
   reasons: {
-    kind: "watched" | "similar" | "genre" | "namesake";
+    kind: "watched" | "known" | "similar" | "genre" | "namesake";
     artist: string;
     artistId?: string;
     text: string;
   }[];
-  sources: { provider: string; name: string; url: string }[];
   mark?: EventMark;
 }
 
+/** JamBase, where all concerts come from. */
 export interface ConcertSource {
-  id: string;
-  name: string;
-  homepage: string;
-  covers: string;
-  /** Has only events in one city. */
-  local: boolean;
-  events: number;
+  /** The server has an API key. */
+  enabled: boolean;
   checkedAt?: string;
   failingSince?: string;
+  /** No more requests this month. */
+  limitReached: boolean;
 }
 
 export interface Place {
@@ -65,11 +64,14 @@ export interface Place {
 }
 
 export interface ConcertsPage {
-  place: Place;
+  /** Not set until the user chooses one. */
+  place?: Place;
   radiusKm: number;
-  sources: ConcertSource[];
+  source: ConcertSource;
   concerts: Concert[];
   suggestions: Concert[];
+  /** The server still works out which artists to watch. */
+  choosingArtists: boolean;
 }
 
 export interface Release {
@@ -99,10 +101,11 @@ export interface Release {
 
 export interface ReleasesPage {
   releases: Release[];
-  /** Watched artists, and how many of them were checked at least once. */
-  artists: number;
-  checked: number;
+  /** The watched artists that were checked at least once. */
+  progress: Progress;
   checkedAt?: string;
+  /** The server still works out which artists to watch. */
+  choosingArtists: boolean;
   canSave: boolean;
   canAddToPlaylist: boolean;
 }
@@ -119,7 +122,7 @@ export interface WatchedArtist {
 }
 
 export interface RadarSettings {
-  place: Place;
+  place?: Place;
   radiusKm: number;
   /** 0: no festivals in other cities. */
   festivalRadiusKm: number;
@@ -162,7 +165,10 @@ export const radarApi = {
   teaser: () =>
     get<{ concerts: Concert[]; releases: Release[] }>("/radar/teaser"),
 
-  artists: () => get<{ artists: WatchedArtist[] }>("/radar/artists"),
+  artists: () =>
+    get<{ artists: WatchedArtist[]; choosingArtists: boolean }>(
+      "/radar/artists",
+    ),
   ofArtist: (id: string) =>
     get<{ concerts: Concert[]; releases: Release[] }>(
       `/radar/artist/${encodeURIComponent(id)}`,

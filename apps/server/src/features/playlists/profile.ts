@@ -3,10 +3,9 @@ import { genreVector, MusicContext, Song } from "./context";
 import {
   addScaled,
   cosine,
-  dot,
+  dotWith,
   emptyVector,
   GenreVector,
-  genreWeight,
   UNKNOWN,
 } from "./vectors";
 
@@ -25,9 +24,9 @@ export interface PlaylistProfile {
   vectors: Map<GenreVector, number>;
   yearCounts: Map<number, number>;
   years: number;
-  /** Number of songs of the German scene, among those with a genre. */
-  german: number;
-  withGenre: number;
+  /** Number of songs per region, and of all songs with a known one. */
+  regionCounts: Map<string, number>;
+  withRegion: number;
   /** The genres that the name mentions, for example "boom bap". */
   nameGenres: GenreVector;
 }
@@ -48,7 +47,8 @@ export const SIGNALS = [
   "neighbours",
   /** Usual release years. */
   "era",
-  "language",
+  /** Share of the playlist's songs that are from the same region. */
+  "region",
   /** Genre in the name of the playlist. */
   "name",
   /** Big playlists get more songs. */
@@ -58,10 +58,8 @@ export type Signals = number[];
 
 const NEAREST = 5;
 const ERA_WIDTH = 3;
-
-const isGerman = (song: Song) =>
-  genreWeight(song.genres, "deutschrap") > 0 ||
-  genreWeight(song.genres, "german pop") > 0;
+/** Neither for nor against: the logarithm of a half. */
+const UNKNOWN_REGION = -0.7;
 
 /**
  * Finds genres in a playlist name. The longest match wins, so that "boom bap"
@@ -105,8 +103,8 @@ export function buildProfile(
     vectors: new Map(),
     yearCounts: new Map(),
     years: 0,
-    german: 0,
-    withGenre: 0,
+    regionCounts: new Map(),
+    withRegion: 0,
     nameGenres: genreVector(
       genresInName(playlist.name).map((genre) => ({ genre, weight: 1 })),
       () => 1,
@@ -132,8 +130,10 @@ function count(profile: PlaylistProfile, song: Song, by: 1 | -1) {
   }
   if (song.genres !== UNKNOWN) {
     change(profile.vectors, song.genres);
-    profile.withGenre += by;
-    profile.german += isGerman(song) ? by : 0;
+  }
+  if (song.region) {
+    change(profile.regionCounts, song.region);
+    profile.withRegion += by;
   }
 }
 
@@ -172,9 +172,10 @@ export function countSorted(profiles: PlaylistProfile[], song: Song) {
 
 /** Average similarity to the nearest songs of the playlist. */
 function nearestGenres(profile: PlaylistProfile, song: Song) {
+  const similarity = dotWith(song.genres);
   const similar = [...profile.vectors]
     .filter(([, number]) => number > 0)
-    .map(([vector, number]) => ({ value: dot(song.genres, vector), number }))
+    .map(([vector, number]) => ({ value: similarity(vector), number }))
     .sort((a, b) => b.value - a.value);
   let left = NEAREST;
   let sum = 0;
@@ -187,6 +188,18 @@ function nearestGenres(profile: PlaylistProfile, song: Song) {
     }
   }
   return sum / NEAREST;
+}
+
+/**
+ * How usual the region of the song is in the playlist, as a logarithm: a
+ * region that never occurs is a strong hint against it.
+ */
+function regionSignal(
+  { regionCounts, withRegion }: PlaylistProfile,
+  song: Song,
+) {
+  const same = song.region ? (regionCounts.get(song.region) ?? 0) : 0;
+  return song.region ? Math.log((same + 1) / (withRegion + 2)) : UNKNOWN_REGION;
 }
 
 const averageOfBest = (values: number[], best: number) => {
@@ -243,7 +256,6 @@ export function measure(
     }
     era = density / profile.years;
   }
-  const germanShare = (profile.german + 1) / (profile.withGenre + 2);
   return [
     artist,
     habit,
@@ -252,7 +264,7 @@ export function measure(
     known ? nearestGenres(profile, song) : 0,
     neighbours,
     era,
-    known ? Math.log(isGerman(song) ? germanShare : 1 - germanShare) : -0.7,
+    regionSignal(profile, song),
     profile.nameGenres !== UNKNOWN && known
       ? cosine(song.genres, profile.nameGenres)
       : 0,

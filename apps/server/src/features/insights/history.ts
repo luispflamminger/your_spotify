@@ -8,8 +8,9 @@ import { Album } from "../../database/schemas/album";
 import { Infos } from "../../database/schemas/info";
 import { Track } from "../../database/schemas/track";
 import { User } from "../../database/schemas/user";
+import { isUnknownName } from "../../spotify/unknownNames";
 import { getWithDefault } from "../../tools/env";
-import { tallyBy } from "./tally";
+import { findHomeCountry } from "../../tools/homeCountry";
 import { DAY_MS, MINUTE_MS, monthOf, Zone } from "./time";
 
 /** All versions of a song that sound the same. */
@@ -67,6 +68,7 @@ export interface History {
 export type StoredPlay = Pick<
   Infos,
   | "id"
+  | "songId"
   | "primaryArtistId"
   | "durationMs"
   | "played_at"
@@ -151,7 +153,10 @@ export function buildHistory(
     }
     const track = tracks.get(trackId);
     const mainArtist = artist ?? track?.artist ?? "";
-    const key = track ? songKey(track.name, mainArtist) : trackId;
+    const key =
+      track && !isUnknownName(track.name)
+        ? songKey(track.name, mainArtist)
+        : trackId;
     const song = songsByKey.get(key) ?? {
       id: trackId,
       artist: mainArtist,
@@ -167,18 +172,19 @@ export function buildHistory(
     return song;
   }
 
-  const [home] = tallyBy(stored.plays, (play) => play.country).ranked();
+  const home = findHomeCountry(stored.plays);
   const plays = stored.plays
     .map((play): Play => {
       const at = play.played_at.getTime();
       const local = zone.toLocal(at);
       const day = Math.floor(local / DAY_MS);
-      const song = songOf(play.id, play.primaryArtistId);
+      const trackId = play.songId ?? play.id;
+      const song = songOf(trackId, play.primaryArtistId);
       song.plays += 1;
-      const trackPlays = (playsPerTrack.get(play.id) ?? 0) + 1;
-      playsPerTrack.set(play.id, trackPlays);
+      const trackPlays = (playsPerTrack.get(trackId) ?? 0) + 1;
+      playsPerTrack.set(trackId, trackPlays);
       if (trackPlays > (playsPerTrack.get(song.id) ?? 0)) {
-        song.id = play.id;
+        song.id = trackId;
       }
       return {
         at,
@@ -189,7 +195,7 @@ export function buildHistory(
         day,
         month: monthOf(day),
         minute: Math.floor((local - day * DAY_MS) / MINUTE_MS),
-        homeClock: play.country === undefined || play.country === home?.[0],
+        homeClock: play.country === undefined || play.country === home,
         country: play.country,
         platform: play.platform,
         shuffle: play.shuffle,
@@ -246,6 +252,7 @@ export async function loadHistory(
       { owner: user._id, blacklistedBy: { $exists: false } },
       [
         "id",
+        "songId",
         "primaryArtistId",
         "durationMs",
         "played_at",

@@ -6,7 +6,7 @@ import {
 } from "../../database/Models";
 import {
   EventChange,
-  RadarEvent,
+  RadarConcert,
   RadarMark,
 } from "../../database/schemas/radar";
 import { get } from "../../tools/env";
@@ -20,7 +20,7 @@ import {
   toObjectId,
 } from "./concerts";
 import { radarSettings, RadarSettings } from "./settings";
-import { addDays, daysBetween, formatDay, toLocal } from "./time";
+import { addDays, daysBetween, formatDay } from "./time";
 import { sendWebhook } from "./webhook";
 
 /** With more new concerts at once, one message tells about all. */
@@ -31,11 +31,21 @@ const CHANGE_DAYS = 14;
 const LINK = "/radar";
 
 interface Message {
-  event: "concert" | "concerts" | "change" | "reminder";
+  /** For the activity feed, for example "radar.concert". */
+  kind: string;
   title: string;
   detail: string;
+  /** Page that opens on a click. */
+  link: string;
   dedupeKey: string;
 }
+
+type RadarMessage = Omit<Message, "kind" | "link"> & {
+  event: "concert" | "concerts" | "change" | "reminder";
+};
+
+const addressOf = (link: string) =>
+  get("CLIENT_ENDPOINT").replace(/\/$/, "") + link;
 
 async function isAdmin(userId: string) {
   const user = await UserModel.findById(userId, { admin: 1 }).lean();
@@ -43,11 +53,8 @@ async function isAdmin(userId: string) {
 }
 
 /** Adds a message to the activity feed and sends it on, but only once. */
-async function tell(
-  userId: string,
-  { webhookUrl }: Pick<RadarSettings, "webhookUrl">,
-  { event, title, detail, dedupeKey }: Message,
-) {
+export async function sendMessage(userId: string, message: Message) {
+  const { title, detail, link, dedupeKey } = message;
   const isKnown = await ActivityModel.exists({
     owner: toObjectId(userId),
     dedupeKey,
@@ -55,34 +62,28 @@ async function tell(
   if (isKnown) {
     return false;
   }
-  await addActivity(userId, {
-    kind: `radar.${event}`,
-    title,
-    detail,
-    link: LINK,
-    dedupeKey,
-  });
+  await addActivity(userId, message);
+  const { webhookUrl } = await radarSettings.get(userId);
   if (webhookUrl) {
     try {
       await sendWebhook(
         webhookUrl,
-        {
-          title,
-          text: detail,
-          link: `${get("CLIENT_ENDPOINT").replace(/\/$/, "")}${LINK}`,
-        },
+        { title, text: detail, link: addressOf(link) },
         { allowPrivate: await isAdmin(userId) },
       );
     } catch (e) {
       // The entry in the activity feed is there. Without the address, because
       // it can contain a secret.
-      logger.warn(`Radar: could not send a message: ${e.message}`);
+      logger.warn(`Could not send a message: ${e.message}`);
     }
   }
   return true;
 }
 
-const describeTime = (event: RadarEvent) =>
+const tell = (userId: string, { event, ...message }: RadarMessage) =>
+  sendMessage(userId, { ...message, kind: `radar.${event}`, link: LINK });
+
+const describeTime = (event: RadarConcert) =>
   [
     formatDay(event.day),
     event.time,
@@ -140,7 +141,7 @@ async function tellAboutNewConcerts(
   if (settings.announceConcerts) {
     if (profile?.announced && fresh.length <= MAX_SINGLE_MESSAGES) {
       for (const entry of fresh) {
-        await tell(userId, settings, {
+        await tell(userId, {
           event: "concert",
           title: describeConcert(entry),
           detail: describeTime(entry.event),
@@ -150,7 +151,7 @@ async function tellAboutNewConcerts(
     } else {
       const names = [...new Set(fresh.flatMap(ownArtists))];
       const others = names.length - 4;
-      await tell(userId, settings, {
+      await tell(userId, {
         event: "concerts",
         title:
           fresh.length === 1
@@ -184,7 +185,7 @@ async function tellAboutNewConcerts(
   return fresh.length;
 }
 
-function describeChange(event: RadarEvent, { field, to }: EventChange) {
+function describeChange(event: RadarConcert, { field, to }: EventChange) {
   switch (field) {
     case "status":
       return to === "cancelled"
@@ -198,32 +199,26 @@ function describeChange(event: RadarEvent, { field, to }: EventChange) {
       return `${event.title} moved to ${event.venue}`;
     case "time":
       return `${event.title} now starts at ${event.time}`;
-    case "tickets":
-      return to === "sold-out"
-        ? `${event.title} is sold out`
-        : `${event.title} has tickets again`;
   }
 }
 
 async function tellAboutChanges(
   userId: string,
   settings: RadarSettings,
-  marked: { event: RadarEvent; mark: RadarMark }[],
+  marked: { event: RadarConcert; mark: RadarMark }[],
   now: Date,
 ) {
   for (const { event, mark } of marked) {
     const changes = event.changes.filter(
-      ({ at, field }) =>
+      ({ at }) =>
         at > mark.createdAt &&
         daysBetween(
           at.toISOString().slice(0, 10),
           now.toISOString().slice(0, 10),
-        ) <= CHANGE_DAYS &&
-        // With a ticket, it does not matter that there are no others.
-        !(field === "tickets" && mark.mark === "going"),
+        ) <= CHANGE_DAYS,
     );
     for (const change of changes) {
-      await tell(userId, settings, {
+      await tell(userId, {
         event: "change",
         title: describeChange(event, change),
         detail: describeTime(event),
@@ -239,7 +234,7 @@ const describeDistance = (days: number) =>
 async function remind(
   userId: string,
   settings: RadarSettings,
-  marked: { event: RadarEvent; mark: RadarMark }[],
+  marked: { event: RadarConcert; mark: RadarMark }[],
   today: string,
 ) {
   for (const { event, mark } of marked) {
@@ -251,7 +246,7 @@ async function remind(
     ) {
       continue;
     }
-    const markedOn = toLocal(mark.createdAt, settings.place.timeZone).day;
+    const markedOn = getToday(settings.place, mark.createdAt);
     // No reminder for a date that was over when the user marked the event.
     const isDue = (before: number) =>
       days <= before && markedOn < addDays(event.day, -before);
@@ -264,7 +259,7 @@ async function remind(
     if (!kind) {
       continue;
     }
-    await tell(userId, settings, {
+    await tell(userId, {
       event: "reminder",
       title: `${event.title} ${describeDistance(days)}`,
       detail: [
@@ -306,7 +301,7 @@ export async function testWebhook(userId: string, address: string) {
     {
       title: "Radar test message",
       text: "Messages about concerts will arrive here.",
-      link: `${get("CLIENT_ENDPOINT").replace(/\/$/, "")}${LINK}`,
+      link: addressOf(LINK),
     },
     { allowPrivate: await isAdmin(userId) },
   );

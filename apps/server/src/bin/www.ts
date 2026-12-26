@@ -5,7 +5,10 @@ import { checkBlacklistConsistency, connect } from "../database";
 import { registerAllJobs } from "../jobs";
 import { startScheduler } from "../jobs/scheduler";
 import { dbLoop } from "../spotify/looper";
-import { repairMissingReferences } from "../spotify/repairReferences";
+import {
+  repairIncompleteCatalog,
+  repairMissingReferences,
+} from "../spotify/repairReferences";
 import { get, getWithDefault } from "../tools/env";
 import { resumeImportsAtStart } from "../tools/importers/importer";
 import { logger } from "../tools/logger";
@@ -47,6 +50,8 @@ export function startServer() {
 
   connect()
     .then(async () => {
+      // No page expects music without a name.
+      await repairIncompleteCatalog().catch(logger.error);
       server.listen(port);
       server.on("error", onError);
       server.on("listening", onListening);

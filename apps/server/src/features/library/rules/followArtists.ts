@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { isUnknownName } from "../../../spotify/unknownNames";
 import { ArtistName, getArtistImages } from "../queries";
 import { simplify } from "../recordings";
 import { joinNames } from "../text";
@@ -39,9 +40,8 @@ async function collectArtists<T>(
       if (
         followedIds.has(artist.id) ||
         hidden.has(artist.id) ||
-        isVariousArtists(artist) ||
-        // Spotify has artists without a name.
-        !artist.name
+        isUnknownName(artist.name) ||
+        isVariousArtists(artist)
       ) {
         continue;
       }

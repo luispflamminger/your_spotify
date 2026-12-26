@@ -5,17 +5,23 @@ import {
   RadarProfile,
 } from "../../database/schemas/radar";
 import type { ArtistGenre } from "../genres";
-import { describeInterest, isWatched, STRONG_SCORE } from "./artists";
+import {
+  describeInterest,
+  isWatched,
+  STRONG_SCORE,
+  WATCH_SCORE,
+} from "./artists";
 
 export interface Reason {
   /**
-   * "watched": the user's artist plays. "namesake": somebody with the name
+   * "watched": the user's artist plays. "known": the user played the artist,
+   * but not often. "namesake": somebody with the name
    * of a watched artist plays, and it is not clear that it is the artist.
    */
-  kind: "watched" | "similar" | "genre" | "namesake";
+  kind: "watched" | "known" | "similar" | "genre" | "namesake";
   /** Name in the line-up. */
   artist: string;
-  /** Artist of the user, for "watched" and "namesake". */
+  /** Artist of the user, not for "similar". */
   artistId?: string;
   text: string;
 }
@@ -40,8 +46,8 @@ export interface Interests {
 const SHORT_NAME = 4;
 /** Such names are never clear, whatever Deezer says. */
 const VERY_SHORT_NAME = 2;
-/** In "Ann & Bo", both are most likely first names. */
-const FIRST_NAME = 5;
+/** Enough interest for a suggestion: about 10 minutes in the last year. */
+const KNOWN_SCORE = 5;
 const MIN_GENRE_WEIGHT = 0.3;
 const MIN_GENRE_CONFIDENCE = 0.3;
 
@@ -56,10 +62,10 @@ type Evidence = "sure" | "likely" | "unsure" | "none";
 export function compareArtists(
   act: EventArtist,
   artist: Pick<RadarArtist, "name" | "key" | "score" | "choice">,
-  identity: Pick<RadarIdentity, "mbid" | "namesakes"> | undefined,
+  identity: Pick<RadarIdentity, "jamBaseId" | "namesakes"> | undefined,
 ): Evidence {
-  if (act.mbid && identity?.mbid) {
-    return act.mbid === identity.mbid ? "sure" : "none";
+  if (identity?.jamBaseId) {
+    return act.jamBaseId === identity.jamBaseId ? "sure" : "none";
   }
   if (act.key !== artist.key) {
     return "none";
@@ -67,10 +73,8 @@ export function compareArtists(
   const { length } = artist.key;
   const isAmbiguous =
     identity?.namesakes === undefined
-      ? length <= SHORT_NAME || act.partOfTitle
-      : identity.namesakes > 0 ||
-        length <= VERY_SHORT_NAME ||
-        (act.partOfTitle && length <= FIRST_NAME);
+      ? length <= SHORT_NAME
+      : identity.namesakes > 0 || length <= VERY_SHORT_NAME;
   const isSpelledAlike =
     act.name === artist.name && DISTINCT_SPELLING.test(act.name);
   // The more somebody means to the user, the less it is a coincidence.
@@ -87,12 +91,12 @@ export function createMatcher({
   genres,
 }: Interests) {
   const byKey = new Map<string, RadarArtist[]>();
-  const byMbid = new Map<string, RadarArtist>();
+  const byJamBaseId = new Map<string, RadarArtist>();
   for (const artist of artists) {
     byKey.set(artist.key, [...(byKey.get(artist.key) ?? []), artist]);
-    const mbid = identities.get(artist.artistId)?.mbid;
-    if (mbid) {
-      byMbid.set(mbid, artist);
+    const jamBaseId = identities.get(artist.artistId)?.jamBaseId;
+    if (jamBaseId) {
+      byJamBaseId.set(jamBaseId, artist);
     }
   }
   const similarByKey = new Map(
@@ -104,7 +108,7 @@ export function createMatcher({
 
   const findArtist = (act: EventArtist) => {
     const candidates = [
-      ...(act.mbid ? [byMbid.get(act.mbid)] : []),
+      byJamBaseId.get(act.jamBaseId),
       ...(byKey.get(act.key) ?? []),
     ].filter((artist) => artist !== undefined);
     let best: { artist: RadarArtist; evidence: Evidence } | undefined;
@@ -158,10 +162,20 @@ export function createMatcher({
         }
         continue;
       }
-      const isVague = act.key.length <= SHORT_NAME || act.partOfTitle;
+      const isVague = act.key.length <= SHORT_NAME;
+      const isSame = found && found.evidence !== "unsure";
+      if (isSame && found.artist.score >= KNOWN_SCORE) {
+        others.push({
+          kind: "known",
+          artist: found.artist.name,
+          artistId: found.artist.artistId,
+          text: describeInterest(found.artist),
+          score: 1 + found.artist.score / WATCH_SCORE,
+        });
+        continue;
+      }
       const similar = similarByKey.get(act.key);
-      const isOther = act.mbid && similar?.mbid && act.mbid !== similar.mbid;
-      if (similar && !isOther && (!isVague || act.mbid)) {
+      if (similar && !isVague) {
         others.push({
           kind: "similar",
           artist: similar.name,
@@ -172,7 +186,7 @@ export function createMatcher({
       }
       // Only artists that the user played have an entry here, so a genre
       // never comes from a stranger with the same name.
-      if (found && (found.evidence !== "unsure" || !isVague)) {
+      if (found && (isSame || !isVague)) {
         const genre = genres
           .get(found.artist.artistId)
           ?.find(

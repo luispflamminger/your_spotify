@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 
 import { formatPlural } from "../../../ui";
 import { hash } from "../art/color";
-import { formatDate, formatTime, inPeriod, times } from "../format";
+import { formatDate, formatHour, formatTime, inPeriod, times } from "../format";
 import { Rise, useStill, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
 
@@ -23,7 +23,7 @@ export const lateNight: SlideDefinition<"lateNight"> = {
   title: ({ at, nights }, { timezone }) =>
     `${formatPlural(nights, "night")} with music after two, the latest until ${formatTime(at, timezone)}`,
   explain: (slide, { timezone }) => ({
-    text: "Nights with a song between 2:00 and 5:00. The latest song is the one closest to 5:00; after that, the morning begins.",
+    text: `Nights with a song between ${formatHour(2)} and ${formatHour(5)}. The latest song is the one closest to ${formatHour(5)}; after that, the morning begins.`,
     rows: [
       ["Nights", String(slide.nights)],
       ["Latest song", slide.track.name],

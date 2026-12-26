@@ -1,5 +1,6 @@
-import { registerJob } from "../../jobs/scheduler";
+import { registerJob, requestJob } from "../../jobs/scheduler";
 import { mergeKnownNames } from "../../spotify/catalog";
+import { DUPLICATES_JOB } from "../duplicates";
 import { addMissingImages } from "./images";
 import { lookUpProvisionalTracks } from "./lookups";
 
@@ -19,6 +20,10 @@ async function completeMetadata() {
   } catch (e) {
     // The images do not need the Web API.
     lookupError = e;
+  }
+  if (completed > 0) {
+    // Real albums and durations can join or part songs.
+    requestJob(DUPLICATES_JOB);
   }
   const { pictures, covers } = await addMissingImages(
     ARTIST_PICTURES_PER_RUN,

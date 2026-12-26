@@ -1,8 +1,9 @@
 import clsx from "clsx";
 import { motion } from "motion/react";
 
+import { directionOf } from "../../../services/bidi";
 import { formatPlural, formatShare } from "../../../ui";
-import { formatDay, formatHour, inPeriod } from "../format";
+import { formatDay, formatHour, inPeriod, nameOfWeekday } from "../format";
 import { Cover, EASE, Rise, useStill, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
 
@@ -10,9 +11,6 @@ import l from "./layout.module.css";
 import s from "./standingDate.module.css";
 
 const WEEK = 7 * 86_400_000;
-// 1 January 2024 was a Monday.
-const weekdayName = (weekday: number) =>
-  formatDay(`2024-01-0${weekday + 1}`, "weekday");
 
 /** The Monday of a day as a number of weeks. */
 const weekOf = (day: string) =>
@@ -22,13 +20,13 @@ export const standingDate: SlideDefinition<"standingDate"> = {
   seconds: 9,
   world: "mint",
   title: ({ artist, weekday, hour }) =>
-    `${weekdayName(weekday)}s at ${formatHour(hour)} belonged to ${artist.name}`,
+    `${nameOfWeekday(weekday)}, ${formatHour(hour)}: a standing date with ${artist.name}`,
   explain: ({ artist, dates, totalWeeks, weekday, hour }) => ({
     text: "The hour of the week in which the same artist played in the most different weeks.",
     rows: [
       [
         "Hour",
-        `${weekdayName(weekday)}, ${formatHour(hour)} to ${formatHour(hour + 1)}`,
+        `${nameOfWeekday(weekday)}, ${formatHour(hour)} to ${formatHour(hour + 1)}`,
       ],
       ["Artist", artist.name],
       ["Weeks together", `${dates.length} of ${totalWeeks}`],
@@ -40,7 +38,7 @@ export const standingDate: SlideDefinition<"standingDate"> = {
   View: function StandingDate({ slide, recap }) {
     const still = useStill();
     const { artist, dates } = slide;
-    const day = weekdayName(slide.weekday);
+    const day = nameOfWeekday(slide.weekday);
     const kept = new Set(dates.map(weekOf));
     const first = Math.min(weekOf(recap.start.slice(0, 10)), ...kept);
     const last = Math.max(
@@ -59,7 +57,7 @@ export const standingDate: SlideDefinition<"standingDate"> = {
         <div className={l.head}>
           <Words
             as="h2"
-            text={`${day}s at ${formatHour(slide.hour)}`}
+            text={`${day}, ${formatHour(slide.hour)}`}
             fit={{ width: 82, height: 34, max: 18 }}
           />
           <Rise at={0.6} className={l.text}>
@@ -76,8 +74,8 @@ export const standingDate: SlideDefinition<"standingDate"> = {
           <div className={s.top}>
             <Cover images={artist.images} name={artist.name} round />
             <p>
-              <strong>{artist.name}</strong>
-              Every {day}, {formatHour(slide.hour)}
+              <strong dir={directionOf(artist.name)}>{artist.name}</strong>
+              {day}, {formatHour(slide.hour)}
             </p>
           </div>
           <div

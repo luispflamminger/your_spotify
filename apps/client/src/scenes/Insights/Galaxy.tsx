@@ -1,6 +1,11 @@
 import { Add, Remove } from "@mui/icons-material";
 import { ReactNode, useState } from "react";
 
+import {
+  GenresState,
+  JobProgress,
+  useGenresProgress,
+} from "../../components/JobProgress";
 import { GenreMap, GenreNode, insightsApi } from "../../services/apis/insights";
 import {
   Bars,
@@ -45,6 +50,7 @@ export default function Galaxy() {
   const { data, error, loading, refetch } = useQuery(`genres-${range}`, () =>
     insightsApi.genreMap(startOf(range)),
   );
+  const progress = useGenresProgress(refetch);
   if (error && !data) {
     return <ErrorState what="your genres" onRetry={refetch} />;
   }
@@ -53,10 +59,16 @@ export default function Galaxy() {
   }
   if (data.nodes.length < MIN_GENRES && range === "all") {
     return (
-      <EmptyState title="The galaxy is still dark">
-        The app looks up the genres of your artists in open music databases. A
-        long history takes some hours. Come back later.
-      </EmptyState>
+      <GenresState progress={progress}>
+        {({ withGenres, total }) => (
+          <EmptyState title="Too few genres for a galaxy">
+            The open music databases know genres of {withGenres} of your{" "}
+            {formatPlural(total, "artist")}, and the map needs at least{" "}
+            {MIN_GENRES} different ones. It appears when you play more kinds of
+            music.
+          </EmptyState>
+        )}
+      </GenresState>
     );
   }
   const controls = (
@@ -73,6 +85,11 @@ export default function Galaxy() {
   );
   return (
     <div style={{ opacity: loading ? 0.6 : 1 }}>
+      {progress && (
+        <div className={s.progress}>
+          <JobProgress progress={progress} unit="artists looked up" />
+        </div>
+      )}
       <Finding>
         {data.nodes.length > 0 ? (
           <GalaxyFinding map={data} />

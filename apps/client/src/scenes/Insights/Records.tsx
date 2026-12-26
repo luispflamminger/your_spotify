@@ -37,19 +37,24 @@ interface RecordText {
 }
 
 /** The words for a record. `name` is the song or the artist of it. */
-function describe(record: PersonalRecord, name: string): RecordText {
+export function describe(record: PersonalRecord, name: string): RecordText {
+  // One play does not put an artist in front of the others.
+  const leads = (record.artistPlays ?? 0) > 1;
   switch (record.kind) {
     case "longest-session":
       return {
         title: "Longest session",
         value: formatListening(record.ms!),
-        detail: `${formatPlural(record.plays!, "play")} without a longer break. Mostly ${name}.`,
+        detail:
+          record.plays === 1
+            ? `One play: ${name}.`
+            : `${formatPlural(record.plays!, "play")} without a longer break.${leads ? ` ${name} played most.` : ""}`,
       };
     case "biggest-day":
       return {
         title: "Biggest day",
         value: formatListening(record.ms!),
-        detail: `${formatPlural(record.plays!, "play")}, with ${name} in front.`,
+        detail: `${formatPlural(record.plays!, "play")}${leads ? `, with ${name} in front` : ""}.`,
       };
     case "latest-night":
       return {
@@ -59,7 +64,7 @@ function describe(record: PersonalRecord, name: string): RecordText {
       };
     case "earliest-morning":
       return {
-        title: "Earliest weekday",
+        title: "Earliest morning",
         value: formatClock(record.minute!),
         detail: `First song after the night: ${name}.`,
       };
@@ -91,7 +96,9 @@ function describe(record: PersonalRecord, name: string): RecordText {
       return {
         title: "Most discoveries in one day",
         value: formatPlural(record.artists!, "artist"),
-        detail: `${name} is the one you have played most since.`,
+        detail: leads
+          ? `${name} is the one you have played most since.`
+          : `${name} was one of them.`,
       };
     case "longest-streak":
       return {
@@ -129,7 +136,7 @@ function RecordWall({
           Your longest session took <em>{formatListening(longest.ms!)}</em>, on{" "}
           {formatShortDay(longest.day)}.
           {next &&
-            ` Only ${formatPlural(next.left, "play")} left until number ${formatCount(next.play)}${next.day ? `, around ${formatShortDay(next.day)}` : ""}.`}
+            ` Play number ${formatCount(next.play)} is ${formatPlural(next.left, "play")} away${next.day ? ` and could come around ${formatShortDay(next.day)}` : ""}.`}
         </Finding>
         <ul className={s.wall}>
           {records.map((record) => {

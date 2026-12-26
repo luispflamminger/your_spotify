@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 
-import { formatCount } from "../../../ui";
+import { formatPlural } from "../../../ui";
 import { formatBucket, formatDay, formatDuration, joinNames } from "../format";
 import { fitText } from "../story/fitText";
 import { EASE, Rise, units, useStill, Words } from "../story/kit";
@@ -45,7 +45,7 @@ export const chapters: SlideDefinition<"chapters"> = {
     text: "We cut the time where the mix of your artists changed most. A new chapter only begins when the parts differ clearly. The names are the artists who belong more to this chapter than to the others.",
     rows: list.map(({ from, to, plays, ms, artists }): [string, string] => [
       `${formatDay(from, kind === "all" ? "month" : "short")} to ${formatDay(to, kind === "all" ? "month" : "short")}`,
-      `${joinNames(artists.map(({ name }) => name))}, ${formatCount(plays)} plays, ${formatDuration(ms)}`,
+      `${joinNames(artists.map(({ name }) => name))}, ${formatPlural(plays, "play")}, ${formatDuration(ms)}`,
     ]),
   }),
   View: function Chapters({ slide, recap }) {

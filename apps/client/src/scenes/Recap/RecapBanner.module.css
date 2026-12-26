@@ -50,12 +50,7 @@
   color: inherit;
 }
 
-.root .next {
-  color: inherit;
-}
-
-.root .watch:hover,
-.root .next:hover {
+.root .watch:hover {
   background: rgb(127 127 127 / 25%);
 }
 

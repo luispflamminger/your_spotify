@@ -9,6 +9,7 @@ import {
 import {
   createContext,
   CSSProperties,
+  Fragment,
   ReactNode,
   useContext,
   useEffect,
@@ -16,6 +17,7 @@ import {
   useState,
 } from "react";
 
+import { hasRightToLeft, initialOf, splitWords } from "../../../services/bidi";
 import { SpotifyImage } from "../../../services/types";
 import { hash } from "../art/color";
 import { fitText } from "./fitText";
@@ -153,30 +155,42 @@ export function Words({
   const fontSize = fit ? fitText(text, fit) : (size ?? 9);
   return (
     <Tag
-      className={clsx(s.words, className)}
+      className={clsx(s.words, className, {
+        [s.joined!]: hasRightToLeft(text),
+      })}
       style={{ fontSize: units(fontSize) }}>
       <span className={s.spoken}>{text}</span>
-      {text.split(/\s+/).map((word, index) => (
-        <span key={index} className={s.mask} aria-hidden>
-          <motion.span
-            initial={
-              still
-                ? false
-                : { y: "115%", fontVariationSettings: '"wght" 300, "wdth" 75' }
-            }
-            animate={{
-              y: "0%",
-              fontVariationSettings: '"wght" 780, "wdth" 82',
-            }}
-            transition={{
-              duration: 0.95,
-              delay: at + Math.min(index, 8) * 0.07,
-              ease: EASE,
-            }}>
-            {word}
-          </motion.span>
-        </span>
-      ))}
+      {splitWords(text).map(({ isName, words }, part) => {
+        const spans = words.map(({ word, index }) => (
+          <span key={index} className={s.mask} aria-hidden>
+            <motion.span
+              initial={
+                still
+                  ? false
+                  : {
+                      y: "115%",
+                      fontVariationSettings: '"wght" 300, "wdth" 75',
+                    }
+              }
+              animate={{
+                y: "0%",
+                fontVariationSettings: '"wght" 780, "wdth" 82',
+              }}
+              transition={{
+                duration: 0.95,
+                delay: at + Math.min(index, 8) * 0.07,
+                ease: EASE,
+              }}>
+              {word}
+            </motion.span>
+          </span>
+        ));
+        return isName ? (
+          <bdi key={part}>{spans}</bdi>
+        ) : (
+          <Fragment key={part}>{spans}</Fragment>
+        );
+      })}
     </Tag>
   );
 }
@@ -229,11 +243,7 @@ function Sleeve({ name, round }: { name: string; round?: boolean }) {
   const [ground, first, second] = colors;
   const turn = Math.floor(hash(`${name}1`) * 4) * 90;
   const variant = Math.floor(hash(`${name}2`) * 4);
-  const letter = name
-    .replace(/^the\s+/i, "")
-    .trim()
-    .charAt(0)
-    .toUpperCase();
+  const letter = initialOf(name.replace(/^the\s+/i, ""));
   return (
     <svg viewBox="0 0 100 100" aria-hidden>
       <rect width="100" height="100" fill={ground} />

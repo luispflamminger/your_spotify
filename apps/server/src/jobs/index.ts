@@ -1,3 +1,5 @@
+import { registerConnectionJobs } from "../features/connection";
+import { registerDuplicatesJobs } from "../features/duplicates";
 import { registerGenresJobs } from "../features/genres";
 import { registerInsightsJobs } from "../features/insights";
 import { registerLibraryJobs } from "../features/library/jobs";
@@ -10,6 +12,8 @@ import { registerRadarJobs } from "../features/radar";
  * `register<Feature>Jobs` function; add one line here per feature.
  */
 export function registerAllJobs() {
+  registerConnectionJobs();
+  registerDuplicatesJobs();
   registerGenresJobs();
   registerInsightsJobs();
   registerMetadataJobs();

@@ -31,7 +31,7 @@
 
 .band:first-child .place {
   font-size: calc(48 * var(--u));
-  margin-left: calc(-1 * var(--u));
+  margin-left: calc(3 * var(--u));
 }
 
 .band strong {

@@ -9,7 +9,10 @@
   display: grid;
   flex: 1 1 0;
   max-height: calc(13 * var(--u));
-  grid-template-columns: calc(9 * var(--u)) repeat(var(--cells), minmax(0, 1fr));
+  grid-template-columns: calc((1 + 2.2 * var(--letters)) * var(--u)) repeat(
+      var(--cells),
+      minmax(0, 1fr)
+    );
   align-items: stretch;
   gap: calc(0.45 * var(--u));
 }

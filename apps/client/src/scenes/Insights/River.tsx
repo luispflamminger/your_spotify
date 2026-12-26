@@ -1,7 +1,8 @@
 import { area, curveMonotoneX } from "d3-shape";
 import { ReactNode, useRef } from "react";
 
-import { formatCount } from "../../ui";
+import { isFullWidth, isInvisible } from "../../services/letters";
+import { formatListening } from "../../ui";
 import {
   ChartTip,
   DataList,
@@ -15,8 +16,8 @@ import { TimeWindow, useTimeZoom } from "./useTimeZoom";
 
 import s from "./River.module.css";
 
+const HOUR_MS = 3_600_000;
 const TIP_ROWS = 8;
-const LETTER_WIDTH = 7.2;
 const MIN_LABEL_HEIGHT = 15;
 
 interface RiverProps {
@@ -61,6 +62,7 @@ export function River({
   );
   const shown = visibleStreams(streams, window, maxStreams);
   const { layers, height: hours } = layOut(shown, bins);
+  const scale = niceHours(hours);
   const y = (value: number) => height / 2 - (value / hours) * (height - 24);
   const middle = (bin: number) => x((bins[bin]!.from + bins[bin]!.to) / 2);
 
@@ -161,7 +163,7 @@ export function River({
                 <TipRow
                   key={row.id}
                   color={row.color}
-                  value={`${row.hours.toFixed(1)} h`}>
+                  value={formatListening(row.hours * HOUR_MS)}>
                   {row.name}
                 </TipRow>
               ))}
@@ -181,8 +183,8 @@ export function River({
           </div>
           {below?.(x, width)}
           <p className={s.scale}>
-            <i style={{ height: ((height - 24) * niceHours(hours)) / hours }} />
-            This height is {formatCount(niceHours(hours))} h of music per month
+            <i style={{ height: ((height - 24) * scale) / hours }} />
+            This height is {formatListening(scale * HOUR_MS)} of music per month
           </p>
         </>
       )}
@@ -191,7 +193,9 @@ export function River({
         rows={bins.map(
           (_, bin) =>
             `${periodOf(bin)}: ${rowsOf(bin)
-              .map((row) => `${row.name} ${row.hours.toFixed(1)} hours`)
+              .map(
+                (row) => `${row.name} ${formatListening(row.hours * HOUR_MS)}`,
+              )
               .join(", ")}`,
         )}
       />
@@ -217,8 +221,11 @@ export function visibleStreams(
     .map((entry) => entry.stream);
 }
 
-const niceHours = (hours: number) =>
-  [50, 25, 20, 10, 5, 2, 1].find((step) => step <= hours / 6) ?? 1;
+const STEPS = [50, 25, 20, 10, 5, 2, 1, 1 / 2, 1 / 6, 1 / 12, 1 / 60];
+
+/** A round number of hours that is a small part of the height. */
+export const niceHours = (hours: number) =>
+  STEPS.find((step) => step <= hours / 6) ?? STEPS.at(-1)!;
 
 function yearTicks(firstMonth: string, [from, to]: TimeWindow) {
   const [year, month] = firstMonth.split("-").map(Number) as [number, number];
@@ -233,6 +240,18 @@ function yearTicks(firstMonth: string, [from, to]: TimeWindow) {
     }
   }
 }
+
+/** About how wide a name is, as a multiple of the font size. */
+export const nameWidth = (name: string) =>
+  [...name].reduce((sum, character) => {
+    if (isInvisible(character)) {
+      return sum;
+    }
+    if (isFullWidth(character)) {
+      return sum + 1;
+    }
+    return sum + (/\p{Lu}/u.test(character) ? 0.68 : 0.55);
+  }, 0);
 
 /** Writes each name where its stream is widest, if it fits in there. */
 function placeLabels(
@@ -249,7 +268,7 @@ function placeLabels(
       return [];
     }
     const size = Math.min(22, Math.max(12, thickness * 0.42));
-    const half = (stream.name.length * LETTER_WIDTH * size) / 13 / 2;
+    const half = (nameWidth(stream.name) * size) / 2;
     const center = Math.min(width - half - 4, Math.max(half + 4, middle(peak)));
     const [low, high] = edges[peak]!;
     const line = (y(low) + y(high)) / 2;

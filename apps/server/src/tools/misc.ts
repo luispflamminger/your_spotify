@@ -1,3 +1,4 @@
+import { YourSpotifyError } from "./errors/error";
 import { logger } from "./logger";
 
 export const wait = (ms: number) =>
@@ -289,6 +290,10 @@ export const retryPromise = async <T>(
       const res = await fn();
       return res;
     } catch (e) {
+      if (e instanceof YourSpotifyError) {
+        // An error of this app and not of the connection stays the same.
+        throw e;
+      }
       lastError = e;
       logger.error(
         `Retrying crashed promise, ${i + 1}/${max}${

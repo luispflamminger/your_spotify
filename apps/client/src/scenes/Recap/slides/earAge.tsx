@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { useState } from "react";
 
-import { formatShare } from "../../../ui";
+import { formatDecimal, formatPlural, formatShare } from "../../../ui";
 import { times } from "../format";
 import { Count, EASE, Rise, useStage, Words } from "../story/kit";
 import { SlideDefinition } from "./definition";
@@ -22,7 +22,7 @@ export const earAge: SlideDefinition<"earAge"> = {
     rows: [
       ["The five years", `${window.from} to ${window.to}`],
       ["Part of your plays", formatShare(window.share)],
-      ["Compared with our expectation", `${window.ratio.toFixed(1)}×`],
+      ["Compared with our expectation", `${formatDecimal(window.ratio)}×`],
       ["Birth year of your ears", String(birthYear)],
       ["Age", String(age)],
       ["Half of the plays are from this year or later", String(medianYear)],
@@ -87,7 +87,7 @@ export const earAge: SlideDefinition<"earAge"> = {
               <Rise at={2.2} className={l.text}>
                 {difference === 0
                   ? "Exactly your guess. "
-                  : `${Math.abs(difference)} years ${difference > 0 ? "younger" : "older"} than your guess. `}
+                  : `${formatPlural(Math.abs(difference), "year")} ${difference > 0 ? "younger" : "older"} than your guess. `}
                 Nothing pulls you back like the music from {window.from} to{" "}
                 {window.to}.
               </Rise>
