@@ -8,6 +8,7 @@ import { ArtistGenresSchema, ArtistSimilaritySchema } from "./schemas/genres";
 import { GlobalPreferencesSchema } from "./schemas/globalPreference";
 import { ImporterStateSchema } from "./schemas/import";
 import { InfosSchema } from "./schemas/info";
+import { InsightReportSchema } from "./schemas/insights";
 import { JobStateSchema } from "./schemas/jobState";
 import {
   LibraryBacklogSchema,
@@ -51,6 +52,7 @@ export const GlobalPreferencesModel = model(
 );
 export const ImporterStateModel = model("ImporterState", ImporterStateSchema);
 export const SkipModel = model("Skip", SkipSchema);
+export const InsightReportModel = model("InsightReport", InsightReportSchema);
 export const JobStateModel = model("JobState", JobStateSchema);
 export const ActivityModel = model("Activity", ActivitySchema);
 export const FeatureSettingsModel = model(

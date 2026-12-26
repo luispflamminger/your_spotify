@@ -1,0 +1,131 @@
+.note {
+  margin: var(--space-2) 0 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.countries {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--space-7);
+}
+
+.list {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.list button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 5.5em;
+  align-items: center;
+  gap: var(--space-3);
+  overflow: hidden;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  cursor: pointer;
+}
+
+.list button:hover,
+.list button[aria-pressed="true"] {
+  background: var(--surface-active);
+}
+
+.list button > * {
+  position: relative;
+}
+
+.list strong {
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-align: left;
+}
+
+.list .bar {
+  position: absolute;
+  inset: 0;
+  background: var(--accent-soft);
+  transform-origin: left;
+}
+
+.sound {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: var(--space-4) var(--space-6);
+}
+
+.trips {
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.trips > li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+
+.year {
+  padding-top: var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.trip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--line);
+}
+
+.trip h3 {
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.trip p {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.covers {
+  display: flex;
+  gap: 4px;
+}
+
+@media (max-width: 900px) {
+  .countries {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trips > li {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+
+  .year {
+    font-size: var(--text-md);
+  }
+
+  .trip {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}

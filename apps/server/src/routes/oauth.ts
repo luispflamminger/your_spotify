@@ -9,6 +9,8 @@ import {
   storeInUser,
 } from "../database";
 import { getPrivateData } from "../database/queries/privateData";
+import { getMissingScopes } from "../features/library/status";
+import { requestJob } from "../jobs/scheduler";
 import { SpotifyMe } from "../tools/apis/spotifyApi";
 import { get, getWithDefault } from "../tools/env";
 import { logger } from "../tools/logger";
@@ -98,7 +100,12 @@ router.get("/spotify/callback", withGlobalPreferences, async (req, res) => {
         nbUsers === 0,
       );
     }
+    const userId = user._id.toString();
+    const missedScopes = (await getMissingScopes(userId)).length > 0;
     await storeInUser("_id", user._id, infos);
+    if (missedScopes && (await getMissingScopes(userId)).length === 0) {
+      requestJob("library-sync");
+    }
     const privateData = await getPrivateData();
     if (!privateData?.jwtPrivateKey) {
       throw new Error("No private data found, cannot sign JWT");

@@ -27,6 +27,7 @@ import {
   SkeletonRows,
   useQuery,
 } from "../../ui";
+import { HomeTeaser as OnThisDay } from "../Insights/HomeTeaser";
 import { HomeTeaser as RadarTeaser } from "../Radar/HomeTeaser";
 import { RecapBanner } from "../Recap/RecapBanner";
 import { DayClock } from "./DayClock";
@@ -196,6 +197,8 @@ export default function Home() {
           <DayClock interval={interval} />
         </>
       )}
+
+      <OnThisDay />
 
       <Section
         title="Just played"

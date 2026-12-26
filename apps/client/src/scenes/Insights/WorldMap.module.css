@@ -1,0 +1,73 @@
+.root {
+  position: relative;
+}
+
+.map {
+  position: relative;
+  margin: 0;
+}
+
+.map svg {
+  display: block;
+  border-radius: var(--radius);
+  cursor: grab;
+}
+
+.map svg:active {
+  cursor: grabbing;
+}
+
+.country {
+  fill: var(--surface-active);
+  stroke: var(--bg);
+  stroke-width: 0.6;
+  vector-effect: non-scaling-stroke;
+}
+
+.country[data-played="true"],
+.small {
+  cursor: pointer;
+}
+
+.country[data-played="true"]:hover {
+  opacity: 0.8;
+}
+
+.country[data-selected="true"] {
+  stroke: var(--ink);
+  stroke-width: 1.8;
+}
+
+.small {
+  stroke: var(--bg);
+}
+
+.small[data-selected="true"] {
+  stroke: var(--ink);
+}
+
+.name {
+  fill: var(--ink);
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.map figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.zoom {
+  display: flex;
+}

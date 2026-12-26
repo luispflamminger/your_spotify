@@ -1,0 +1,57 @@
+.years {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(150px, 1fr);
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.years li {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  scroll-snap-align: start;
+  font-size: var(--text-sm);
+}
+
+.years li > :not(button) {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.years li > strong {
+  margin-top: var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.years a {
+  text-decoration: none;
+}
+
+.years a:hover {
+  text-decoration: underline;
+}
+
+/* One large cover, and the other songs of the day in a row below it. */
+.years button {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.years button > :first-child {
+  grid-column: 1 / -1;
+}

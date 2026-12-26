@@ -4,6 +4,7 @@ import {
   EmojiEventsOutlined,
   History as HistoryIcon,
   HomeOutlined,
+  InsightsOutlined,
   LibraryMusicOutlined,
   NotificationsNoneOutlined,
   PeopleOutlined,
@@ -38,11 +39,13 @@ export const navigation: NavigationGroup[] = [
   {
     links: [
       { to: "/", label: "Home", icon: <HomeOutlined />, tab: true },
+      { to: "/recap", label: "Recap", icon: <AutoAwesomeMosaicOutlined /> },
       {
-        to: "/recap",
-        label: "Recap",
-        icon: <AutoAwesomeMosaicOutlined />,
+        to: "/insights",
+        label: "Insights",
+        icon: <InsightsOutlined />,
         tab: true,
+        ownerOnly: true,
       },
       {
         to: "/radar",

@@ -1,0 +1,216 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: auto 1fr;
+  gap: var(--space-4) var(--space-6);
+}
+
+.sky {
+  min-width: 0;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.stars {
+  position: relative;
+  margin: 0 0 var(--space-3);
+}
+
+.stars svg {
+  display: block;
+  border-radius: var(--radius-lg);
+  background: radial-gradient(
+    80% 80% at 50% 45%,
+    var(--surface),
+    var(--bg) 95%
+  );
+  cursor: grab;
+}
+
+.edge {
+  stroke: var(--line-strong);
+}
+
+.edge[data-near="true"] {
+  stroke: var(--ink-2);
+}
+
+.star {
+  cursor: pointer;
+  transition: opacity var(--fast);
+}
+
+.star circle {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.star circle[data-selected="true"] {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.star .hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.star:hover circle:first-child {
+  stroke: var(--ink);
+}
+
+.label {
+  fill: var(--ink-2);
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 12px;
+  font-weight: 550;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.label[data-strong="true"] {
+  fill: var(--ink);
+  font-weight: 700;
+}
+
+.zoom {
+  display: flex;
+}
+
+.family {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.family[aria-pressed="true"],
+.family:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.note {
+  margin: var(--space-2) 0 var(--space-4);
+  max-width: 65ch;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.top {
+  align-content: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.top button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.top button:hover {
+  background: var(--surface-hover);
+}
+
+.top button[aria-pressed="true"] {
+  border-color: var(--ink);
+}
+
+.top i,
+.familyname i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.top span {
+  color: var(--ink-3);
+}
+
+/* On a phone, the genre follows directly after the map where it was tapped. */
+.detail {
+  grid-row: span 2;
+}
+
+.detail h2 {
+  margin: var(--space-1) 0;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+
+.detail h3 {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.detail p {
+  margin: 0 0 var(--space-4);
+  color: var(--ink-2);
+}
+
+.familyname {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.detailparts {
+  display: grid;
+  justify-items: stretch;
+  gap: var(--space-5);
+}
+
+.detailparts > button {
+  justify-self: start;
+}
+
+.span {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .detail {
+    grid-row: auto;
+  }
+}

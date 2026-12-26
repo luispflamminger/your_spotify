@@ -13,6 +13,7 @@ const Artist = lazy(() => import("./scenes/Artist"));
 const Benchmarks = lazy(() => import("./scenes/Benchmarks"));
 const Charts = lazy(() => import("./scenes/Charts"));
 const History = lazy(() => import("./scenes/History"));
+const Insights = lazy(() => import("./scenes/Insights"));
 const Library = lazy(() => import("./scenes/Library"));
 const Logout = lazy(() => import("./scenes/Logout"));
 const NotFound = lazy(() => import("./scenes/NotFound"));
@@ -55,6 +56,7 @@ export const privateRoutes: PageRoute[] = [
   { path: "/", element: <Home /> },
   { path: "/recap", element: <Recaps /> },
   { path: "/recap/:period", element: <RecapStory /> },
+  { path: "/insights/:view?", element: <Insights /> },
   { path: "/radar", element: <RadarConcerts /> },
   { path: "/radar/releases", element: <RadarReleases /> },
   { path: "/radar/artists", element: <RadarArtists /> },
